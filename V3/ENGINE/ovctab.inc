@@ -38,7 +38,7 @@ ovc_lo:
         defb b_saveLoadGame & 255   ; 22 saveLoadGame
         defb 0 & 255   ; 23 getActorY
         defb b_loadRoomWithEgo & 255   ; 24 loadRoomWithEgo
-        defb b_pickupObject & 255   ; 25 pickupObject
+        defb b_drawObject & 255   ; 25 drawObject
         defb 0 & 255   ; 26 setVarRange
         defb 0 & 255   ; 27 stringOps
         defb 0 & 255   ; 28 equalZero
@@ -102,7 +102,7 @@ ovc_lo:
         defb 0 & 255   ; 62 stopScript
         defb 0 & 255   ; 63 getActorFacing
         defb b_loadRoomWithEgo & 255   ; 64 loadRoomWithEgo
-        defb b_pickupObject & 255   ; 65 pickupObject
+        defb b_drawObject & 255   ; 65 drawObject
         defb 0 & 255   ; 66 getClosestObjActor
         defb 0 & 255   ; 67 getStringWidth
         defb 0 & 255   ; 68 isScriptRunning
@@ -166,7 +166,7 @@ ovc_lo:
         defb b_saveLoadGame & 255   ; A2 saveLoadGame
         defb 0 & 255   ; A3 getActorY
         defb b_loadRoomWithEgo & 255   ; A4 loadRoomWithEgo
-        defb b_pickupObject & 255   ; A5 pickupObject
+        defb b_drawObject & 255   ; A5 drawObject
         defb 0 & 255   ; A6 setVarRange
         defb 0 & 255   ; A7 saveLoadVars
         defb 0 & 255   ; A8 notEqualZero
@@ -230,7 +230,7 @@ ovc_lo:
         defb 0 & 255   ; E2 stopScript
         defb 0 & 255   ; E3 getActorFacing
         defb b_loadRoomWithEgo & 255   ; E4 loadRoomWithEgo
-        defb b_pickupObject & 255   ; E5 pickupObject
+        defb b_drawObject & 255   ; E5 drawObject
         defb 0 & 255   ; E6 getClosestObjActor
         defb 0 & 255   ; E7 getStringWidth
         defb 0 & 255   ; E8 isScriptRunning
@@ -295,7 +295,7 @@ ovc_hi:
         defb b_saveLoadGame / 256
         defb 0 / 256
         defb b_loadRoomWithEgo / 256
-        defb b_pickupObject / 256
+        defb b_drawObject / 256
         defb 0 / 256
         defb 0 / 256
         defb 0 / 256
@@ -359,7 +359,7 @@ ovc_hi:
         defb 0 / 256
         defb 0 / 256
         defb b_loadRoomWithEgo / 256
-        defb b_pickupObject / 256
+        defb b_drawObject / 256
         defb 0 / 256
         defb 0 / 256
         defb 0 / 256
@@ -423,7 +423,7 @@ ovc_hi:
         defb b_saveLoadGame / 256
         defb 0 / 256
         defb b_loadRoomWithEgo / 256
-        defb b_pickupObject / 256
+        defb b_drawObject / 256
         defb 0 / 256
         defb 0 / 256
         defb 0 / 256
@@ -487,7 +487,7 @@ ovc_hi:
         defb 0 / 256
         defb 0 / 256
         defb b_loadRoomWithEgo / 256
-        defb b_pickupObject / 256
+        defb b_drawObject / 256
         defb 0 / 256
         defb 0 / 256
         defb 0 / 256

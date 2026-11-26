@@ -36,7 +36,7 @@ _T = ('stopObjectCode putActor startMusic getActorRoom isGreaterEqual drawObject
       'isNotEqual faceActor startScript getVerbEntrypoint resourceRoutines walkActorToActor putActorAtObject ifState '
       'getObjectOwner animateActor panCameraTo actorOps print actorFromPos getRandomNr and '
       'jumpRelative doSentence move multiply startSound ifClassOfIs walkActorTo isActorInBox '
-      'stopMusic putActor getAnimCounter getActorY loadRoomWithEgo pickupObject setVarRange stringOps '
+      'stopMusic putActor getAnimCounter getActorY loadRoomWithEgo drawObject setVarRange stringOps '
       'equalZero setOwnerOf startScript delayVariable cursorCommand putActorInRoom delay ifNotState '
       'setBoxFlags getInventoryCount setCameraAt roomOps getDist findObject walkActorToObject startObject '
       'isLessEqual doSentence subtract waitForActor stopSound findInventory walkActorTo drawBox '
@@ -44,7 +44,7 @@ _T = ('stopObjectCode putActor startMusic getActorRoom isGreaterEqual drawObject
       'isEqual faceActor startScript getVerbEntrypoint waitForSentence walkActorToActor putActorAtObject ifState '
       'pickupObject animateActor actorFollowCamera actorOps setObjectName actorFromPos getActorMoving or '
       'beginOverride doSentence add divide oldRoomEffect setClass walkActorTo isActorInBox '
-      'freezeScripts putActor stopScript getActorFacing loadRoomWithEgo pickupObject getClosestObjActor getStringWidth '
+      'freezeScripts putActor stopScript getActorFacing loadRoomWithEgo drawObject getClosestObjActor getStringWidth '
       'isScriptRunning setOwnerOf startScript debug getActorWidth putActorInRoom stopObjectScript ifNotState '
       'lights getActorCostume loadRoom roomOps getDist findObject walkActorToObject startObject '
       'isGreater doSentence verbOps getActorWalkBox isSoundRunning findInventory walkActorTo drawBox').split()
@@ -58,6 +58,7 @@ NAMES.update({0x80: 'breakHere', 0x98: 'systemOps', 0xA0: 'stopObjectCode', 0xA7
               0xC0: 'endCutscene', 0xC6: 'decrement', 0xCC: 'pseudoRoom', 0xD8: 'printEgo',
               0x22: 'saveLoadGame', 0xA2: 'saveLoadGame', 0x4C: 'waitForSentence'})
 # 0x22/0xA2: o4_saveLoadGame (v4 sustituye a getAnimCounter)
+# 0x25/0x65/0xA5/0xE5: o5_drawObject (v4 los cambia de o5_pickupObject, script_v4.cpp:32-37); el pickupObject de v3/v4 es 0x50/0xD0 (o4_pickupObject)
 
 ACTOROPS_CONVERT = (1, 0, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20)   # convertTable de o5_actorOps
 

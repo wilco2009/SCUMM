@@ -38,7 +38,7 @@ ovb_lo:
         defb 0 & 255   ; 22 saveLoadGame
         defb b_getActorY & 255   ; 23 getActorY
         defb 0 & 255   ; 24 loadRoomWithEgo
-        defb 0 & 255   ; 25 pickupObject
+        defb 0 & 255   ; 25 drawObject
         defb 0 & 255   ; 26 setVarRange
         defb b_stringOps & 255   ; 27 stringOps
         defb 0 & 255   ; 28 equalZero
@@ -102,7 +102,7 @@ ovb_lo:
         defb 0 & 255   ; 62 stopScript
         defb b_getActorFacing & 255   ; 63 getActorFacing
         defb 0 & 255   ; 64 loadRoomWithEgo
-        defb 0 & 255   ; 65 pickupObject
+        defb 0 & 255   ; 65 drawObject
         defb b_getClosestObjActor & 255   ; 66 getClosestObjActor
         defb b_getStringWidth & 255   ; 67 getStringWidth
         defb 0 & 255   ; 68 isScriptRunning
@@ -166,7 +166,7 @@ ovb_lo:
         defb 0 & 255   ; A2 saveLoadGame
         defb b_getActorY & 255   ; A3 getActorY
         defb 0 & 255   ; A4 loadRoomWithEgo
-        defb 0 & 255   ; A5 pickupObject
+        defb 0 & 255   ; A5 drawObject
         defb 0 & 255   ; A6 setVarRange
         defb b_saveLoadVars & 255   ; A7 saveLoadVars
         defb 0 & 255   ; A8 notEqualZero
@@ -230,7 +230,7 @@ ovb_lo:
         defb 0 & 255   ; E2 stopScript
         defb b_getActorFacing & 255   ; E3 getActorFacing
         defb 0 & 255   ; E4 loadRoomWithEgo
-        defb 0 & 255   ; E5 pickupObject
+        defb 0 & 255   ; E5 drawObject
         defb b_getClosestObjActor & 255   ; E6 getClosestObjActor
         defb b_getStringWidth & 255   ; E7 getStringWidth
         defb 0 & 255   ; E8 isScriptRunning

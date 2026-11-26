@@ -40,7 +40,7 @@ disp_lo:
         defb h3_ovc & 255   ; 22 saveLoadGame
         defb h3_ovb & 255   ; 23 getActorY
         defb h3_ovc & 255   ; 24 loadRoomWithEgo
-        defb h3_ovc & 255   ; 25 pickupObject
+        defb h3_ovc & 255   ; 25 drawObject
         defb h3_setVarRange & 255   ; 26 setVarRange
         defb h3_ovb & 255   ; 27 stringOps
         defb h3_equalZero & 255   ; 28 equalZero
@@ -104,7 +104,7 @@ disp_lo:
         defb h3_stopScript & 255   ; 62 stopScript
         defb h3_ovb & 255   ; 63 getActorFacing
         defb h3_ovc & 255   ; 64 loadRoomWithEgo
-        defb h3_ovc & 255   ; 65 pickupObject
+        defb h3_ovc & 255   ; 65 drawObject
         defb h3_ovb & 255   ; 66 getClosestObjActor
         defb h3_ovb & 255   ; 67 getStringWidth
         defb h3_isScriptRunning & 255   ; 68 isScriptRunning
@@ -168,7 +168,7 @@ disp_lo:
         defb h3_ovc & 255   ; A2 saveLoadGame
         defb h3_ovb & 255   ; A3 getActorY
         defb h3_ovc & 255   ; A4 loadRoomWithEgo
-        defb h3_ovc & 255   ; A5 pickupObject
+        defb h3_ovc & 255   ; A5 drawObject
         defb h3_setVarRange & 255   ; A6 setVarRange
         defb h3_ovb & 255   ; A7 saveLoadVars
         defb h3_notEqualZero & 255   ; A8 notEqualZero
@@ -232,7 +232,7 @@ disp_lo:
         defb h3_stopScript & 255   ; E2 stopScript
         defb h3_ovb & 255   ; E3 getActorFacing
         defb h3_ovc & 255   ; E4 loadRoomWithEgo
-        defb h3_ovc & 255   ; E5 pickupObject
+        defb h3_ovc & 255   ; E5 drawObject
         defb h3_ovb & 255   ; E6 getClosestObjActor
         defb h3_ovb & 255   ; E7 getStringWidth
         defb h3_isScriptRunning & 255   ; E8 isScriptRunning
@@ -555,7 +555,7 @@ spec_lo:
         defb 0 & 255   ; 22 saveLoadGame
         defb 0 & 255   ; 23 getActorY
         defb 0 & 255   ; 24 loadRoomWithEgo
-        defb 0 & 255   ; 25 pickupObject
+        defb 0 & 255   ; 25 drawObject
         defb 0 & 255   ; 26 setVarRange
         defb 0 & 255   ; 27 stringOps
         defb 0 & 255   ; 28 equalZero
@@ -619,7 +619,7 @@ spec_lo:
         defb 0 & 255   ; 62 stopScript
         defb 0 & 255   ; 63 getActorFacing
         defb 0 & 255   ; 64 loadRoomWithEgo
-        defb 0 & 255   ; 65 pickupObject
+        defb 0 & 255   ; 65 drawObject
         defb 0 & 255   ; 66 getClosestObjActor
         defb 0 & 255   ; 67 getStringWidth
         defb 0 & 255   ; 68 isScriptRunning
@@ -683,7 +683,7 @@ spec_lo:
         defb 0 & 255   ; A2 saveLoadGame
         defb 0 & 255   ; A3 getActorY
         defb 0 & 255   ; A4 loadRoomWithEgo
-        defb 0 & 255   ; A5 pickupObject
+        defb 0 & 255   ; A5 drawObject
         defb 0 & 255   ; A6 setVarRange
         defb 0 & 255   ; A7 saveLoadVars
         defb 0 & 255   ; A8 notEqualZero
@@ -747,7 +747,7 @@ spec_lo:
         defb 0 & 255   ; E2 stopScript
         defb 0 & 255   ; E3 getActorFacing
         defb 0 & 255   ; E4 loadRoomWithEgo
-        defb 0 & 255   ; E5 pickupObject
+        defb 0 & 255   ; E5 drawObject
         defb 0 & 255   ; E6 getClosestObjActor
         defb 0 & 255   ; E7 getStringWidth
         defb 0 & 255   ; E8 isScriptRunning

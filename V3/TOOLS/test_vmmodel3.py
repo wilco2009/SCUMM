@@ -15,6 +15,8 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import vmmodel3 as M       # noqa: E402
+import scumm3dis as DIS    # noqa: E402
+import scummvm_opcodes3 as SV   # noqa: E402
 
 ROOMS = (1, 15, 20, 28)
 
@@ -25,6 +27,14 @@ def main():
     t0 = time.time()
     world = M.World(d)
     fails = 0
+
+    # fase 11a: scumm3dis.NAMES (de ahi salen el despacho del Z80 y el modelo) = la tabla de opcodes de ScummVM v3, opcode a opcode
+    ref, origen = SV.load()
+    bad = [(o, DIS.NAMES[o], ref.get(o)) for o in range(256) if DIS.NAMES[o] != ref.get(o)]
+    for o, mine, theirs in bad[:10]:
+        print('  opcode %02X: NAMES = %s, ScummVM = %s' % (o, mine, theirs))
+    print('NAMES contra ScummVM (%s): %d opcodes, %d distintos -> %s' % (origen, len(ref), len(bad), 'OK' if not bad else 'FALLO'))
+    fails += bool(bad)
 
     vm, first = M.run_boot(world, 3000, 1)
     ok = 1 in first
