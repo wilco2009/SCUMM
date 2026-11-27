@@ -9,9 +9,9 @@
 ;    - la animacion es fotograma * 4 + direccion antigua (newDirToOldDir de ScummVM) del blob principal del traje (COSTDIR) o, si no esta, del extra
 ;      (COSTDIR2); si tampoco, la del fotograma de quieto (A_STAND). Sin ninguna: el actor no se dibuja;
 ;    - la postura es  ((contador * pasos) >> 3) mod pasos  con un contador por actor que vuelve a 0 cuando cambia su fotograma (A_FRAME) y suma 1
-;      por fotograma dibujado (ACCNT: ultimo fotograma, contador);
+;      por fotograma dibujado (ACCNT: ultimo fotograma, contador); si la animacion es de una sola vez (bit 7 de los pasos), desde 8 la ultima;
 ;    - x de pantalla = x - camara + dx; y = y - elevacion + dy + HR_TOP - ytop (la sala empieza en la linea 16 de la pantalla y se recorta con hv_ytop);
-;      las lineas de un sprite fuera de [16, 144) no se ven (el area de mensajes y la interfaz son del texto);
+;      las lineas de un sprite fuera de [16, hv_ymax) no se ven (10k-2: hv_ymax = 16 + W; antes 144) (el area de mensajes y la interfaz son del texto);
 ;    - si no caben todos los sprites de un actor (el 63 es el cursor), no se dibuja: ver D6 en PLAN.md.
 ;  Cache de firma como en v2: un actor con la misma firma y los mismos sprites que el fotograma anterior no se vuelve a escribir.
 ; =====================================================================
@@ -423,12 +423,12 @@ as_inc:         inc hl
                 inc (hl)
 as_cnt:         ld a,(ix+A_COST+1)
                 or a
-                jr nz,as_none
+                jp nz,as_none
                 ld a,(ix+A_COST)
                 or a
-                jr z,as_none
+                jp z,as_none
                 cp 129
-                jr nc,as_none
+                jp nc,as_none
                 ld (aq_cost),a
                 ld l,(ix+A_FACING)
                 ld h,(ix+A_FACING+1)
@@ -442,10 +442,11 @@ as_cnt:         ld a,(ix+A_COST+1)
                 jr z,as_none
                 call aq_find
                 jr c,as_none
-as_found:       ld b,(hl)               ; pasos de la animacion
-                ld a,b
-                or a
+as_found:       ld a,(hl)               ; pasos de la animacion (bit 7: de una sola vez)
+                and $7F
                 jr z,as_none
+                ld b,a
+                ld c,(hl)
                 inc hl
                 push hl                 ; la tabla de pasos
                 ld a,(aq_id)
@@ -456,7 +457,15 @@ as_found:       ld b,(hl)               ; pasos de la animacion
                 ld hl,ACCNT
                 add hl,de
                 ld a,(hl)               ; A = contador
-                ld hl,0
+                bit 7,c                 ; 10k-3: de una sola vez (ScummVM se queda en el ultimo paso): al acabar la vuelta (contador 8), la ultima
+                jr z,as_lp              ; postura, y el contador se queda en 8 (no da la vuelta a 0)
+                cp 8
+                jr c,as_lp
+                ld (hl),8
+                ld a,b
+                dec a
+                jr as_md
+as_lp:          ld hl,0
                 ld d,0
                 ld e,b
                 ld c,b                  ; C = pasos
@@ -500,7 +509,7 @@ as_none:        scf
                 ret
 
 ; A = fotograma -> NC y HL = la lista de pasos de la animacion (con el blob en la ventana de datos: aq_blob, aq_cpage), o carry. Busca en el blob
-; principal del traje (COSTDIR) y, si la animacion no esta, en el extra (COSTDIR2). Animacion = fotograma * 4 + direccion antigua (aq_dir)
+; principal del traje (COSTDIR) y, si la animacion no esta, en el extra (COSTDIR2) y su cadena (10l). Animacion = fotograma * 4 + direccion antigua (aq_dir)
 aq_find:        ld l,a
                 ld h,0
                 add hl,hl
@@ -520,8 +529,28 @@ aq_f1:          call aq_cd
                 ld hl,COLD_COSTDIR2
                 ld a,(aq_small)
                 or a
-                jr z,aq_cd
+                jr z,aq_f2
                 ld hl,SM_COSTDIR2
+aq_f2:          call aq_cd
+                ret nc
+aq_lnk:         ld a,(aq_ce)            ; 10l: no esta en el extra: el blob siguiente de la cadena. El enlace (pagina, direccion; pagina 0 = fin)
+                or a                    ; va tras la tabla de animaciones: blob + 3 + 2 * na (costume3.build_blob, pack_data3.add_chain)
+                scf
+                ret z                   ; sin blob
+                ld hl,(aq_blob)         ; (la pagina del blob sigue en la ventana)
+                ld e,(hl)
+                ld d,0
+                add hl,de
+                add hl,de
+                inc hl
+                inc hl
+                inc hl
+                ld de,aq_ce
+                ld bc,3
+                ldir
+                call aq_cr
+                ret nc
+                jr aq_lnk
 aq_cd:          ld a,(aq_cost)
                 ld e,a
                 ld d,0
@@ -729,7 +758,9 @@ acd_cell:       ld a,b
                 jr c,acd_nd             ; entonces aq_mask_px no se llama y aq_clip no cambia nada (ver aq_clip)
                 cp AC_YMIN
                 jr c,acd_nd
-                cp AC_YMAX-7
+                add a,7                 ; 10k-2: la ultima fila antes de hv_ymax (16 + W; antes AC_YMAX = 144)
+                ld hl,hv_ymax
+                cp (hl)
                 jr nc,acd_nd
                 ld a,(aq_mk)
                 or a
@@ -859,14 +890,13 @@ aq_clip:        ld a,(aq_cy)
                 jr c,acl_neg
                 cp AC_YMIN
                 jr c,acl_top
-                cp AC_YMAX-7
-                ret c                   ; las 8 filas caben: todas dentro
-                cp AC_YMAX
-                jr nc,acl_all
-                sub AC_YMAX-8           ; A = 1..7: filas dentro = 8 - A
-                ld b,a
-                ld a,8
-                sub b
+                ld b,a                  ; 10k-2: el borde de abajo es hv_ymax (16 + W; antes AC_YMAX = 144)
+                ld a,(hv_ymax)
+                sub b                   ; filas hasta el borde
+                jr c,acl_all
+                jr z,acl_all
+                cp 8
+                ret nc                  ; las 8 filas caben: todas dentro
                 jr acl_tail             ; deja las primeras A filas
 acl_neg:        neg                     ; A = -linea (1..32): es la linea 0 + (negativa)
                 add a,AC_YMIN           ; filas fuera por arriba = AC_YMIN + (-linea)
@@ -915,6 +945,10 @@ aq_mkdec:       xor a
                 ld (aq_mpg),a
                 ld hl,(CURRD+16)
                 ld (aq_mbl),hl
+                bit 3,(ix+A_FLAGS)      ; 10k-3: _forceClip (clase 21, como el salto por el agujero de la sala 183): mascara 1
+                jr nz,mk_box
+                bit 4,(ix+A_FLAGS)      ; si no, la clase 20 (NeverClip): sin mascara
+                ret nz
                 ld a,(ix+A_WBOX)
                 cp 255                  ; 10a: sin caja (kOldInvalidBox: el actor ignora las cajas, como Indy al salir por la puerta del gimnasio): en v3 la mascara
                 jr z,mk_box             ; es 1 (getMaskFromBox de ScummVM, WORKAROUND de los bugs #791 y #897); antes se quedaba sin mascara

@@ -92,6 +92,7 @@ class Actor:
         self.last_valid = (0, 0)
         self.sound0 = 0
         self.ignore_boxes = False
+        self.force_clip = False                          # 10k-3: _forceClip (booleano en v3: lo pone la clase 21)
         self.ignore_turns = False
         self.init_frame, self.walk_frame, self.stand_frame, self.talk_start, self.talk_stop = 1, 2, 3, 4, 5
         self.anim_speed = 0
@@ -115,6 +116,7 @@ class Actor:
         w = lambda v: struct.pack('<H', v & 0xFFFF)
         b = lambda v: bytes([v & 255])
         flags = (1 if self.need_redraw else 0) | (2 if self.costume_needs_init else 0) | (4 if self.ignore_turns else 0)
+        flags |= (8 if self.force_clip else 0) | (16 if self.vm.classes[self.num] & (1 << (CLASS_NEVER_CLIP - 1)) else 0)  # 10k-3: el Z80 espeja la clase 20 en el bit 4
         return (b(self.room) + w(self.x) + w(self.y) + w(self.costume) + w(self.facing)
                 + b(self.moving) + b(1 if self.visible else 0) + b(self.frame) + b(self.talk_color)
                 + w(self.target_facing) + b(self.sound0) + b(self.walkbox) + w(self.elevation) + b(self.width)
@@ -924,6 +926,8 @@ class GameMixin:
         if 1 <= obj < NUM_ACTORS:                        # Actor::classChanged
             if cls == CLASS_IGNORE_BOXES:
                 self.actors[obj].ignore_boxes = bool(on)
+            elif cls == CLASS_ALWAYS_CLIP:               # 10k-3
+                self.actors[obj].force_clip = bool(on)
 
     def get_owner(self, obj):
         self._check_obj(obj)

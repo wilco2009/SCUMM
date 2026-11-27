@@ -94,12 +94,50 @@ class Index:
         if off is None:
             return None
         b = self.file(f)
-        if b is None or off + 4 > len(b):
+        if b is None:
+            return None
+        r = self._at(b, off)
+        if r is None:
+            off = self._relocated(kind, i)
+            r = None if off is None else self._at(b, off)
+        return r
+
+    @staticmethod
+    def _at(b, off):
+        if off + 4 > len(b):
             return None
         size = u16(b, off)
         if size < 4 or off + size > len(b):
             return None
         return b[off:off + size]
+
+    def _relocated(self, kind, i):
+        """10k: WORKAROUND de datos (no esta en ScummVM). En la copia inglesa de Indy3 EGA el 00.LFL da el script 126 (abrir el
+        BOOK OF MAPS: carga la sala 64) en 64.LFL +7811, que es donde acaba la sala 64 de 7.811 B de la version espanola; el 64.LFL
+        ingles es el de la v1.0 (anchura 1793, el WORKAROUND de room.cpp), con una sala de 40.754 B, y el script esta detras, en
+        +40754. ScummVM leeria 37.184 B desde +7811 y daria error("Cannot read resource"). Si en el fichero de la sala hay UN solo
+        recurso detras de la sala (cadena de tamanos u16 desde u16(b, 0)) que no da ninguna entrada del indice y UNA sola entrada de
+        ese fichero no es valida, es ella."""
+        f = self.res[kind][i][0]
+        b = self.file(f)
+        bad, used = [], set()
+        for t in self.TYPES:
+            if t == 'room':
+                continue
+            for j, (ff, o) in enumerate(self.res[t]):
+                if ff == f and o is not None:
+                    (used.add(o) if self._at(b, o) is not None else bad.append((t, j)))
+        if bad != [(kind, i)]:
+            return None
+        p, free = u16(b, 0), []
+        while p + 4 <= len(b):
+            n = u16(b, p)
+            if n < 4 or p + n > len(b):
+                break
+            if p not in used:
+                free.append(p)
+            p += n
+        return free[0] if len(free) == 1 else None
 
     def rooms(self):
         # 97-99.LFL son los juegos de caracteres (ScummEngine_v3::loadCharset abre 99 - n), no salas

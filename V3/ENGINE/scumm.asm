@@ -46,6 +46,7 @@ OVC_MOVECAM     equ 15                  ; moveCamera (fase 5b)
 OVC_SLOAD       equ 18                  ; fase 9: guardar / cargar (C = el byte a del opcode saveLoadGame; ovc9.asm)
 OVC_NAME1       equ 21                  ; fase 9: el nombre de una partida en una cadena (saveLoadVars 2)
 OVC_DBGROOM     equ 24                  ; 10g: ir a la sala APIN (DBG_ROOM; ovc9.asm)
+OVC_GLR         equ 27                  ; 10k-2: gf_load_room (ovcgf.asm, en el overlay C)
 OVD_WALK        equ 0                   ; overlay D
 OVD_ADJUST      equ 3
 OVD_STARTWALK   equ 6
@@ -252,6 +253,7 @@ ml_sv:          or c
 ml_nv:          call protection_hook
 ml_vm:          call in_poll            ; fase 7: el suceso de entrada del fotograma (INEV)
                 call pan_update         ; fase 9: la ventana movil sigue al cursor
+                call vy_update          ; 10k-2: y la vertical (solo en la disposicion COMPLETA; txtlayer.asm)
                 call vm_frame
 frame_done:     ld a,(ERR)
                 or a
@@ -534,6 +536,7 @@ evh_draw:       ld hl,(EVARGS)          ; fase 9: drawObject: el objeto pasa a l
                 jr nz,evh_obj
                 dec a
                 call ov_zpush
+                call hr_osync           ; 10k-4: drawObject con x/y mueve el objeto: tambien su registro del .GFX
 evh_obj:        ld a,1                  ; cambia el estado de un objeto: la sala se vuelve a componer (una vez por fotograma, gd_update)
                 ld (gd_pending),a
                 jr evh_end
@@ -550,7 +553,8 @@ evh_room:       ld b,63                 ; 10a: los sprites de los actores (0-62;
                 ld (2131),a             ; y los sprites extra
                 ld (aq_used),a          ; no queda ninguno encendido (au_hide no tiene nada que apagar)
                 call ov_clear           ; fase 9: el texto suelto y las cajas de la sala anterior
-                call gf_load_room
+                ld hl,OVC_GLR           ; 10k-2: gf_load_room esta en el overlay C (los dos que lanzan EV_ROOM_LOAD ya lo tienen mapeado:
+                call call_ovc           ; call_ovc no cambia la pagina, pero vale tambien si algun dia llega sin C)
                 ld a,2                  ; los actores siguen apagados dos fotogramas: la camara del hardware aun va a su sitio
                 ld (aq_hold),a
                 jr evh_end

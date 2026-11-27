@@ -179,6 +179,8 @@ class VM(GameMixin):
         self.in92 = 0
         self.pan_on = False
         self.pan_px = 0
+        self.vlines, self.vlay, self.wh, self.ytop = 0, 0, 128, 0      # 10k-2: la disposicion de la pantalla del programa (layout)
+        self.cur_py = 64                                                # 10k-2: cur_y del programa (ui3.asm lo pone a 64 al arrancar)
         self.charset_color = 15
         self.game_reset(self.soundcard)
         self.reset_vars_v3()
@@ -901,6 +903,7 @@ class VM(GameMixin):
                 if self.obj_is_actor(obj):
                     a = self.deref_actor(obj)
                     a.ignore_boxes = False
+                    a.force_clip = False             # 10k-3
             else:
                 self.put_class(obj, cls, bool(cls & 0x80))
 
@@ -1147,6 +1150,7 @@ class VM(GameMixin):
                 self.vb(P1)
             elif k in (20, 21):
                 a.ignore_boxes = not (self.opcode & 1)
+                a.force_clip = False                     # 10k-3
                 if a.in_room():
                     self.put_actor(a, a.x, a.y, a.room)
             elif k == 22:
@@ -1220,6 +1224,7 @@ class VM(GameMixin):
             self.ev(EV_PALETTE, [])
         elif k == 3:
             self.main_top, self.main_h = a, b
+            self.layout()                                       # 10k-2: ro_3 -> hr_relayout (ovcgf.asm)
         elif k in (5, 6):
             pass
         elif k == 7:
@@ -1667,6 +1672,40 @@ class VM(GameMixin):
         elif px < 100:
             self.pan_on = False
 
+    # 10k-2 (G1 opcion A, PLAN_G1A.md): la disposicion de la pantalla del programa, como ovcgf.asm hr_layout. CLASICA (MAINH <= 144): ventana de W = 128
+    # lineas de sala con la interfaz debajo, ytop = 16 si la sala tiene 144 o mas; COMPLETA (MAINH > 144): W = alto (128..176), sin interfaz, ytop = (alto - W) / 2.
+    # La recalculan la carga de la sala (EV_ROOM_LOAD: gf_load_room, con el alto del .GFX del recurso), roomOps 3 y la carga de una partida.
+    def layout(self):
+        h = self.vlines
+        if (self.main_h & 0xFFFF) > 144:
+            w = min(max(h, 128), 176)
+            self.vlay, self.wh, self.ytop = 1, w, max(0, h - w) // 2
+        else:
+            self.vlay, self.wh, self.ytop = 0, 128, (16 if h >= 144 else 0)
+
+    def room_lines(self, room):
+        """El alto de la imagen que lee gf_load_room: la sala (o, desde 128, la de VAR_ROOM_RESOURCE); 0 sin imagen (sala 0)."""
+        res = self.vars[VAR_ROOM_RESOURCE] if room & 0x80 else room
+        r = self.w.rooms.get(res) if res else None
+        return r.height if r else 0
+
+    def ev(self, eid, args):
+        if eid == EV_ROOM_LOAD:
+            self.vlines = self.room_lines(args[0] & 0xFF)
+            self.layout()
+        return GameMixin.ev(self, eid, args)
+
+    def vy_frame(self):
+        """La ventana vertical (txtlayer.asm vy_update: cada fotograma despues de convertir el suceso y antes de vm_frame): en la COMPLETA con la sala mas
+        alta que la ventana, el cursor arriba (cur_y < 20) la sube del todo y abajo (cur_y >= 180) la baja del todo."""
+        d = self.vlines - min(self.vlines, self.wh)
+        py = self.cur_py
+        if self.vlay and d > 0:
+            if py < 20:
+                self.ytop = 0
+            elif py >= 180:
+                self.ytop = d
+
     def update_pan_px(self):
         """cam_update: lo que esta corrida la ventana = min(64, borde izquierdo maximo - borde izquierdo de SCUMM) si pan_on."""
         w = self.room.width if self.room else 0
@@ -1674,7 +1713,7 @@ class VM(GameMixin):
         left = min(max(0, self.cam['cur'] - 160), maxleft)
         self.pan_px = min(64, maxleft - left) if self.pan_on else 0
 
-    SAVE_SKIP = frozenset(['pan_on', 'pan_px', 'w', 'seed', 'protection', 'soundcard', 'sound_mode', 'trace', 'snd_log', 'at_events', 'saves', 'real_saves',
+    SAVE_SKIP = frozenset(['pan_on', 'pan_px', 'vlines', 'vlay', 'wh', 'ytop', 'cur_py', 'w', 'seed', 'protection', 'soundcard', 'sound_mode', 'trace', 'snd_log', 'at_events', 'saves', 'real_saves',
                            'frame', 'insn', 'max_slots', 'pending', 'mouse', 'vmouse', 'res', 'op_byte', 'opcode', 'room', 'stack',
                            'code', 'ptr', 'in92'])
     SAVE_NAME_BASE = 9                                              # STRINGID_SAVENAME1 (10) + slot - 1: el nombre de la partida de la ranura es la cadena 9 + ranura
@@ -1707,6 +1746,8 @@ class VM(GameMixin):
         for k, v in snap.items():
             setattr(self, k, copy.deepcopy(v, memo))
         self.room = self.w.rooms.get(self.cur_room)
+        self.vlines = self.room_lines(self.cur_room)                    # 10k-2: ovc9.asm vuelve a pintar la sala (gf_load_room con CURROOM): la disposicion
+        self.layout()
         if self.cur != 0xFF:
             # 10a: o4_saveLoadGame acaba con updateScriptPtr / getScriptBaseAddress / resetScriptPointer y loadState no toca _scriptPointer: el script en marcha
             # (la ranura _currentScript RESTAURADA) sigue justo despues del opcode de CARGAR, no del de guardar (asi se quedaba en un bucle el dialogo de Indy3).
@@ -1768,6 +1809,7 @@ class VM(GameMixin):
 
     def step_frame(self, delta):
         """ScummEngine::scummLoop (version 3)."""
+        self.vy_frame()                                         # 10k-2: la ventana vertical del programa (vy_update, antes de vm_frame)
         v = self.vars
         v[VAR_TIMER] = delta
         v[VAR_TIMER_TOTAL] = s16(v[VAR_TIMER_TOTAL] + delta)
@@ -2282,6 +2324,7 @@ class CoreVM(VM):
         self.set_result(pop())
 
     def step_frame(self, delta):
+        self.vy_frame()                                         # 10k-2: la ventana vertical del programa (vy_update, antes de vm_frame)
         v = self.vars
         v[VAR_TIMER] = delta
         v[VAR_TIMER_TOTAL] = s16(v[VAR_TIMER_TOTAL] + delta)
@@ -2422,13 +2465,15 @@ class CoreVM(VM):
             self.start_slot(obj, WIO_ROOM, o.block, entry, None, slot=slot, base=0)
 
 
-def screen_to_scumm(px, py):
-    """Pixeles de la pantalla del ZX81 (256 x 192) -> coordenadas de SCUMM (como in_conv de ui3.asm): en la sala y arriba tal cual; en la interfaz (y >= 144) la columna
-    de 6 pixeles * 8 y la y + 8 (las filas de verbos e inventario de SCUMM, 152-199, van a las 144-191)."""
+def screen_to_scumm(px, py, vm=None):
+    """Pixeles de la pantalla del ZX81 (256 x 192) -> coordenadas de SCUMM (como in_conv de ui3.asm): en la sala y arriba, y = py - 16 + ytop + main_top (10k-2;
+    en la disposicion CLASICA, con main_top = 16 e ytop = 0, py tal cual); en la interfaz (y >= 144, solo en la CLASICA) la columna de 6 pixeles * 8 y la y + 8
+    (las filas de verbos e inventario de SCUMM, 152-199, van a las 144-191)."""
     px = max(0, min(248, px))
     py = max(0, min(184, py))
-    if py < 144:
-        return px, py
+    lay, ytop, mt = (vm.vlay, vm.ytop, vm.main_top & 0xFFFF) if vm is not None else (0, 0, 16)
+    if lay or py < 144:
+        return px, max(0, py - 16 + ytop + mt)
     return min(px // 6, 41) * 8 + 7, (py | 7) + 8          # el texto de la interfaz empieza en el pixel 0 (hr_ui); 42 columnas
 
 
@@ -2437,10 +2482,11 @@ def screen_event(kind, a, vm=None):
     Con vm: la ventana movil del programa (ui3.asm pan_update / scumm.asm cam_update): la x de SCUMM suma lo que esta corrida (vm.pan_px, la del fotograma anterior) y
     el cursor a la derecha del todo (px >= 232) la corre, a la izquierda (px < 100) la devuelve."""
     if kind in ('click', 'move'):
-        x, y = screen_to_scumm(a[0], a[1])
+        x, y = screen_to_scumm(a[0], a[1], vm)
         if vm is not None:
             x += vm.pan_px
             vm.pan_event(a[0])
+            vm.cur_py = a[1]                                    # 10k-2: cur_y (la ventana vertical la mira cada fotograma: vy_frame)
         return ('click' if kind == 'click' else 'mouse', x, y)
     if kind == 'key':
         return ('key', a[0])

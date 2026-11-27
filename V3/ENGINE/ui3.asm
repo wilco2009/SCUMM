@@ -570,7 +570,8 @@ hu_next:        ld a,(hu_g)
                 ld a,(hu_r)
                 inc a
                 ld (hu_r),a
-                cp 8
+                ld hl,hu_rows           ; 10k-2: 8 filas; en la COMPLETA solo las 2 de los mensajes (las de abajo son de la sala)
+                cp (hl)
                 jr nz,hu_row
                 pop ix
                 ret
@@ -796,12 +797,25 @@ cd_s:           ld (2101),a
 ;  Entrada: una vez por fotograma antes de vm_frame. Deja el suceso en INEV (vm_input.asm) con las coordenadas de SCUMM.
 ; ---------------------------------------------------------------------
 ; cur_x, cur_y (pixeles de la pantalla) -> (INEV+1), (INEV+3): en la sala y arriba, x e y tal cual; en la interfaz (y >= 144) x = columna de 6 pixeles * 8 e y + 8
-in_conv:        ld a,(cur_y)
+in_conv:        ld a,(hv_lay)           ; 10k-2: en la COMPLETA no hay interfaz: toda la pantalla es la sala
+                or a
+                ld a,(cur_y)
+                jr nz,ic_room
                 cp 144
                 jr nc,ic_if
-                ld l,a
-                ld h,0
-                ld (INEV+3),hl
+ic_room:        ld e,a                  ; 10k-2: y = cur_y - 16 + hv_ytop + MAINTOP (no negativa). En la CLASICA (MAINTOP = 16, ytop = 0) es cur_y, como antes
+                ld d,0
+                ld hl,(MAINTOP)
+                add hl,de
+                ld a,(hv_ytop)
+                ld e,a
+                add hl,de
+                ld de,-HR_TOP
+                add hl,de
+                bit 7,h
+                jr z,ic_y
+                ld hl,0
+ic_y:           ld (INEV+3),hl
                 ld a,(cur_x)
                 ld l,a
                 ld a,(pan_on)           ; fase 9: la ventana movil: el cursor es de la pantalla y la x de SCUMM suma lo que esta corrida DE VERDAD (la camara del hardware, no la
@@ -928,7 +942,7 @@ ip_hw:          ld a,(cur_x)            ; 10g-3: la posicion de antes se toma AN
                 jr nz,ip_ns
                 ld a,(cur_y)
                 add a,3
-                cp 185
+                cp 192
                 jr nc,ip_moved
                 ld (cur_y),a
                 jr ip_moved

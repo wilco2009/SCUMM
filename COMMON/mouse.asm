@@ -39,9 +39,9 @@ msp_mv:
                 ld a,248
 msp_x:          ld (cur_x),a
                 ld a,h
-                cp 185
+                cp 192                  ; la punta del cursor llega a la ultima linea (el raton da 0..191; antes 184 y no se llegaba abajo)
                 jr c,msp_y
-                ld a,184
+                ld a,191
 msp_y:          ld (cur_y),a
 msp_btn:        ld a,(MS_BUF+2)
                 and 3

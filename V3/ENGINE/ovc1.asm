@@ -100,6 +100,9 @@ ro_3:           ld hl,(ARGS)
                 ld (MAINTOP),hl
                 ld hl,(ARGS+2)
                 ld (MAINH),hl
+                IF PROGRAM
+                call hr_relayout        ; 10k-2: la disposicion de la pantalla (CLASICA / COMPLETA; ovcgf.asm)
+                ENDIF
                 ld a,3
                 jp ro_fix
 ro_16:          ld hl,(ARGS+6)          ; 1..16

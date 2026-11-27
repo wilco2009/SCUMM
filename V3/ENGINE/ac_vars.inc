@@ -47,7 +47,7 @@ MKBUF           equ ACVV+64             ; 8 tiras de 64 filas
 AC_ACTOR_END    equ MKBUF+512
 AC_MAXSPR       equ 63                  ; el sprite 63 es el cursor
 AC_YMIN         equ HR_TOP              ; lineas de pantalla en las que se ve la sala: [16, 144)
-AC_YMAX         equ HR_TOP+128
+AC_YMAX         equ HR_TOP+128          ; (10k-2: ya no se usa; el borde de abajo es hv_ymax, hr.asm)
 ; fase 8 (sprites extra): detras de MKBUF. ASEL: por actor de la lista (indice 0 = el de mas atras) lo que eligio aq_sel: fotograma (2), pagina del traje, sprites, modo (0 normales,
 ; 1 extra, 2 no se dibuja); las variables (AC2V, 16 B) las pone a 0 aq_init
 AC2             equ MKBUF+512

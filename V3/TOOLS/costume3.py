@@ -371,7 +371,7 @@ def pose_parts(cost, st, olddir):
     return parts
 
 
-def anim_poses(cost, frame, olddir, base, steps):
+def anim_poses(cost, frame, olddir, base, steps, last=False):
     """Posturas (partes) de `frame` mirando a `olddir`, partiendo del estado `base`: hasta `steps` pasos repartidos por igual entre los
     que tiene la animacion (como costume2: los pasos distintos hasta que se repiten). Devuelve [(partes)] o [] si no existe."""
     st = base.copy()
@@ -385,9 +385,24 @@ def anim_poses(cost, frame, olddir, base, steps):
         seen.add(k)
         seq.append(st.copy())
         st.increase()
-    if len(seq) > steps:
-        seq = [seq[i * len(seq) // steps] for i in range(steps)]
-    return [pose_parts(cost, s, olddir) for s in seq]
+    # una sola vez (extra & 0x80 en todos sus miembros: increaseAnim de ScummVM no vuelve a start): el paso siguiente al ultimo es el
+    # mismo; ScummVM se queda en el. Se guarda el ultimo paso y el blob lo marca (bit 7 de los pasos) para que el Z80 no vuelva a empezar
+    once = len(seq) > 1 and st.key() == seq[-1].key()
+    if last and once and steps == 1 and len(seq) > 1:
+        seq = [seq[-1]]                                         # 10l: especial de una sola vez con un paso: la ultima postura (ScummVM se queda en ella), no la primera
+    elif len(seq) > steps:
+        if once and steps > 1:
+            seq = [seq[i * (len(seq) - 1) // (steps - 1)] for i in range(steps)]
+        else:
+            seq = [seq[i * len(seq) // steps] for i in range(steps)]
+    out = Poses(pose_parts(cost, s, olddir) for s in seq)
+    out.once = once and len(out) > 1
+    return out
+
+
+class Poses(list):
+    """Las posturas de una animacion; once = de una sola vez (se queda en la ultima)."""
+    once = False
 
 
 def base_state(cost, olddir):
@@ -405,11 +420,12 @@ def init_state(cost, olddir):
 
 
 # ------------------------------------------------------------------------------------------------------------- blobs
-def build_blob(poses_by_anim, emap):
+def build_blob(poses_by_anim, emap, link=False):
     """poses_by_anim: {animacion: [partes por paso]}. Escribe el blob con el formato de costume2.costume_blob (copiado: la funcion de v2
-    parte del traje, no de las posturas)."""
+    parte del traje, no de las posturas). 10l: link = blob de la cadena (todos menos el principal): tras la tabla de animaciones, 3 bytes
+    (pagina u8, direccion u16; pagina 0 = fin) con el blob siguiente, que escribe pack_data3 (LINK_OFF)."""
     na = max(poses_by_anim) + 1 if poses_by_anim else 0
-    head_len = 3 + 2 * na
+    head_len = 3 + 2 * na + (3 if link else 0)
     body = bytearray()
     frames = {}
     pool, pool_idx, pool_off = bytearray(), {}, []
@@ -445,7 +461,7 @@ def build_blob(poses_by_anim, emap):
     head[0] = na
     for anim, offs in lists.items():
         struct.pack_into('<H', head, 3 + 2 * anim, lists_base + len(lst))
-        lst.append(len(offs))
+        lst.append(len(offs) | (0x80 if getattr(poses_by_anim[anim], 'once', False) else 0))     # bit 7: una sola vez (aq_sel se para en la ultima)
         for o in offs:
             lst += struct.pack('<H', o if o == 0xFFFF else head_len + o)
     tab_base = lists_base + len(lst)
@@ -488,7 +504,7 @@ def costume_poses(cost, cls, special, walk=4, talk_two=True, steps=2):
                     continue
                 p = anim_poses(cost, f, d, base, 1)
             else:
-                p = anim_poses(cost, f, d, base, steps)
+                p = anim_poses(cost, f, d, base, steps, last=True)
             if p:
                 out[f * 4 + d] = p
     return out
@@ -510,7 +526,7 @@ def costume_emap(cost, emap, pal):
     return [emap[p[c]] for c in range(16)], amb
 
 
-def try_blob(cost, emap, cls, special, walk, talk_two, steps):
+def try_blob(cost, emap, cls, special, walk, talk_two, steps, link=False):
     """Blob con esos parametros, o None si no cabe en 256 celdas o en una pagina."""
     poses = costume_poses(cost, cls, special, walk, talk_two, steps)
     if not poses:
@@ -518,7 +534,7 @@ def try_blob(cost, emap, cls, special, walk, talk_two, steps):
     if max(poses) > 254:
         raise ValueError('animacion %d: no cabe en el u8 de animaciones' % max(poses))
     try:
-        blob, ncell = build_blob(poses, emap)
+        blob, ncell = build_blob(poses, emap, link)
     except ValueError:
         return None
     return (blob, ncell, poses) if len(blob) <= COST_MAX else None
@@ -536,7 +552,8 @@ def split_blobs(cost, emap, info):
     emap, amb = costume_emap(cost, emap, info.get('palette'))
     full = try_blob(cost, emap, cls, ex, 4, True, 2)
     if full:
-        return dict(main=(full[0], full[1], dict(walk=4, boca2=True, special=list(ex), steps=2)), extra=None, lost=[], fits=True, ambiguous=amb)
+        main = (full[0], full[1], dict(walk=4, boca2=True, special=list(ex), steps=2))
+        return chain_only(cost, emap, main, set(cls) | set(ex), amb)
     main = None
     for walk, two in ((4, True), (3, True), (2, True), (2, False), (1, False)):
         r = try_blob(cost, emap, cls, [], walk, two, 1)
@@ -556,14 +573,74 @@ def split_blobs(cost, emap, info):
         keep = list(ex)
         while keep and extra is None:
             for steps in (2, 1):
-                r = try_blob(cost, emap, {}, keep, 1, False, steps)
+                r = try_blob(cost, emap, {}, keep, 1, False, steps, link=True)
                 if r:
                     extra = (r[0], r[1], dict(special=list(keep), steps=steps))
                     break
             if extra is None:
                 keep.pop()
         lost = [f for f in ex if f not in keep]
-    return dict(main=main, extra=extra, lost=lost, fits=fits, ambiguous=amb)
+    # 10l: la cadena (blobs Y, Z: enlazados detras del extra). Lo que no cabe en el extra y, despues, los fotogramas que el traje define y ningun script
+    # pide con un valor literal (la pelea los pide con variables: la caida, 18, de los rivales). El principal y el extra no cambian (salvo el enlace)
+    used = set(cls) | set(ex)
+    rest = list(lost) + [f for f in all_frames(cost) if f not in used]
+    chain = []
+    while rest and len(chain) < CHAIN_MAX:
+        got = fit_prefix(cost, emap, rest)
+        if got is None:
+            break
+        keep = got[2]['special']
+        if extra is None:
+            extra = got
+        else:
+            chain.append(got)
+        rest = [f for f in rest if f not in keep]
+    lost = [f for f in lost if f in rest]
+    return dict(main=main, extra=extra, chain=chain, lost=lost, lost_free=[f for f in rest if f not in lost], fits=fits, ambiguous=amb)
+
+
+def chain_only(cost, emap, main, used, amb):
+    """10l: todo lo pedido cabe en el principal: los fotogramas sin pedir, en el extra y la cadena."""
+    rest, blobs = [f for f in all_frames(cost) if f not in used], []
+    while rest and len(blobs) < 1 + CHAIN_MAX:
+        got = fit_prefix(cost, emap, rest)
+        if got is None:
+            break
+        keep = got[2]['special']
+        blobs.append(got)
+        rest = [f for f in rest if f not in keep]
+    return dict(main=main, extra=blobs[0] if blobs else None, chain=blobs[1:], lost=[], lost_free=rest, fits=True, ambiguous=amb)
+
+
+def fit_prefix(cost, emap, frames):
+    """10l: el prefijo mas largo de `frames` que cabe en un blob de la cadena (a 2 pasos si cabe igual de largo; si no, a 1), por busqueda
+    binaria (quitar de uno en uno era cuadratico con los trajes de muchos fotogramas). (blob, celdas, descripcion) o None."""
+    best = None
+    for steps in (1, 2):
+        lo, hi, got = 1, len(frames), None
+        if best:
+            lo = len(best[2]['special'])                       # a 2 pasos solo vale si cabe el mismo prefijo que a 1
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            r = try_blob(cost, emap, {}, frames[:mid], 1, False, steps, link=True)
+            if r:
+                got, lo = (r[0], r[1], dict(special=list(frames[:mid]), steps=steps)), mid + 1
+            else:
+                hi = mid - 1
+        if got and (best is None or len(got[2]['special']) >= len(best[2]['special'])):
+            best = got
+        elif steps == 2:
+            break
+    return best
+
+
+CHAIN_MAX = 2                                                   # 10l: blobs de la cadena detras del extra (Y, Z)
+CHAIN_TAGS = 'YZ'
+
+
+def all_frames(cost):
+    """10l: los fotogramas (< 63) que el traje define, en orden."""
+    return sorted({a // 4 for a in range(min(cost.num_anim, 255) + 1) if a < len(cost.anim_tab) and cost.anim_tab[a] and a // 4 < 63})
 
 
 # ------------------------------------------------------------------------------------------------- lectura del blob (comprobacion)
@@ -575,7 +652,7 @@ def parse_blob(blob):
     for a in range(na):
         o = C2.u16(blob, 3 + 2 * a)
         if o:
-            n = blob[o]
+            n = blob[o] & 0x7F                                         # bit 7: una sola vez
             lists[a] = [C2.u16(blob, o + 1 + 2 * k) for k in range(n)]
     ncell = (C2.u16(blob, tab) - tab) // 2 if na else 0
     cells = [C2.u16(blob, tab + 2 * k) for k in range(ncell)]
@@ -631,16 +708,24 @@ def cmd_convert(ix, a):
             if r[key]:
                 with open(os.path.join(a.outdir, 'cost', 'COST%03d%s.bin' % (cid, tag)), 'wb') as f:
                     f.write(r[key][0])
+        for k, tag in enumerate(CHAIN_TAGS):                           # 10l: la cadena (Y, Z); se borra la que sobre de una conversion anterior
+            pth = os.path.join(a.outdir, 'cost', 'COST%03d%s.bin' % (cid, tag))
+            if k < len(r['chain']):
+                with open(pth, 'wb') as f:
+                    f.write(r['chain'][k][0])
+            elif os.path.exists(pth):
+                os.remove(pth)
         row = dict(id=cid, orig=len(data), main=len(r['main'][0]), cells=r['main'][1], extra=len(r['extra'][0]) if r['extra'] else 0,
                    cells_x=r['extra'][1] if r['extra'] else 0, lost=r['lost'], fits=r['fits'],
                    walk=r['main'][2]['walk'], boca2=r['main'][2]['boca2'], special_main=r['main'][2]['special'],
                    special_extra=r['extra'][2]['special'] if r['extra'] else [], steps_extra=r['extra'][2]['steps'] if r['extra'] else 0,
-                   asked=sorted(by[cid]['asked']) if cid in by else [], ambiguous=r['ambiguous'])
+                   asked=sorted(by[cid]['asked']) if cid in by else [], ambiguous=r['ambiguous'],
+                   chain=[(len(c[0]), c[2]['special'], c[2]['steps']) for c in r['chain']], lost_free=r['lost_free'])
         rows.append(row)
         print('traje %3d: recurso %6d B  principal %5d B (%3d celdas, andar %d, boca2 %s, %d especiales)  extra %5d B (%3d celdas, %d especiales, %d pasos)%s%s' % (
             cid, row['orig'], row['main'], row['cells'], row['walk'], row['boca2'], len(row['special_main']), row['extra'], row['cells_x'],
             len(row['special_extra']), row['steps_extra'], '  PERDIDOS %s' % row['lost'] if row['lost'] else '',
-            '  NO CABE' if not row['fits'] else ''), flush=True)
+            '  NO CABE' if not row['fits'] else ''), ('  cadena %s' % row['chain']) if row['chain'] else '', flush=True)
     if only is None:
         write_summary(a.outdir, rows, scan)
     return rows

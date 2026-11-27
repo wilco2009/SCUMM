@@ -479,7 +479,7 @@ kr_a:           bit 7,c                 ; A: abajo
                 jr z,kr_set
                 ld a,h
                 add a,3
-                cp 185
+                cp 192                  ; la punta del cursor llega a la ultima linea (antes 185)
                 jr nc,kr_set
                 ld h,a
 kr_set:         ld (cur_x),hl

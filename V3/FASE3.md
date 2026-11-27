@@ -1081,3 +1081,190 @@ Peticion: quitar el recorte a 22 letras, que el nombre pueda ser algo mas largo,
 - **Pruebas:** `scumm3dis stats`: `fallos: []` (20.263 instrucciones; la sala 69 ya no da `fin del codigo`); `spec`: sin diferencias; `test_vmmodel3.py`: TODO OK (296 escenarios, 0 excepciones). Arnes `build_boot.sh 1500 "" ev_dbgroom69.txt` (`1300 room 69`, fichero nuevo): **1.501/1.501**, ERR=0, sala 69; `ev_dbgroom20.txt` (sala 20): **1.501/1.501**, ERR=0. 4 ordenes de sonido iguales en las dos. Sin probar en placa, EightyOne, mutaciones ni bateria.
 - **Memoria:** sin cambios (residente hasta `$7F44` segun el ensamblado actual, B 7.936 B, C 5.632 B, D 7.941 B).
 - **Placa:** `POKE 34756,69 : POKE 34757,0` (con el juego ya en marcha) y comprobar que la sala 69 carga sin colgarse ni salir basura: el ENCD ya no se desincroniza tras `drawObject`.
+
+## Fase 10k (Opus, 2026-11-26, sin commit): fallos de la placa 3
+
+### (1) Sala 171: abrir el BOOK OF MAPS sale al BASIC — ARREGLADO (arnes; sin placa)
+- **Donde:** la pseudosala 171 (`pseudoRoom 17` en el ENCD de la sala 76: claves 167-178 -> recurso 17; el ENCD de 17 pone `setState 231 1` si
+  `VAR_ROOM` = 171, y con el se ve el libro 239, en el estante de la derecha, SCUMM x 288-295, y 72-87). "Look" en el libro (verbo 9) solo dice su
+  texto (script local 201) y funciona; **"Open" (verbo 1) hace `startScript 126`**, que pone `initScreens(0, 200)` y carga la sala 64 (el mapa).
+- **Causa (datos, no el numero de sala):** el 00.LFL ingles da el script 126 en 64.LFL +7811, donde acaba la sala 64 de la version espanola
+  (7.811 B). El 64.LFL ingles es el de la v1.0 (anchura 1793, el WORKAROUND de `room.cpp`) con una sala de 40.754 B, y el script (58 B) esta
+  detras, en +40754. `Index.resource` lo daba por inexistente: el modelo daba `ERR 4` (E_NOSCRIPT) y el Z80 vuelve al BASIC. ScummVM con estos
+  ficheros leeria 37.184 B desde +7811 y daria `error("Cannot read resource")`: no tiene arreglo para esto.
+- **Arreglo (`TOOLS/scumm3res.py`, `Index._relocated`):** si una entrada del indice no es valida, es la UNICA mala de ese fichero y detras de la
+  sala (cadena de tamanos u16 desde `u16(b, 0)`) hay UN solo recurso que no da ninguna entrada, es ese. Solo afecta al script 126 ingles (la sala
+  espanola no cambia; su sonido 83, tambien malo, no tiene recurso suelto y sigue igual). Lo usan el modelo y `pack_data3.py`: **hay que volver a
+  montar `DATA.BIN`** (`compila_scumm.bat`). El Z80 no cambia.
+- **Resto de usos del numero de sala:** el nucleo carga la sala por el recurso (`ovc5.asm` `ss_a`: ROOMDIR del recurso, `ovc_room` con el
+  recurso); `gf_load_room` y `ovd_act` ya lo hacian (10g-3) y `save.asm` / `ovc9.asm` pasan por `gf_load_room`; los demas `CURROOM` son la sala de
+  los actores, que en ScummVM tambien es `_currentRoom`. No queda ninguno que deba ser `_roomResource`.
+- **Pruebas:** `ev_libro171.txt` (Look; `room 171`, Look, cursor a la derecha, dos clics en el libro): 1.601 fotogramas, 1.591 iguales; los 10
+  distintos (1390-1399, solo `V=`) eran de un segundo `move` con la ventana ya corrida (quitado de los dos ficheros). `ev_mapas171.txt` (`room 171`, Open,
+  cursor a la derecha, dos clics en el libro): **1.701/1.701**, `ERR=0`, sala 64 desde el fotograma 1.473, `check_hr` 0 distintos ("ventana de
+  128 lineas desde la 16": el mapa sale recortado, que es el G1). Antes del arreglo el modelo acababa en `ERR 4` en el fotograma 1.440.
+- **Placa:** ver PLAN, fila 10k.
+
+### (2) Libros recortados (G1): ESTUDIO
+`ESTUDIO_G1.md`: 10 salas a pantalla completa de 200 lineas (`initScreens(0, 200)`: mapa 64, manual 74, diario 69/75/90, mapas de viaje 67/68,
+8, 45, 94), 6 de 192 (`8, 200`), 10 de 184 (`16, 200`), la 37 (`16, 192`) y la 79 (`32, 168`). Hoy el Z80 ignora `roomOps 3` y enseña las
+lineas 16-143: en las de 200 se pierden 72. Opciones A (disposicion por sala en las 192 lineas, +300-400 B residente), B (A + fino vertical de la
+FPGA) y C (primer plano escalado a 256 x 192, ~120 KB de SD). Recomendada A, sacando sitio del residente al overlay C. Decide el usuario.
+
+### (2) G1 opcion A (Sonnet, 2026-11-26/27, sin commit) — HECHO, probado en placa por el usuario
+Plan: `PLAN_G1A.md`. Dos disposiciones segun `initScreens` (`MAINTOP`/`MAINH`), que calcula `hr_layout` (`ovcgf.asm`, overlay C) al cargar la sala,
+en `roomOps 3` (`ro_3` -> `hr_relayout`) y al cargar una partida:
+- **CLASICA** (`MAINH <= 144`): la de siempre (16 de mensajes, `W` = 128 de sala, 48 de interfaz; `hv_ytop` = 16 si la sala tiene 144 o mas).
+- **COMPLETA** (`MAINH > 144`): 16 de mensajes + `W` = alto (128..176) lineas de sala (filas 2-23), sin interfaz (`hr_ui` solo pinta las filas 0-1,
+  `hu_rows`), mascara de filas del scroll `POKE 2093` = `$FF` (en general W/8-14 bits). `hv_ytop` = (alto - W) / 2 (200 -> 12, 192 -> 8, 184 -> 4).
+- **Ventana vertical** (`vy_update`, `txtlayer.asm`, cada fotograma tras `pan_update`): en la COMPLETA con sala mas alta que W, `cur_y < 20` -> `hv_ytop` = 0,
+  `cur_y >= 180` -> alto - W (**no 188 como decia el plan: el cursor llega como mucho a 184**); al cambiar, `hv_drawn` = 0 (redibujo entero).
+- Variables nuevas: `hv_wh` (W), `hv_lay`, `hv_ymax` (16 + W), `hu_rows` (SV+178..181); `ld_stat` pasa a SV+184.
+- `HR_COLBUF` 176 + 176: bitmap en `$BD00`, atributos en `HR_CATT` = `$BF00` (+`$200`); `(iy-128)` de las cajas, reescrito con HL/IY. `OV_FLG` (176 B) a
+  `$DD00` (libre entre `HR_LATT` y `HRUI_PREV`).
+- Coordenadas: clic `y = cur_y - 16 + hv_ytop + MAINTOP` (>= 0; la interfaz `cur_y >= 144` solo en la CLASICA). Capa de texto y cajas: se guarda
+  `s = y - MAINTOP + 16` (`ov_ys`; en la CLASICA es la y de antes) y se compone en la linea `s - hv_ytop`, recortada a `[16, hv_ymax)` (`ov_yclip`); la regla
+  "y >= 144 va a los verbos" solo en la CLASICA (`ov_toui`). Sprites (`ovd_act.asm`): borde de abajo `hv_ymax` en vez de `AC_YMAX`.
+- **Sitio:** `gf_read`, `hr_parse`, `gf_load_room` y `gf_make_name` pasan al overlay C (`ovcgf.asm`, entrada `OVC_GLR` +27); `ev_handler` la llama con
+  `call_ovc` (los dos que lanzan `EV_ROOM_LOAD`, `ovc5.asm` y `ovc9.asm`, ya tienen C mapeado; lo que llaman es del residente y no toca el bloque 0).
+- `dark.asm` no se toca: es del overlay A, que v3 no monta (`hv_dark` siempre 0).
+- Modelo (`vmmodel3.py`): `layout`, `vy_frame` (al principio de `step_frame`), `screen_to_scumm(px, py, vm)`; se recalcula en `EV_ROOM_LOAD`, `roomOps 3` y
+  `load_game`. Arnes: `check_hr.py` y `sprites3.py` leen `hv_wh`/`hv_ytop`/`hv_lay` del volcado; `render_screen.py` no cambia (lee la mascara del volcado).
+- **Fallo encontrado en la placa (usuario) y arreglado:** `ov_ys` devolvia el acarreo al reves y se perdian todos los `print`/`drawBox` sobre la sala (dialogo
+  de guardar sin nombres ni cursor). El arnes no lo vio porque `check_hr` no modela la capa de texto: **para cambios en la capa, comparar el volcado de
+  pantalla con el de la version anterior** (tras el arreglo, `ev_f5`: bitmap, atributos y bufers del scroll identicos a la version de antes; 21 bytes
+  distintos en la zona de sprites/registros del volcado, sin sprites esperados en la sala 14: no se ha mirado).
+- **Pruebas (arnes):** `ev_mapas171` (sala 64, COMPLETA, 176 desde la 12): 1.701/1.701, `check_hr`/`check_spr` 0; `ev_diario.txt` (nuevo: `room 75`, cursor abajo):
+  1.501/1.501, `ytop` 12 y 24, 0 y 0; `ev_persec66.txt` (nuevo: sala 66, dos clics, ventana movil y cursor abajo): 1.651/1.651, camara hw 8, `ytop` 4 -> 8, 0 en
+  los tres volcados; `ev_mapa68`: 1.701/1.701; `ev_correo`: 1.401/1.401 (antes del arreglo de `ov_ys`). Las demas regresiones (boxeo, whatis) no se llegaron a
+  pasar: el usuario lo ha probado en la placa y funciona (2026-11-27). Sin `actscen`/`objanim` de 20/28.
+- **Memoria:** residente hasta `$7E2A` (470 B libres; antes `$7F44`), overlay B 7.936 B, C 6.400 B (codigo hasta `$160C`), D 7.944 B.
+- Las partidas de antes no valen (cambia `ev_handler`, `$7351` -> `$71F4`); la `SAVE08` del usuario se convirtio a mano (cabecera y `EVVEC`).
+
+### (3) Sala 183: Indy no se recorta al caer por el agujero (Sonnet, 2026-11-27, sin commit) — HECHO en el arnes, sin placa
+- **Causa:** la 183 es una pseudosala (recurso 18, la biblioteca de Venecia). El salto es el script local 201 de la sala 18: `setClass 1, 0x95` (clase 21,
+  `kObjectClassAlwaysClip`) antes de la caida y `setClass 1, 0x15` al final. En ScummVM `putClass` -> `Actor::classChanged` pone `_forceClip` y al dibujar
+  (`actor.cpp` 2584-2595, v < 7) `zbuf = _forceClip`; si no, 0 con la clase 20 (`kObjectClassNeverClip`); si no, `getMaskFromBox(walkbox)`. Faltaban las
+  dos (las "clases `NeverClip`/`ForceClip` sin hacer" de la fase 8); Indy cae por la caja 0, sin mascara, y salia entero por delante del suelo.
+- **Reglas (v3):** `_forceClip` lo pone `putClass(actor, 21, on)` y lo borran `setClass obj, 0` en un actor, `actorOps` 20/21 e `initActor`. En v3
+  `actorOps` no llega a 18/19. El Z80 tiene una sola mascara de profundidad: `zbuf` != 0 = con mascara.
+- **Registro del actor:** `A_FLAGS` (byte 63) bit 3 = `forceClip`, bit 4 = espejo de la clase 20 (para no abrir `CLS_PG` desde el overlay D).
+  - **Modelo:** `vmgame3.Actor.force_clip` (`init_actor`, `put_class`), `setClass 0` y `actorOps` 20/21 en `vmmodel3.py`; `Actor.pack` pone los bits 3 y 4
+    (el 4 sale de `classes[num]`, asi las trazas `A=` cazan cualquier fallo del espejo en el Z80). `sprites3.draw`: bit 3 = mascara; si no, bit 4 = sin mascara;
+    si no, la caja.
+  - **Z80:** `ovb4b.asm` `pc_act` (clases 20/21 -> bits 4/3, `pc_fb`), `sc_zero` (`res 3`/`res 4`), `ao_k8` (`and $E3`: ignoreTurns, forceClip y espejo; las
+    clases se borran ahi mismo), `ao_k20` (`res 3`); `ovd_act.asm` `aq_mkdec`: bit 3 -> `mk_box`, bit 4 -> sin mascara, antes de mirar la caja.
+  - Partidas: el registro del actor (`ACTORS`) y `OBJCLS` se guardan enteros: no hace falta nada (las partidas de antes valen; bits 3/4 a 0 hasta el
+    siguiente `setClass`).
+- **Pruebas:** `ev_salto183.txt` (`room 183`, `script 201`) a 1.580: **1.581/1.581**, `ERR=0`, `check_spr` 0 distintos (43 sprites), Indy con el bit 3 y
+  tapado de las rodillas abajo por el suelo. Regresiones: `ev_correo` 1.402/1.402, `ev_dbgroom168` 1.452/1.452, `ev_sala72.txt` (nuevo, `room 72`; el actor 2
+  tiene la clase 20, 0x94) 1.501/1.501; `check_spr` 0 distintos en las tres.
+- **Memoria:** residente sin cambios (`$7E2A`); **overlay B 8.192 B** (codigo hasta `$1D31`: los +50 B pasan de `$1CFF` y su tabla alineada salta de `$1D00` a
+  `$1E00`; quedan 206 B para codigo antes de llenarlo); C 6.400 B; **D 7.955 B** (+11; 237 B libres).
+- **Placa:** `POKE 34756,183 : POKE 34757,0` y luego `POKE 34754,201 : POKE 34755,0` (`DBG_START` llama a `vm_run_script`, que vale para los scripts locales
+  de la sala cargada: es lo que hace `ev_salto183`). Si no, en el juego: romper la losa con el poste metalico en la biblioteca de Venecia y saltar.
+- **(3b) El salto se repetia (usuario, 2026-11-27):** las animaciones 6, 7 y 8 del salto son de una sola vez (`extra & 0x80` en todos sus miembros:
+  `ClassicCostumeLoader::increaseAnim` se queda en el ultimo paso), pero el conversor no lo guardaba y `aq_sel` hace `((contador * pasos) >> 3) mod pasos`:
+  una vuelta cada 8 fotogramas, sin fin (y durante los `delay 60` del script 201, cuando el original esta quieto). Pasaba con cualquier animacion de una
+  sola vez (95 en 42 blobs).
+  - **Conversor (`costume3.anim_poses`):** "de una sola vez" = el paso siguiente al ultimo es el mismo (general: vale con miembros mezclados). Se muestrea
+    acabando en el ultimo paso y `build_blob` lo marca en el bit 7 del byte de pasos (como mucho 8: el bit estaba libre); `parse_blob` lo quita.
+    Mismos fotogramas perdidos que antes a tamano real y a 3/4; algunos blobs encogen (posturas repetidas).
+  - **Z80 (`ovd_act.asm` `as_found`) y `sprites3.pick`:** con el bit 7 y el contador >= 8, la ultima postura y el contador se queda en 8 (no da la
+    vuelta a 0 en 256). Tres `jr ..,as_none` de `as_cnt` pasan a `jp` (fuera de alcance). **D 7.974 B** (+19; 218 B libres).
+  - Hay que regenerar los trajes: `costume3.py "../Indy Last Crusade" convert -o ../preview_hr` y con `COST_SMALL=1` a una carpeta aparte cuyo `cost`
+    se copia en `preview_hr\cost34` (hecho en `preview_hr`, que no esta en git) y volver a montar `DATA.BIN` (`compila_scumm.bat`).
+  - **Prueba:** `ev_salto183` a 1.580: 1.581/1.581, `check_spr` 0 distintos; el actor 1 (traje 50, fotograma 6) con `ACCNT` = 8: quieto en la ultima
+    postura, ya dentro del agujero. Sin regresiones por decision del usuario. Queda igual que antes: la velocidad (8 posturas como mucho en 8 fotogramas,
+    no un paso por fotograma) y que repetir el mismo fotograma no reinicia la animacion (el contador solo vuelve a 0 si cambia `A_FRAME`).
+
+### (4) Sala 90: la pagina de la derecha del diario sale vacia (Sonnet, 2026-11-27, sin commit) — HECHO en el arnes, sin placa
+- **Que pasa:** en la sala 48 (estatuas de las catacumbas), "Look" en el diario carga la 90 (las configuraciones). Su ENCD pone a 0 los objetos 913-924
+  (4 estatuas por columna) y hace 6 `drawObject obj, x, y`: `913+V247`, `917+V248`, `921+V249` en x = 5, 9, 13 (izquierda, "correct") y `913+V250`,
+  `917+V251`, `921+V252` en x = 24, 28, 32 (derecha, "certain death"). En ScummVM (`o5_drawObject`, GF_SMALL_HEADER) eso MUEVE el objeto (`x_pos = x * 8`).
+- **Causa:** el VM (modelo y Z80, `b_drawObject`) ya movia el objeto, pero el HiRes dibuja con la columna/linea del registro del `.GFX` (`HR_OBJREC`), que
+  es la de la sala: las 6 estatuas salian en la pagina izquierda (la ultima encima) y la derecha vacia. Por eso el usuario veia la combinacion mala.
+- **Arreglo (`hr.asm` `hr_osync`, residente, +58 B):** columna = `OB_X`, linea = `OB_Y * 8` para cada objeto (el conversor ya pone eso, asi que sin mover
+  no cambia nada). Lo llaman `evh_draw` (`scumm.asm`, cada `drawObject`) y `hr_parse` (`ovcgf.asm`: al cargar sala o partida, que guarda el sitio movido).
+  El modelo no cambia. `check_hr.py` sigue usando el sitio del `.GFX` (no modela el movimiento): en la 90 da distintos.
+- **Prueba:** `ev_sala90.txt` (`room 90`) a 1.400: 1.401/1.401, `ERR=0`; `render_screen` con 3 estatuas a cada lado (la tercera de la derecha, x 256, fuera
+  de la ventana de 32 columnas). Sin regresiones (decision del usuario).
+- **Memoria:** residente hasta `$7E64` (antes `$7E2A`), C codigo hasta `$160F`.
+- **Placa:** `POKE 34756,48 : POKE 34757,0`, coger/mirar el diario (Look, Grail Diary): la derecha con la combinacion "certain death" y la izquierda distinta.
+
+### (5) El raton no llega al borde de abajo (Sonnet, 2026-11-27, sin commit) — HECHO, sin placa
+- `COMMON/mouse.asm` dejaba `cur_y` en 184 como mucho (el raton da 0..191: la punta, que es el punto del clic, no llegaba a las 7 ultimas lineas).
+  Ahora 191; SHIFT+6 igual (`ui3.asm` en v3, `scumm.asm` `kr_a` en v2). Para v2 y v3 (decision del usuario). Mismos tamanos; sin pruebas de arnes
+  (el arnes mete `cur_y` directamente). `cur_x` sigue en 248.
+
+### (6) ESPACIO pausa al escribir el nombre de la partida (2026-11-27) — NO ES FALLO; se deja como el original (usuario)
+- Se probo a mandar el espacio como tecla en la sala 14 y se ha quitado (`ui3.asm` vuelve a estar como antes). Lo que se vio:
+- `in_poll` (`ui3.asm`) pausaba con cualquier ESPACIO. En la sala 14 (el dialogo de guardar; ScummVM la trata aparte con `inSaveRoom`) ahora va
+  como tecla (32). Fuera de la 14, igual que antes. Residente hasta `$7E6E` (+10 B).
+- **Pero el espacio sigue sin escribirse (usuario):** el script local 200 de la sala 14 si lo acepta (32..122 salvo '@'), pero en el original la tecla de
+  pausa (`VAR_PAUSE_KEY` = var 43 = 32, la pone el script 1) se atiende ANTES que el script (`processKeyboard`, GUI original), tambien en la sala 14: el
+  juego original no deja poner espacios. `vm_input.asm` (y el modelo) la tiran igual (`cp ' '` / `ret z`). `ev_espacio.txt` (A, 32, B): "AB",
+  1.601/1.601. Dejar escribirla seria apartarse del original: lo decide el usuario.
+
+## Fase 10l (Sonnet, 2026-11-27, sin commit): fallos de la placa 4
+
+### (1) Pantalla de SAVE: escribir el nombre va muy lento — HECHO en el arnes, sin placa
+- **Que pasa:** con cada tecla el script del dialogo (sala 14) vuelve a pintar la fila (`drawBox`) y el nombre (`print`). En la capa (`txtlayer.asm`) la caja
+  borra el texto viejo y marca sus columnas; el texto nuevo marca las suyas; `hr_objupd` (`ov_merge`) recomponia esas columnas **enteras** (fondo, objetos y capa,
+  128-176 lineas). Medido con `TS_PROF` en `ev_nombre.txt`: **~954.000 T** en el fotograma de pintar de cada tecla (`hs_l`, `hfc2`, `hm_o`, `of_l`...), mas
+  ~335.000 del script y la interfaz. El teclado (`in_poll`) lee un flanco por vuelta: con vueltas tan largas una tecla corta se pierde.
+- **Arreglo (residente, `txtlayer.asm` y `hr.asm`): solo se recompone lo que cambia.**
+  - `ov_mark` recibe tambien las lineas (D, E; `ov_markt` para un texto: 8 lineas) y las junta en `ov_ly0/1`; `ov_merge` las pasa a lineas de la ventana
+    redondeadas a 8 (`ov_wy0/1`) y `hr_objupd` las usa como `hv_y0/hv_y1` en el bucle de las columnas sucias. `hr_orc` ya no se salta los objetos en
+    columnas sucias de la capa (ya no se recomponen enteras despues).
+  - Una caja **igual** (sitio y color) que una que ya estaba no cambia nada: no marca (`ov_bsame`, `ov_bsm`; pone `gd_pending` para los fantasmas).
+  - El texto que una caja borra queda como **fantasma** (`OVT_GH`, byte 5 del texto: su longitud). Si en el mismo fotograma se escribe un texto en el mismo
+    sitio y color, `ov_ghdiff` marca solo las columnas desde el primer caracter distinto hasta el final del mas largo (la letra nueva, o la borrada, y el cursor);
+    los fantasmas que nadie sustituye se marcan enteros en `ov_merge` (`ov_ghfull`), como antes.
+  - Variables nuevas: `SV+248..254` (`ov_ly0`, `ov_ly1`, `ov_wy0`, `ov_wy1`, `ov_tcol`, `ov_tful`, `ov_bsm`).
+- **Resultado:** el fotograma de pintar de cada tecla pasa de ~954.000 a **~200.000 T** (`ev_nombre.txt`, teclas en 1.530-1.590). Pantalla (`$A000-$BCFF` y
+  `$C000-$DFFF`, las dos copias) **identica byte a byte** a la de antes en el fotograma 1.600 (7 letras escritas); solo cambian los bufers de trabajo
+  (`HR_COLBUF`, `HR_CATT`, `OV_FLG`). El modelo no cambia (no modela la composicion).
+- **Memoria:** **residente +390 B, hasta `$7FEA`: quedan 22 B** antes de `$8000`. B, C y D sin cambios.
+- **Queda (sin tocar):** ~335.000 T del fotograma en el que corre el script de la tecla (interfaz `hu_cmp`, glifos `hg_l`). Sin probar: borrar (SHIFT + 0)
+  y la bateria de guardar (`savetest.sh`).
+- **Placa:** SHIFT + S, SAVE, elegir una fila y escribir un nombre deprisa: cada letra debe salir a la primera y sin parones. Borrar con SHIFT + 0.
+
+### (2) Sala 140: tras la pelea el soldado no cae — HECHO en el arnes (decision del usuario: tercer blob por traje), sin placa
+- **No es el bucle de las animaciones de una sola vez:** la 10k-3b ya deja la ultima postura (bit 7 de los pasos) y en Indy3 no hay animaciones "mixtas"
+  (un tramo de una vez y despues un bucle): comprobado en todos los trajes, direcciones y fotogramas.
+- **Causa:** en los trajes de pelea (30, 33, 34, 35, 36, 37, 38, 39) la caida es el **fotograma 18** (8 pasos, de una sola vez; 16 y 17 tambien son de
+  una vez). En la pelea de `ev_boxeo.txt` el perdedor recibe `animateActor` 18 (Indy, traje 30, fotograma 2.034). El 18 **no esta en el blob**:
+  - 33, 34 y 38 (rivales): el script de la pelea lo pide con el fotograma en una variable y `costume3.scan_frames` solo ve los literales: no se convierte;
+  - 30, 35, 36 y 39 (Indy): se pide, pero no cabe (perdido);
+  - sin el fotograma, `aq_sel` dibuja el de quieto (`A_STAND`): el soldado se queda de pie.
+- **Por que no cabe:** dos blobs por traje (principal y extra, una pagina cada uno, `COST_MAX` 6.100 B y 256 celdas). El extra de los trajes de pelea solo
+  guarda 5-7 fotogramas incluso a 1 paso; una pelea usa ~14. Para que quepa todo lo pedido harian falta 16 blobs mas (~68 KB en `DATA.BIN`), mas los 16, 17
+  y 18 de los rivales.
+- **Otro fallo del conversor:** con 1 paso (`steps` = 1, trajes 30, 35-37, 39, 54, 59, 77) `anim_poses` toma `seq[0]`, **la primera postura**, y quita la
+  marca de una sola vez: una animacion de una vez se ve en su primera postura (ScummVM se queda en la ultima).
+- **Tambien distinto de ScummVM:** `startAnimActor` reinicia la animacion aunque el fotograma sea el mismo (los golpes repiten el 13 seguido); el Z80 solo
+  reinicia si cambia `A_FRAME`.
+- **Arreglo (decidido por el usuario, 2026-11-27: "tercer blob por traje"):** una **cadena** de blobs detras del extra, sin tablas nuevas.
+  - **Formato:** los blobs que no son el principal (extra X y los de la cadena Y, Z) llevan tras su tabla de animaciones 3 bytes de enlace (pagina u8, direccion
+    u16; pagina 0 = fin) al siguiente (`costume3.build_blob(link=True)`; `pack_data3.link_off` = 3 + 2 * na). `pack_data3.add_chain` mete la cadena desde el
+    ultimo y escribe cada enlace; COSTDIR2 / COSTDIR4 apuntan al X como antes. Los principales no cambian (comprobado byte a byte en `cost` y `cost34`).
+  - **Conversor (`costume3.split_blobs`, `chain_only`, `fit_prefix`, `all_frames`):** el principal y el extra se reparten como antes; a la cadena (hasta 2 blobs,
+    `CHAIN_MAX`) van los fotogramas pedidos que no cabian y despues los que el traje define y ningun script pide con un literal (la pelea los pide con
+    variables). El prefijo mas largo que cabe se busca por busqueda binaria (a 2 pasos si cabe igual de largo). Una especial de una sola vez guardada a 1 paso
+    toma la **ultima** postura (`anim_poses(last=True)`, solo especiales: hablar, quieto e inicio no cambian).
+  - **Z80 (`ovd_act.asm` `aq_find`, `aq_lnk`):** si la animacion no esta en el extra, sigue el enlace (la pagina del blob sigue en la ventana) y vuelve a
+    buscar con `aq_cr`. **Overlay D 8.009 B** (+35; 183 libres).
+  - **Modelo (`sprites3.find`, `blob_at`):** lo mismo.
+- **Resultado de la conversion:** **ningun fotograma pedido perdido** (antes 16 trajes); 26 blobs de cadena a tamano real y 15 a 3/4 (77 KB y 26 KB). Trajes
+  de pelea: 33 y 34, cadena [16, 17, 18, 21]; 38, [6, 17, 18, 19, 21]; 30, extra con 11 especiales (antes 5 y 6 perdidos) y cadena [19]. `DATA.BIN` pasa
+  de 1.108.480 a 1.212.928 B. Trajes regenerados en `preview_hr` (`cost`, `cost34`, `trajes.json/md`; copia de los de antes en el scratchpad de la sesion):
+  **hay que volver a montar `DATA.BIN`** (`compila_scumm.bat`).
+- **Prueba:** `SCUMM_SYNTH=test/synth_caida.hex` (script 199: `animateActor 10, 18`) con `test/ev_caida42.txt` (la pelea de `ev_boxeo` y el 199 en el 2.010):
+  `build_boot.sh 2020` **2.021/2.021**, 114 ordenes de sonido iguales, `check_spr` **0 distintos** (63 sprites); en la pantalla el guardia nazi (traje 33)
+  esta tumbado en el suelo (el 18 sale del blob Y). Sin regresiones en los principales (iguales); los extra cambian por el enlace y, en 30, 35-37, 39, 54, 59 y 77
+  (especiales a 1 paso), por la ultima postura de las de una sola vez.
+- **Sigue distinto de ScummVM (sin tocar):** repetir `animateActor` con el mismo fotograma no reinicia la animacion en el Z80.
+- **Placa:** volver a montar `DATA.BIN` y copiar `OVLD.BIN`. `POKE 34756,140 : POKE 34757,0`, pelear con el soldado y ganar: al acabar debe caer y quedarse
+  tumbado. Tambien vale perder una pelea: Indy debe caer (el 18 del traje 30, que antes se perdia).
+

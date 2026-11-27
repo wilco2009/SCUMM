@@ -7,12 +7,12 @@ No toca la cache de firma (es una optimizacion: no cambia el resultado) ni los c
 
 Reglas (las mismas que el Z80; ver el encabezado de ovd_act.asm):
   - actores 1..12 de la sala (CURROOM), visibles y con traje; ordenados por la y (byte bajo; empate: el de menor numero primero); el primero recibe los sprites 0, 1...
-  - animacion = fotograma * 4 + newDirToOldDir(direccion): blob principal (COSTDIR), si no esta el extra (COSTDIR2); si tampoco, la del fotograma de quieto;
+  - animacion = fotograma * 4 + newDirToOldDir(direccion): blob principal (COSTDIR), si no esta el extra (COSTDIR2) y su cadena (10l: el enlace tras su tabla de animaciones); si tampoco, la del fotograma de quieto;
     sin ninguna: no se dibuja. Postura = ((contador * pasos) >> 3) mod pasos.
   - sprite x = x - camara + dx + 32 (0 <= x < 319); sprite y = (y - elevacion + dy) + celda * 8 + HR_TOP - ytop + 32 (0 <= y < 256); si el actor no cabe en los
     63 sprites (63 = cursor), no se dibuja; una celda mas alla del 62 se pierde.
   - mascara de la sala (si la sala la tiene, la caja del actor tiene mascara, el fotograma mide como mucho 6 x 8 celdas y la columna de su borde izquierdo
-    no es negativa): a la mascara de cada celda se le quitan los pixeles que tapa la sala. Las lineas de pantalla fuera de [16, 144) no se ven.
+    no es negativa): a la mascara de cada celda se le quitan los pixeles que tapa la sala. Las lineas de pantalla fuera de [16, 16 + WIN) no se ven (10k-2: WIN = hv_wh).
 """
 import struct
 import sys
@@ -23,10 +23,12 @@ sys.path.insert(0, HERE)
 import pack_data3 as P3          # noqa: E402
 
 HR_TOP = 16
+WIN = 128                       # 10k-2: lineas de la ventana de la sala (hv_wh: 128 en la disposicion CLASICA, hasta 176 en la COMPLETA); check_dump la lee del volcado
 NACT = 13
 ASIZE = 64
 A_ROOM, A_X, A_Y, A_COST, A_FACING, A_MOVING, A_VIS, A_FRAME = 0, 1, 3, 5, 7, 9, 10, 11
 A_ELEV, A_WBOX, A_STAND = 17, 16, 25
+A_FLAGS = 63
 AC_MAXSPR = 63
 AC_XMAX = 32                     # sprites extra como mucho
 
@@ -71,14 +73,24 @@ class Blobs:
         """(blob, offset de la lista) de la animacion en el principal o el extra (a 3/4 en las salas con ROOMDIR +27 = 1); None si no esta."""
         if anim > 255:
             return None
-        for table in (('COSTDIR3', 'COSTDIR4') if small else ('COSTDIR', 'COSTDIR2')):
+        for k, table in enumerate(('COSTDIR3', 'COSTDIR4') if small else ('COSTDIR', 'COSTDIR2')):
             b = self.blob(table, cost)
-            if not b or anim >= b[0]:
-                continue
-            o = struct.unpack_from('<H', b, 3 + 2 * anim)[0]
-            if o:
-                return b, o
+            while b:
+                if anim < b[0]:
+                    o = struct.unpack_from('<H', b, 3 + 2 * anim)[0]
+                    if o:
+                        return b, o
+                if not k:
+                    break
+                page, addr = struct.unpack_from('<BH', b, 3 + 2 * b[0])       # 10l: el extra y los de su cadena llevan el enlace al siguiente (aq_find)
+                b = self.blob_at(page, addr) if page else None
         return None
+
+    def blob_at(self, page, addr):
+        key = ('@', page, addr)
+        if key not in self.cache:
+            self.cache[key] = self.d.read(page, addr, self.d.page_bytes - (addr - P3.WINDOW))
+        return self.cache[key]
 
     @staticmethod
     def cell(blob, idx):
@@ -241,12 +253,15 @@ class Ref:
             if f is None:
                 return None
         blob, o = f
-        steps = blob[o]
+        steps = blob[o] & 0x7F
         if steps == 0:
             return None
         pc = cnt[1]
-        pose = ((pc * steps) >> 3) & 0xFF
-        pose %= steps
+        if blob[o] & 0x80 and pc >= 8:                   # 10k-3: de una sola vez: la ultima postura (aq_sel deja el contador en 8)
+            pose = steps - 1
+        else:
+            pose = ((pc * steps) >> 3) & 0xFF
+            pose %= steps
         fo = struct.unpack_from('<H', blob, o + 1 + 2 * pose)[0]
         if fo == 0xFFFF:
             return None
@@ -265,7 +280,8 @@ class Ref:
         # mascara de profundidad
         use_mask = False
         wbox = r[A_WBOX]
-        if mblob and (wbox == 255 or (wbox < nboxes and boxes[wbox])) and cw < 7 and ch < 9:     # 10a: caja 255 (sin caja) = mascara 1 en v3 (getMaskFromBox)
+        flg = r[A_FLAGS]                    # 10k-3: forceClip (bit 3) = mascara; si no, la clase 20 (bit 4) = sin mascara; si no, la caja
+        if mblob and ((flg & 8) or (not (flg & 16) and (wbox == 255 or (wbox < nboxes and boxes[wbox])))) and cw < 7 and ch < 9:     # 10a: caja 255 (sin caja) = mascara 1 en v3 (getMaskFromBox)
             X0 = x + cam
             if -64 <= X0 and (X0 >> 3) < 248:        # 10a: el borde izquierdo puede caer fuera de la sala (X0 < 0): la mascara sigue valiendo (antes se quitaba entera)
                 use_mask = True
@@ -293,7 +309,7 @@ class Ref:
                     mask[rr] &= ~cov & 0xFF
             line0 = cy - 32
             for rr in range(8):
-                if not (HR_TOP <= line0 + rr < HR_TOP + 128):
+                if not (HR_TOP <= line0 + rr < HR_TOP + WIN):
                     mask[rr] = 0
             out.append((cx, cy, pix, mask, col))
         return out
@@ -321,6 +337,8 @@ def check_dump(dump, sym, data, verbose=True):
     room = lg[sym['CURROOM']]
     cam = w16(sym['aq_cam'])
     ytop = lg[sym['hv_ytop']]
+    global WIN
+    WIN = lg[sym['hv_wh']] if 'hv_wh' in sym else 128
     nboxes = lg[sym['NBOXES']]
     rb = sym['RBLOB']
     boxes = [lg[rb + 1 + 18 * k + 16] for k in range(nboxes)]

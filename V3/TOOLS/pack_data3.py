@@ -99,6 +99,11 @@ for _n, _s in SIZES:
 TABLES = (_o + 255) // 256 * 256
 
 
+
+def link_off(blob):
+    """10l: donde va el enlace de un blob de la cadena (extra, Y, Z): tras la tabla de animaciones (costume3.build_blob, link=True)."""
+    return 3 + 2 * blob[0]
+
 def room_mask_blob(room):
     """10g-3: mascara de profundidad de la sala y de sus objetos (lfl2gfx.mask_blob_objs, como V2/TOOLS/pack_data.py room_mask): u16 con el desplazamiento de la
     tabla de objetos y detras la de la sala (ROOMDIR +15 apunta a esta, 2 bytes despues). En ScummVM (Gdi::decodeMask) la mascara de un objeto dibujado sustituye a la
@@ -336,11 +341,42 @@ def build(ix, costumes_dir=None, sounds=None, game=None, first_page=16):
                 continue
             t['ODIR'][3 * o.id:3 * o.id + 3] = struct.pack('<BH', *add('bloques de objetos (OBCD)', o.block))
             t['OBJROOM'][o.id] = rn
+    def read_chain(folder, cid):
+        """10l: los blobs X, Y, Z de un traje (los que haya, seguidos desde X)."""
+        out = []
+        for tag in 'XYZ':
+            pth = os.path.join(costumes_dir, folder, 'COST%03d%s.bin' % (cid, tag))
+            if not os.path.exists(pth):
+                break
+            with open(pth, 'rb') as f:
+                out.append(f.read())
+        return out
+
+    def add_chain(blobs, kind):
+        """10l: mete la cadena desde el ultimo, escribiendo en cada blob el enlace (pagina, direccion) al siguiente; devuelve (pagina, direccion) del X."""
+        nxt = (0, 0)
+        for k in range(len(blobs) - 1, -1, -1):
+            b = bytearray(blobs[k])
+            struct.pack_into('<BH', b, link_off(b), *nxt)
+            nxt = add(kind if k == 0 else kind + ' (cadena)', bytes(b))
+        return nxt
+
     ncost = nextra = 0
     if costumes_dir:
         for cid in range(NUM_COSTUMES):
             for tag, table, small_table in (('', 'COSTDIR', 'COSTDIR3'), ('X', 'COSTDIR2', 'COSTDIR4')):
                 path = os.path.join(costumes_dir, 'cost', 'COST%03d%s.bin' % (cid, tag))
+                if tag == 'X':                                            # 10l: el extra y su cadena
+                    ch = read_chain('cost', cid)
+                    if ch:
+                        t[table][3 * cid:3 * cid + 3] = struct.pack('<BH', *add_chain(ch, 'trajes (extra)'))
+                        nextra += 1
+                        sch = read_chain('cost34', cid)
+                        if not sch or sch == ch:
+                            t[small_table][3 * cid:3 * cid + 3] = t[table][3 * cid:3 * cid + 3]
+                        else:
+                            t[small_table][3 * cid:3 * cid + 3] = struct.pack('<BH', *add_chain(sch, 'trajes a 3/4 (extra)'))
+                    continue
                 if os.path.exists(path):
                     with open(path, 'rb') as f:
                         blob = f.read()
@@ -492,7 +528,11 @@ def check(ix, path, costumes_dir=None):
                 if os.path.exists(pth):
                     with open(pth, 'rb') as f:
                         want = f.read()
-                    eq('traje %d%s' % (cid, tag), d.read(page, addr, len(want)), want)
+                    got = d.read(page, addr, len(want))
+                    if tag:                                                     # 10l: el enlace lo pone add_chain
+                        want = bytearray(want)
+                        want[link_off(want):link_off(want) + 3] = got[link_off(want):link_off(want) + 3]
+                    eq('traje %d%s' % (cid, tag), got, bytes(want))
                     n['trajes'] += 1 if not tag else 0
                 elif page:
                     bad.append('traje %d%s: entrada sin fichero' % (cid, tag))
@@ -504,7 +544,11 @@ def check(ix, path, costumes_dir=None):
                     with open(p34, 'rb') as f:
                         want = f.read()
                     sp3, sa3 = struct.unpack('<BH', st3)
-                    eq('traje %d%s a 3/4' % (cid, tag), d.read(sp3, sa3, len(want)), want)
+                    got = d.read(sp3, sa3, len(want))
+                    if tag:
+                        want = bytearray(want)
+                        want[link_off(want):link_off(want) + 3] = got[link_off(want):link_off(want) + 3]
+                    eq('traje %d%s a 3/4' % (cid, tag), got, bytes(want))
     sp, sa = struct.unpack_from('<BH', d.b, 10)
     if sp:
         st = d.read(sp, sa, 2048)

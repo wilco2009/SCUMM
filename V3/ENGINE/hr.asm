@@ -27,7 +27,8 @@ HR_RATT         equ $D800
 HR_LATT         equ $DC00
 HR_OBJREC       equ HR_BM+$1A07         ; 6 bytes por objeto (hasta 84): desplazamiento (2), columna, linea, columnas, lineas; sitio libre del bloque del bitmap
 HR_DLIST        equ HR_BM+$1E00         ; indices de los objetos que se dibujan, del ultimo al primero
-HR_COLBUF       equ HR_BM+$1F00         ; la columna que se compone: 128 bytes de bitmap y 128 de atributos
+HR_COLBUF       equ HR_BM+$1D00         ; la columna que se compone: hv_wh (hasta 176) bytes de bitmap aqui y sus atributos en HR_CATT (10k-2: antes
+HR_CATT         equ HR_COLBUF+$200      ; 128 + 128 en HR_BM+$1F00). Los dos empiezan en $00 de su pagina y comparten el byte bajo: atributo = bitmap + $200
 HR_FLAGS        equ HR_ATT+$1A07        ; un byte por objeto (hasta 84): 1 si se dibujaba la ultima vez (sitio libre del bloque de atributos)
 HR_NFLAGS       equ HR_ATT+$1B00        ; lo mismo, con el estado de ahora
 HR_ZFL          equ HR_ATT+$1A60        ; fase 10b: 84 bytes, 1 si el objeto esta en OV_ZL (lo dibujo un drawObject: va al final de la lista); lo rellena hr_mkdl
@@ -60,7 +61,7 @@ hv_oh           equ HV+25
 hv_so           equ HV+26
 hv_rem          equ HV+28
 hv_pg           equ HV+30
-hv_y0           equ HV+32               ; fase 10c: lineas de la ventana que componen hr_makecol / hr_put: [hv_y0, 128 - hv_y1), multiplos de 8 (0 y 0: las 128)
+hv_y0           equ HV+32               ; fase 10c: lineas de la ventana que componen hr_makecol / hr_put: [hv_y0, W - hv_y1), multiplos de 8 (0 y 0: las W = hv_wh)
 hv_y1           equ HV+33
 hv_ch            equ HV+34
 hv_dark         equ HV+35               ; 1: la sala esta a oscuras (dark.asm): hr_put oscurece los atributos de lo que dibuja
@@ -79,6 +80,11 @@ hv_ndls         equ HV+48               ; fase 10c: hv_ndl guardado mientras hv_
 hv_nobg         equ HV+49               ; fase 10c: 1 = hr_makecol no copia el fondo (la lista filtrada empieza por un objeto que cubre todo el rectangulo)
 hv_nr           equ SV+242              ; fase 10c: rectangulos ya recompuestos en este hr_objupd (en HR_RECTS)
 HR_RECTS        equ HR_BM+$1900         ; fase 10c: hasta 32 x 4 bytes (columna, columnas, hv_y0, hv_y1); el bufer de abajo del scroll vertical, que no se usa
+hv_wh           equ SV+178              ; 10k-2 (ovcgf.asm hr_layout): W, las lineas de la ventana de la sala (128 en la CLASICA; hasta 176 en la COMPLETA)
+hv_lay          equ SV+179              ; 10k-2: 0 = CLASICA (con interfaz), 1 = COMPLETA (initScreens con MAINH > 144: sin interfaz)
+hv_ymax         equ SV+180              ; 10k-2: HR_TOP + W (la primera linea de pantalla que ya no es de la sala)
+hu_rows         equ SV+181              ; 10k-2: filas de UIVB que pinta hr_ui (8; 2 en la COMPLETA: solo los mensajes)
+ld_stat         equ SV+184              ; 10k-2: 4 bytes (gf_read, ovcgf.asm: tamano del .GFX con fstat; antes "defs 4" en el residente)
 hv_drawn        equ HV+31               ; 0: la sala aun no se ha dibujado (se dibuja ya en su sitio: el salto de la camara, o gd_update si nadie la mueve)
 
 ; ---------------------------------------------------------------------
@@ -191,12 +197,14 @@ hr_makecol:     ld (hv_w),de
                 sbc hl,de
                 jp z,hm_zero
                 jp c,hm_zero
-                ld a,(hv_hh)
-                cp 128
-                call c,hm_zero          ; una sala de menos de 128 lineas: el resto de la columna a cero
-                ld a,(hv_y1)            ; fase 10c: solo las lineas [hv_y0, 128 - hv_y1) de la ventana (recortadas al alto de la sala)
+                ld a,(hv_wh)
                 ld b,a
-                ld a,128
+                ld a,(hv_hh)
+                cp b
+                call c,hm_zero          ; una sala de menos lineas que la ventana: el resto de la columna a cero
+                ld a,(hv_y1)            ; fase 10c: solo las lineas [hv_y0, W - hv_y1) de la ventana (recortadas al alto de la sala)
+                ld b,a
+                ld a,(hv_wh)
                 sub b
                 ld hl,hv_hh
                 cp (hl)
@@ -238,9 +246,8 @@ hm_e:           ld hl,hv_ytop
                 ld d,0
                 add hl,de               ; y detras, sus atributos
                 ld a,(hv_y0)
-                or $80
                 ld e,a
-                ld d,HR_COLBUF>>8       ; HR_COLBUF + 128 + hv_y0 (HR_COLBUF acaba en $00)
+                ld d,HR_CATT>>8         ; HR_CATT + hv_y0 (HR_CATT acaba en $00)
                 ld a,(hv_cl)
                 ld c,a
                 ld b,0
@@ -357,7 +364,7 @@ hm_md:          ld de,(hv_oo)
                 ld a,(hv_cd)
                 ld e,a
                 ld d,0
-                ld hl,HR_COLBUF+128
+                ld hl,HR_CATT
                 add hl,de
                 ex de,hl
                 ld a,(hv_cl)
@@ -369,8 +376,12 @@ hm_next:        ld hl,hv_j
                 inc (hl)
                 jp hm_o
 hm_zero:        ld hl,HR_COLBUF
-                ld de,HR_COLBUF+1
-                ld bc,255
+                call hmz
+                ld hl,HR_CATT
+hmz:            ld d,h
+                ld e,l
+                inc e
+                ld bc,175
                 ld (hl),0
                 ldir
                 ret
@@ -465,26 +476,24 @@ hr_put:         ld (hv_s),a
                 jr z,hp_nd
                 ld a,(hv_s)
                 call OVL_DKMASK         ; los atributos de lo que queda fuera de la linterna, a 0
-hp_nd:          ld a,(hv_s)             ; fase 10c: solo las lineas [hv_y0, 128 - hv_y1)
+hp_nd:          ld a,(hv_s)             ; fase 10c: solo las lineas [hv_y0, W - hv_y1)
                 cp 32
                 jr z,hp_r
                 cp $FF
                 jr z,hp_l
                 ld e,a
                 ld d,(HR_BM>>8)+HR_TOP/8
-                xor a
+                ld a,HR_COLBUF>>8
                 call hp_s
                 ld a,(hv_s)
                 ld e,a
                 ld d,(HR_ATT>>8)+HR_TOP/8
-                ld a,128
-; E = columna, D = byte alto de la linea 0 de la ventana, A = 0 (bitmap) o 128 (atributos)
-hp_s:           ld hl,hv_y0
-                add a,(hl)
-                ld b,(hl)
-                ld l,a
-                ld h,HR_COLBUF>>8       ; HL = HR_COLBUF (+ 128) + hv_y0
-                ld a,b
+                ld a,HR_CATT>>8
+; E = columna, D = byte alto de la linea 0 de la ventana, A = pagina del origen (HR_COLBUF o HR_CATT)
+hp_s:           ld h,a
+                ld a,(hv_y0)
+                ld l,a                  ; HL = HR_COLBUF / HR_CATT + hv_y0
+                ld b,a
                 rrca
                 rrca
                 rrca
@@ -492,8 +501,9 @@ hp_s:           ld hl,hv_y0
                 ld d,a                  ; + hv_y0 * 32
                 ld a,(hv_y1)
                 add a,b
-                neg
-                add a,128
+                ld b,a
+                ld a,(hv_wh)
+                sub b                   ; W - hv_y0 - hv_y1
                 rrca
                 rrca
                 rrca
@@ -509,7 +519,8 @@ hp_b:           push bc
                 ldir
                 pop de
                 call hp_n
-                set 7,l                 ; HR_COLBUF + 128 + hv_y0
+                inc h
+                inc h                   ; HR_CATT + hv_y0
                 ldir
                 ret
 ; DE = base -> HL = HR_COLBUF + hv_y0, DE = base + hv_y0, BC = lineas
@@ -523,8 +534,9 @@ hp_n:           ld a,(hv_y0)
                 ld d,a
                 ld a,(hv_y1)
                 add a,l
-                neg
-                add a,128
+                ld c,a
+                ld a,(hv_wh)
+                sub c
                 ld c,a
                 ld b,0
                 ret
@@ -617,7 +629,15 @@ hr_init:        call hr_pal16           ; fase 8: la paleta de 16 con los colore
                 ld (hv_y1),a
                 ld (hv_dlo),a
                 ld (hv_nobg),a
-                inc a
+                ld (hv_ytop),a          ; 10k-2: la disposicion CLASICA hasta la primera sala (hr_layout, ovcgf.asm)
+                ld (hv_lay),a
+                ld a,128
+                ld (hv_wh),a
+                ld a,HR_TOP+128
+                ld (hv_ymax),a
+                ld a,8
+                ld (hu_rows),a
+                ld a,1
                 ld (WINPG),a            ; el bloque 1 tiene su pagina de arranque
 hr_clear:       ld hl,HR_BM
                 ld de,HR_BM+1
@@ -631,213 +651,6 @@ hr_clear:       ld hl,HR_BM
                 ldir
                 ret
 
-; ---------------------------------------------------------------------
-;  El .GFX de la sala a las paginas de la sala; cabecera y registros de objetos
-; ---------------------------------------------------------------------
-gf_read:        call gf_make_name
-                ld hl,gf_name
-                call f_open
-                cp $FF
-                jr nz,gfr1
-                scf
-                ret
-gfr1:           ld (ld_h),a
-                ld hl,ld_stat           ; fstat: 4 bytes de tamano, 4 de fecha y el estado
-                ld a,CMD_FSTAT
-                call mcu_send
-                ld a,(ld_h)
-                call mcu_send
-                ld b,4
-gfr2:           call mcu_recv
-                ld (hl),a
-                inc hl
-                djnz gfr2
-                ld b,5
-gfr3:           call mcu_recv
-                djnz gfr3
-                ld hl,(ld_stat+2)
-                ld a,h
-                or l
-                jr nz,gfr_bad
-                ld hl,(ld_stat)
-                ld (gf_size),hl
-                ld (hv_rem),hl
-                ld de,ROOMMAX+1
-                or a
-                sbc hl,de
-                jr nc,gfr_bad           ; no cabe en las paginas de la sala
-                xor a
-                ld (hv_pg),a
-gfr_p:          ld hl,(hv_rem)
-                ld a,h
-                or l
-                jr z,gfr_done
-                ld a,(hv_pg)
-                call hr_map
-                ld bc,(hv_rem)
-                ld hl,8192
-                or a
-                sbc hl,bc
-                jr nc,gfr_n             ; quedan 8 KB o menos
-                ld bc,8192
-gfr_n:          push bc
-                ld a,(ld_h)
-                ld hl,WINDOW
-                call f_read_n
-                pop bc
-                ld hl,(hv_rem)
-                or a
-                sbc hl,bc
-                ld (hv_rem),hl
-                ld hl,hv_pg
-                inc (hl)
-                jr gfr_p
-gfr_done:       call hr_unmap
-                ld a,(ld_h)
-                call f_close
-                or a
-                ret
-gfr_bad:        ld a,(ld_h)
-                call f_close
-                scf
-                ret
-ld_stat:        defs 4
-
-; cabecera: "HRGF", version, 0, columnas (2), lineas, objetos, desplazamiento de la seccion de objetos (2)
-hr_parse:       xor a
-                call hr_map
-                ld hl,WINDOW
-                ld a,(hl)
-                cp 'H'
-                jr nz,hpa_bad
-                inc hl
-                ld a,(hl)
-                cp 'R'
-                jr nz,hpa_bad
-                ld hl,WINDOW+6
-                ld e,(hl)
-                inc hl
-                ld d,(hl)
-                ld (gf_cols),de
-                ex de,hl
-                ld de,-32
-                add hl,de
-                ld (gf_npos),hl         ; ultima posicion de la camara
-                ld hl,WINDOW+8
-                ld a,(hl)               ; lineas de la sala
-                ld (hv_lines),a
-                ld c,128
-                cp c
-                jr c,hpa_h              ; menos de 128: se ven todas
-                ld a,c
-hpa_h:          ld (hv_hh),a
-                ld a,(hv_lines)
-                ld c,0                  ; primera linea que se ve: 0, o 16 si la sala tiene 144 lineas o mas (se pierden las de arriba)
-                cp 144
-                jr c,hpa_y
-                ld c,16
-hpa_y:          ld a,c
-                ld (hv_ytop),a
-                ld hl,WINDOW+12
-                ld a,(hl)
-                ld (hv_cpp),a
-                ld a,(hv_lines)
-                ld l,a
-                ld h,0
-                add hl,hl
-                ld (hv_l2),hl           ; 2 * lineas
-                ld hl,WINDOW+9
-                ld a,(hl)
-                ld (hv_nobj),a
-                inc hl
-                ld e,(hl)
-                inc hl
-                ld d,(hl)
-                ld (hv_objsec),de
-                call hr_unmap
-                ld a,(hv_nobj)
-                or a
-                ret z
-                cp 85
-                jr nc,hpa_bad2          ; no caben los registros
-                ld c,a
-                ld b,0
-                ld h,b
-                ld l,c
-                add hl,hl
-                add hl,bc
-                add hl,hl               ; 6 por objeto
-                ld b,h
-                ld c,l
-                ld hl,(hv_objsec)
-                ld de,HR_OBJREC
-                call hr_fcopy
-                call hr_unmap
-                or a
-                ret
-hpa_bad:        call hr_unmap
-hpa_bad2:       scf
-                ret
-
-gf_load_room:   ld a,(EVARGS)
-                or a                    ; 10g-3: una pseudosala (>= 128, pseudoRoom: la biblioteca de Venecia 167/168 -> 17) usa
-                jp p,glr_r              ; el .GFX de su recurso (_roomResource), como ScummVM
-                ld a,(VAR_ROOM_RESOURCE)
-glr_r:          ld (gf_room),a
-                call hr_settle
-                xor a
-                ld (gf_have),a
-                ld (gf_fine),a
-                ld (hv_fine),a
-                ld (hv_ndl),a
-                ld (hv_nobj),a
-                ld (hv_drawn),a
-                ld (2090),a
-                ld h,a
-                ld l,a
-                ld (gf_cam),hl
-                ld (hv_cam),hl
-                ld (gf_objsec),hl
-                call hr_clear
-                ld a,1                  ; fase 7: la pantalla de texto (arriba y abajo) se ha borrado: hr_ui la vuelve a pintar
-                ld (ui_chg),a
-                ld a,(gf_room)
-                or a
-                ret z                   ; sala 0: no hay imagen
-                call gf_read
-                ret c
-                call hr_parse
-                ret c
-                ld a,1                  ; la sala se dibuja cuando la camara sepa donde esta (cam_update), no antes en la posicion 0
-                ld (gf_have),a
-                ret
-
-; "DATA/ROOMnn.GFX"
-gf_make_name:   ld hl,(PF_TPL)
-                ld de,PROF
-                add hl,de
-                ld de,gf_name
-gmn0:           ld a,(hl)               ; el nombre de los ficheros de sala del perfil, acabado en 0
-                ld (de),a
-                inc hl
-                inc de
-                or a
-                jr nz,gmn0
-                ld a,(gf_room)
-                ld b,'0'-1
-gmn1:           inc b
-                sub 10
-                jr nc,gmn1
-                add a,10+'0'
-                ld hl,PF_TPLPOS
-                ld e,(hl)
-                ld d,0
-                ld hl,gf_name
-                add hl,de
-                ld (hl),b
-                inc hl
-                ld (hl),a
-                ret
 
 ; ---------------------------------------------------------------------
 ;  Motor de scroll
@@ -1088,6 +901,8 @@ hou_cmp:        ld a,(hv_ch)
                 xor a
                 ld (hv_ch),a
                 ld (hv_c),a             ; 0 = bufer de la izquierda, 1-32 = columnas de pantalla 0-31, 33 = bufer de la derecha
+                ld hl,(ov_wy0)          ; 10l: solo las lineas que ha tocado la capa (ov_merge)
+                ld (hv_y0),hl
 hou_s:          ld a,(hv_c)
                 ld e,a
                 ld d,0
@@ -1117,6 +932,8 @@ hou_sn:         ld hl,hv_c
                 ld a,(hl)
                 cp 34
                 jr c,hou_s
+                ld hl,0
+                ld (hv_y0),hl           ; 10l: hv_y0 = hv_y1 = 0
                 call hr_dclr
 hou_cp:         ld hl,HR_NFLAGS
                 ld de,HR_FLAGS
@@ -1125,7 +942,44 @@ hou_cp:         ld hl,HR_NFLAGS
                 jp hr_unmap
 
 ; fase 10c: A = objeto (indice desde 0, < hv_nobj) que ha cambiado: se recomponen ya sus columnas que estan en pantalla o en los bufers, pero solo las lineas
-; que toca (redondeadas a 8), salvo las columnas sucias de la capa, que recompone enteras hr_objupd despues. Fuera de esas lineas no cambia nada.
+; que toca (redondeadas a 8); 10l: tambien en las columnas sucias de la capa (hr_objupd ya no las recompone enteras). Fuera de esas lineas no cambia nada.
+; 10k-4: columna y linea de los registros del .GFX (HR_OBJREC) = sitio actual de cada objeto (OB_X, OB_Y * 8). drawObject con x/y mueve el
+; objeto (o5_drawObject: x_pos = x * 8; la pagina de la derecha de la sala 90 es la de la izquierda movida) y una partida guarda el sitio movido;
+; el conversor pone col = x / 8 y linea = y, asi que sin mover no cambia nada. Lo llaman hr_parse (al cargar la sala o una partida) y evh_draw
+hr_osync:       ld a,(NROBJ)
+                ld hl,hv_nobj
+                cp (hl)
+                jr c,hos_n
+                ld a,(hl)               ; min(NROBJ, hv_nobj)
+hos_n:          or a
+                ret z
+                ld b,a
+                push ix
+                ld ix,(OBJP)
+                ld hl,HR_OBJREC+2
+                ld de,OB_SZ
+hos_l:          ld a,(ix+OB_Y)
+                cp 32
+                jr nc,hos_s             ; (y >= 256: no cabe en el registro; se deja)
+                add a,a
+                add a,a
+                add a,a
+                inc hl
+                ld (hl),a
+                dec hl
+                ld a,(ix+OB_X)
+                ld (hl),a
+hos_s:          inc hl
+                inc hl
+                inc hl
+                inc hl
+                inc hl
+                inc hl
+                add ix,de
+                djnz hos_l
+                pop ix
+                ret
+
 hr_orect:       ld l,a
                 ld h,0
                 ld d,h
@@ -1170,8 +1024,9 @@ hr_orect:       ld l,a
                 add a,e
                 add a,7
                 and $F8
-                neg
-                add a,128
+                ld e,a
+                ld a,(hv_wh)
+                sub e                   ; hv_y1 = W - final redondeado
                 ld (hv_y1),a
                 ld a,b
                 or a
@@ -1258,7 +1113,7 @@ hf_e:           ld (hv_s),a             ; la siguiente a la ultima
                 ld hl,hv_y0
                 add a,(hl)
                 ld (hv_wlo),a           ; lineas de la sala (absolutas)
-                ld a,128
+                ld a,(hv_wh)
                 ld hl,hv_y1
                 sub (hl)
                 ld hl,hv_ytop
@@ -1379,11 +1234,7 @@ hr_orc:         ld e,c
                 ld a,l
                 cp 34
                 ret nc
-                ld b,a
-                ld a,c
-                call hr_dbit
-                and (hl)
-                ret nz                  ; sucia de la capa: entera, despues
+                ld b,a                  ; 10l: una columna sucia de la capa tambien: la capa ya no la recompone entera, solo sus lineas
                 push bc
                 ld e,c
                 ld d,0

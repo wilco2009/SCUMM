@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Comprueba el volcado de test_scumm (fase 5b, diseno D3) en HiRes 8x1: la sombra (lo que ve la FPGA) tiene que ser, columna a columna, la sala en la posicion del
-hardware (hv_cam, hv_fine): las 128 lineas de la ventana (HR_TOP = 16: filas 2-17) y los bufers de entrada las columnas hv_cam - 1 y hv_cam + 32; las 16 lineas de arriba y
+hardware (hv_cam, hv_fine): las W lineas de la ventana (10k-2: hv_wh, 128 en la CLASICA: filas 2-17; hasta 176 en la COMPLETA: filas 2-23) y los bufers de entrada las columnas hv_cam - 1 y hv_cam + 32; las 16 lineas de arriba y
 las 48 de abajo (mensajes e interfaz: fase 7) tienen que estar a cero. Los objetos se componen con la lista de los que se dibujan (HR_DLIST), recortados a la ventana.
 El .GFX es el de la version 2 (V3/TOOLS/LFL3HR.md): alto variable (+8), columnas por pagina (+12); se ven las lineas [ytop, ytop + 128) (ytop = 16 si la sala tiene 144 o mas).
 Uso: check_hr.py volcado.bin scumm.sym carpeta_con_los_ROOMnn.GFX [mascara de objetos: omitir]"""
@@ -27,14 +27,19 @@ gdir = os.path.join(sys.argv[3], 'gfx')
 g = open(os.path.join(gdir if os.path.exists(gdir) else sys.argv[3], 'ROOM%02d.GFX' % room), 'rb').read()
 cols, lines, nobj, sec = struct.unpack_from('<HBBH', g, 6)
 cpp = g[12]
-ytop = 16 if lines >= 144 else 0
-hh = min(lines, 128)
+# 10k-2: la disposicion (ovcgf.asm hr_layout) del volcado: W = hv_wh lineas de ventana desde hv_ytop (CLASICA: W = 128, ytop = 16 si la sala tiene 144 o mas;
+# COMPLETA: W hasta 176, filas 2-23, sin interfaz); si el simbolo no existe (programa de antes de la 10k-2), la CLASICA
+if 'hv_wh' in sym:
+    W, ytop, lay = lg[sym['hv_wh']], lg[sym['hv_ytop']], lg[sym['hv_lay']]
+else:
+    W, ytop, lay = 128, (16 if lines >= 144 else 0), 0
+hh = min(lines, W)
 recs = [struct.unpack_from('<HBBBB', g, sec + 6 * i) for i in range(nobj)]
 ndl = lg[sym['hv_ndl']]
 dlist = list(lg[sym['HR_DLIST']:sym['HR_DLIST'] + ndl])
 base = d[131072 + 2048 + 7] << 8
-print('sala %d (%dx%d), camara hw %d+%d/8 (logica %d+%d/8), dibujada %d, orden pendiente %d, columnas %d, objetos %d (%d se dibujan), ventana de %d lineas desde la %d' % (
-    room, cols * 8, lines, cam, fine, gcam, gfine, drawn, pend, cols, nobj, ndl, hh, ytop))
+print('sala %d (%dx%d), camara hw %d+%d/8 (logica %d+%d/8), dibujada %d, orden pendiente %d, columnas %d, objetos %d (%d se dibujan), ventana de %d lineas (W %d, %s) desde la %d' % (
+    room, cols * 8, lines, cam, fine, gcam, gfine, drawn, pend, cols, nobj, ndl, hh, W, 'COMPLETA' if lay else 'CLASICA', ytop))
 if pend:
     print('orden del motor en curso: estado transitorio, no se comprueba')
     sys.exit(0)
@@ -46,12 +51,12 @@ checked = 0
 
 
 def col(w):
-    """La columna w del mundo con sus objetos: (bitmap, atributos) de las 128 lineas de la ventana."""
+    """La columna w del mundo con sus objetos: (bitmap, atributos) de las W lineas de la ventana."""
     if w < 0 or w >= cols:
-        return bytes(128), bytes(128)
+        return bytes(W), bytes(W)
     off = 256 + (w // cpp) * 8192 + (w % cpp) * 2 * lines
-    bm = bytearray(g[off + ytop:off + ytop + hh] + bytes(128 - hh))
-    at = bytearray(g[off + lines + ytop:off + lines + ytop + hh] + bytes(128 - hh))
+    bm = bytearray(g[off + ytop:off + ytop + hh] + bytes(W - hh))
+    at = bytearray(g[off + lines + ytop:off + lines + ytop + hh] + bytes(W - hh))
     for i in dlist:                               # los objetos que se dibujan, en el orden de la lista: el ultimo escrito queda encima
         if i >= len(recs):
             continue
@@ -70,7 +75,7 @@ def col(w):
 for s in range(34):
     w = cam + s if s < 32 else (cam + 32 if s == 32 else cam - 1)
     bm, at = col(w)
-    for y in range(128):
+    for y in range(W):
         sy = HR_TOP + y
         if s < 32:
             got = (sh[base + sy * 32 + s], sh[0xC000 + sy * 32 + s])
@@ -88,7 +93,7 @@ for s in range(34):
 uivb = lg[sym['UIVB']:sym['UIVB'] + 336]
 ft = lg[sym['font_tiles']:sym['font_tiles'] + 384]
 nz = 0
-for r in range(8):
+for r in range(8 if not lay else 2):                 # 10k-2: en la COMPLETA solo las filas de los mensajes (el resto es sala)
     srow = r if r < 2 else r + 16
     for ln in range(8):
         bits = []
@@ -105,5 +110,13 @@ for r in range(8):
             nz += 1
             if nz <= 5:
                 print('  interfaz distinta: fila %d linea %d: %s, esperado %s' % (srow, ln, got.hex(), exp.hex()))
+if lay and W < 176:                                   # 10k-2: COMPLETA con una sala de menos de 176 lineas: lo de debajo, a cero
+    for y in range(HR_TOP + W, 192):
+        got = bytes(sh[base + y * 32 + b] for b in range(32))
+        checked += 32
+        if any(got):
+            nz += 1
+            if nz <= 5:
+                print('  debajo de la sala, linea %d no esta a cero: %s' % (y, got.hex()))
 print('comprobados %d bytes, distintos %d, filas de la interfaz distintas %d' % (checked, bad, nz))
 sys.exit(1 if bad or nz else 0)

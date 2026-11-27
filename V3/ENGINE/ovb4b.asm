@@ -122,10 +122,11 @@ pc_off:         cpl
                 and (hl)
                 ld (hl),a
                 call cls_close
-pc_act:         pop hl                  ; Actor::classChanged: 1 <= objeto < NACT y la clase 22 (ignorar cajas)
+pc_act:         pop hl                  ; Actor::classChanged: 1 <= objeto < NACT y las clases 22 (ignorar cajas), 21 (forceClip) y 20 (espejo)
                 ld a,(SC+2)
-                cp 22
-                jr nz,pc_end
+                sub 20
+                cp 3
+                jr nc,pc_end
                 ld a,h
                 or a
                 jr nz,pc_end
@@ -135,6 +136,12 @@ pc_act:         pop hl                  ; Actor::classChanged: 1 <= objeto < NAC
                 cp NACT
                 jr nc,pc_end
                 call actor_ix
+                ld a,(SC+2)             ; 10k-3: la 21 es _forceClip (bit 3 de A_FLAGS) y la 20 (NeverClip) se espeja en el bit 4, para aq_mkdec
+                ld b,$10
+                cp 21
+                jr c,pc_fb
+                ld b,8
+                jr z,pc_fb
                 ld a,(SC+3)
                 or a
                 ld a,0
@@ -142,6 +149,18 @@ pc_act:         pop hl                  ; Actor::classChanged: 1 <= objeto < NAC
                 inc a
 pc_ig:          ld (ix+A_IGNB),a
 pc_end:         pop de
+                ret
+pc_fb:          ld a,b
+                cpl
+                and (ix+A_FLAGS)
+                ld c,a
+                ld a,(SC+3)
+                or a
+                ld a,c
+                jr z,pc_fs
+                or b
+pc_fs:          ld (ix+A_FLAGS),a
+                pop de
                 ret
 
 ; getClass: HL = objeto, BC = valor de la clase -> Z si el bit esta a 0; conserva DE (destruye BC)
@@ -200,6 +219,8 @@ sc_zero:        ld hl,(SC+0)            ; clase 0: se borran las clases del obje
                 jr nc,scz_e
                 call actor_ix
                 ld (ix+A_IGNB),0
+                res 3,(ix+A_FLAGS)      ; 10k-3: sin forceClip ni el espejo de la clase 20
+                res 4,(ix+A_FLAGS)
 scz_e:          pop de
                 jr sc_l
 sc_end:         ld (SPTR),de
@@ -1374,7 +1395,9 @@ ao_k8:          xor a                   ; initActor(0)
                 ld (ix+A_IGNB),a
                 ld (ix+A_ANSPD),a
                 ld (ix+A_MOVING),a
-                res 2,(ix+A_FLAGS)
+                ld a,(ix+A_FLAGS)       ; ignoreTurns y (10k-3) forceClip y el espejo de la clase 20 (las clases se borran abajo)
+                and $E3
+                ld (ix+A_FLAGS),a
                 ld (ix+A_WIDTH),24
                 ld (ix+A_TALKC),15
                 ld a,(ix+A_FACING)
@@ -1448,6 +1471,7 @@ ao_k13:         ld a,(SC+0)             ; nombre: pagina y direccion del texto e
                 jp ao_l
 
 ao_k20:         ld (ix+A_IGNB),1        ; ignoreBoxes; si esta en la sala se vuelve a poner (putActor)
+                res 3,(ix+A_FLAGS)      ; 10k-3: _forceClip = 0
                 call in_room
                 jp nz,ao_l
                 ld (SPTR),de

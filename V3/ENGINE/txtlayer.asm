@@ -21,13 +21,15 @@ OVT_LEN         equ 0
 OVT_X           equ 1                   ; palabra
 OVT_Y           equ 3
 OVT_C           equ 4                   ; byte alto = papel, bajo = tinta: la tinta (codigo de Chroma); el papel sale de la celda
+OVT_GH          equ 5                   ; 10l: fantasma: la longitud que tenia el texto si una caja lo acaba de borrar (0: no); ov_merge o el texto que lo sustituye lo consumen
 OVT_CH          equ 6
 OV_NB           equ 8
 OV_BOX          equ $9600               ; 8 x 8 ($9600-$963F)
 OV_ZN           equ $96C0               ; fase 9: los objetos (indice desde 0) que un drawObject ha dibujado, en orden: el ultimo queda encima de todo
 OV_ZL           equ $96C1               ; hasta 24 ($96C1-$96D8)
 OV_ZMAX         equ 24
-OV_FLG          equ $9640               ; 128 bytes: 1 en las lineas de la columna en las que un texto ya ha puesto bits (los textos se superponen con OR)
+OV_FLG          equ $DD00               ; 176 bytes: 1 en las lineas de la columna en las que un texto ya ha puesto bits (los textos se superponen con OR). 10k-2: antes
+                                        ; 128 en $9640; $DCC0-$DEAF esta libre en el bloque de los atributos (tras HR_LATT, antes de HRUI_PREV)
 OVB_USED        equ 0
 OVB_X0          equ 1                   ; palabra: x de la sala (pixeles) de la primera columna cubierta
 OVB_X1          equ 3                   ; palabra: la siguiente a la ultima
@@ -62,6 +64,13 @@ ov_ts           equ SV+243              ; 10g: palabra: por donde va la lectura 
 ov_rem          equ SV+245              ; 10g: caracteres que faltan por anadir
 ov_s            equ SV+247              ; 10g: x del texto mod 8 (donde empieza dentro de su celda)
 ov_k            equ SV+246              ; 10g: indice del primer caracter que cae en la columna
+ov_ly0          equ SV+248              ; 10l: lineas sucias de la capa (en lineas de la capa, como OVT_Y): la primera ($FF: ninguna)
+ov_ly1          equ SV+249              ; y la siguiente a la ultima (ov_mark las junta; ov_merge las pasa a ov_wy0 / ov_wy1)
+ov_wy0          equ SV+250              ; 10l: lo mismo en lineas de la ventana para hr_objupd: hv_y0 y hv_y1 de las columnas sucias de la capa (0 y 0: enteras)
+ov_wy1          equ SV+251
+ov_tcol         equ SV+252              ; 10l: color del texto que se anade
+ov_tful         equ SV+253              ; 10l: 1 = el texto nuevo marca sus columnas enteras
+ov_bsm          equ SV+254              ; 10l: 1 = la caja nueva es igual que una que ya estaba (no cambia nada)
 OVT_CHK         equ 24                  ; 10g: un texto de mas de 24 caracteres se parte en trozos de 24 (144 pixeles = 18 celdas: cada trozo empieza alineado)
 ov_rr2          equ SV+230              ; el ultimo texto que se sustituyo (por turnos)
 ov_rr           equ SV+229              ; la ultima caja que se sustituyo (por turnos)
@@ -79,8 +88,10 @@ ov_clear:       ld hl,OV_TXT
                 ldir
                 ld a,$FF
                 ld (ov_dc0),a
+                ld (ov_ly0),a           ; 10l
                 xor a
                 ld (ov_dc1),a
+                ld (ov_ly1),a
                 ld (pan_on),a
                 ld (OV_ZN),a
                 ld (ov_uirow),a         ; 10g-3: sala nueva: ninguna fila de la interfaz es del marcador
@@ -186,8 +197,28 @@ oz_n:           pop hl
                 djnz oz_l
                 ret
 
-; columnas sucias (ov_dc0 .. ov_dc1): A = la primera, B = la ultima. Las recompone hr_objupd (ov_merge) en el siguiente fotograma
-ov_mark:        ld hl,ov_dc0
+; 10l: un texto: C = primera columna, B = ultima, A = su linea (OVT_Y): las 8 lineas del texto
+ov_markt:       ld d,a
+                add a,8
+                jr nc,omt_e
+                ld a,255
+omt_e:          ld e,a
+                ld a,c
+; columnas sucias (ov_dc0 .. ov_dc1): A = la primera, B = la ultima; 10l: y las lineas D (primera) a E (siguiente a la ultima), en lineas de la capa.
+; Las recompone hr_objupd (ov_merge) en el siguiente fotograma: solo esas lineas (antes las columnas enteras: cada tecla en el nombre de la partida eran ~950.000 T)
+ov_mark:        ld c,a
+                ld hl,ov_ly0
+                ld a,d
+                cp (hl)
+                jr nc,omk_y
+                ld (hl),a
+omk_y:          inc hl                  ; ov_ly1
+                ld a,e
+                cp (hl)
+                jr c,omk_z
+                ld (hl),a
+omk_z:          ld a,c
+                ld hl,ov_dc0
                 cp (hl)
                 jr nc,omk_a
                 ld (hl),a
@@ -201,9 +232,43 @@ omk_b:          ld a,1
                 ret
 
 ; hr_objupd: las columnas sucias de la capa pasan a las que recompone (HR_DIRTY) y se borran
-ov_merge:       ld a,(ov_dc0)
+ov_merge:       push ix                 ; 10l: los fantasmas que no ha sustituido ningun texto: sus columnas enteras
+                ld ix,OV_TXT
+                ld b,OV_NT
+omg_g:          ld a,(ix+OVT_GH)
+                or a
+                jr z,omg_gn
+                push bc
+                call ov_ghfull
+                pop bc
+omg_gn:         ld de,OVT_SZ
+                add ix,de
+                djnz omg_g
+                pop ix
+                ld a,(ov_dc0)
                 cp $FF
                 ret z
+                ld a,(ov_ly0)           ; 10l: las lineas sucias, en lineas de la ventana redondeadas a 8 (si no se ve ninguna: enteras)
+                ld hl,ov_ly1
+                ld c,(hl)
+                call ov_yclip
+                ld hl,0
+                jr c,omg_w
+                ld a,e
+                and $F8
+                ld l,a                  ; hv_y0
+                ld a,e
+                add a,c
+                add a,7
+                and $F8
+                ld c,a
+                ld a,(hv_wh)
+                sub c
+                ld h,a                  ; hv_y1 = W - final redondeado
+omg_w:          ld (ov_wy0),hl
+                ld hl,$00FF
+                ld (ov_ly0),hl          ; ov_ly0 = $FF, ov_ly1 = 0
+                ld a,(ov_dc0)
                 ld c,a
                 ld a,(ov_dc1)
                 sub c
@@ -248,14 +313,10 @@ ota_nc:         ld de,4                 ; 10g: x + 4 exacta (antes + 4 y redonde
                 add hl,de                ; (el +4 deja el borde de la cuadricula de la lista, x = 8, fuera de la primera celda del texto)
                 ld (ov_tx),hl
                 ld hl,(EVARGS+4)
-                ld a,h
-                or a
-                ret nz
-                ld a,l
-                cp 192
-                ret nc
+                call ov_ys              ; 10k-2: la linea de la capa (s = y - MAINTOP + 16)
+                ret c
                 ld (ov_ty),a
-                cp 144                  ; 10g-3: en la zona de los verbos (el marcador del boxeo, script 41): a la pantalla de texto de la interfaz
+                call ov_toui            ; 10g-3: en la zona de los verbos (el marcador del boxeo, script 41): a la pantalla de texto de la interfaz
                 jp nc,ov_ui_text
                 ld a,(ov_rem)
                 or a
@@ -330,22 +391,58 @@ ota_n:          ld de,OVT_SZ
                 ld a,(iy+OVT_LEN)
                 call ov_lastc
                 ld b,a
-                ld a,c
-                call ov_mark
-ota_put:        ld a,(ov_tl)
-                ld (iy+OVT_LEN),a
-                ld hl,(ov_tx)
-                ld (iy+OVT_X),l
-                ld (iy+OVT_X+1),h
-                ld a,(ov_ty)
-                ld (iy+OVT_Y),a
-                ld a,(EVARGS+6)
+                ld a,(iy+OVT_Y)
+                call ov_markt
+ota_put:        ld a,(EVARGS+6)
                 and 15
                 ld e,a
                 ld d,0
                 ld hl,ega2chroma
                 add hl,de
                 ld a,(hl)
+                ld (ov_tcol),a
+                ld a,1                  ; 10l: si no sustituye a un fantasma (texto que una caja acaba de borrar) en el mismo sitio y color, sus columnas enteras
+                ld (ov_tful),a
+                ld ix,OV_TXT
+                ld b,OV_NT
+otg_l:          ld a,(ix+OVT_GH)
+                or a
+                jr z,otg_n
+                ld a,(ix+OVT_Y)
+                ld hl,ov_ty
+                cp (hl)
+                jr nz,otg_n
+                ld a,(ix+OVT_C)
+                ld hl,ov_tcol
+                cp (hl)
+                jr nz,otg_n
+                ld hl,(ov_tx)
+                ld a,(ix+OVT_X)
+                cp l
+                jr nz,otg_n
+                ld a,(ix+OVT_X+1)
+                cp h
+                jr nz,otg_n
+                xor a
+                ld (ov_tful),a
+                call ov_ghdiff          ; el mismo texto reescrito: solo desde el primer caracter que cambia
+                jr otg_e
+otg_n:          ld de,OVT_SZ
+                add ix,de
+                djnz otg_l
+otg_e:          push iy                 ; el hueco elegido guardaba otro fantasma: sus columnas, ya
+                pop ix
+                ld a,(ix+OVT_GH)
+                or a
+                call nz,ov_ghfull
+                ld a,(ov_tl)
+                ld (iy+OVT_LEN),a
+                ld hl,(ov_tx)
+                ld (iy+OVT_X),l
+                ld (iy+OVT_X+1),h
+                ld a,(ov_ty)
+                ld (iy+OVT_Y),a
+                ld a,(ov_tcol)
                 ld (iy+OVT_C),a
                 push iy
                 pop de
@@ -357,6 +454,9 @@ ota_put:        ld a,(ov_tl)
                 ld c,a
                 ld b,0
                 ldir
+                ld a,(ov_tful)
+                or a
+                ret z
                 ld hl,(ov_tx)           ; sucias: sus columnas
                 call ov_col
                 ld c,a
@@ -364,32 +464,82 @@ ota_put:        ld a,(ov_tl)
                 ld a,(ov_tl)
                 call ov_lastc
                 ld b,a
+                ld a,(ov_ty)
+                jp ov_markt
+
+; 10l: IX = fantasma con el mismo sitio y color que el texto nuevo (ov_tx, ov_ty, ov_tl caracteres desde ov_ts): se consume y se marcan solo las columnas
+; desde el primer caracter distinto hasta el final del mas largo (al escribir el nombre de la partida: la letra nueva o la borrada y el cursor)
+ov_ghdiff:      ld c,(ix+OVT_GH)        ; C = longitud vieja
+                ld (ix+OVT_GH),0
+                ld a,(ov_tl)
+                ld d,a                  ; D = la mas larga, E = la mas corta
+                ld e,c
+                cp c
+                jr nc,ogd_1
+                ld d,c
+                ld e,a
+ogd_1:          push de
+                ld b,e
+                inc b
+                push ix
+                pop hl
+                ld de,OVT_CH
+                add hl,de
+                ld de,(ov_ts)
+                ld c,0                  ; C = k
+ogd_l:          dec b
+                jr z,ogd_d
+                ld a,(de)
+                cp (hl)
+                jr nz,ogd_d
+                inc de
+                inc hl
+                inc c
+                jr ogd_l
+ogd_d:          pop de
                 ld a,c
-                jp ov_mark
+                cp d
+                ret nc                  ; igual: nada
+                ld l,c
+                ld h,0
+                call mul6hl
+                ld bc,(ov_tx)
+                add hl,bc
+                call ov_col
+                ld c,a                  ; columna del caracter k
+                ld hl,(ov_tx)
+                ld a,d
+                call ov_lastc
+                ld b,a
+                ld a,(ov_ty)
+                jp ov_markt
+
+; 10l: IX = fantasma: sus columnas enteras, y se consume
+ov_ghfull:      ld l,(ix+OVT_X)
+                ld h,(ix+OVT_X+1)
+                push hl
+                call ov_col
+                ld c,a
+                pop hl
+                ld a,(ix+OVT_GH)
+                call ov_lastc
+                ld b,a
+                ld (ix+OVT_GH),0
+                ld a,(ix+OVT_Y)
+                jp ov_markt
 
 ; ---------------------------------------------------------------------
 ;  Caja (drawBox): ARGS = [x, y, x2, y2, color] (palabras; x2 e y2 incluidos)
 ; ---------------------------------------------------------------------
 ov_box_add:     ld hl,(ARGS+2)
-                ld a,h
-                or a
-                ret nz
-                ld a,l
-                cp 192
-                ret nc
+                call ov_ys              ; 10k-2: y0 en lineas de la capa
+                ret c
                 ld (ov_ty),a            ; y0
-                cp 144                  ; 10g-3: en la zona de los verbos (las barras del boxeo, script 41): pixeles de la interfaz
+                call ov_toui            ; 10g-3: en la zona de los verbos (las barras del boxeo, script 41): pixeles de la interfaz
                 jp nc,ov_ui_box
                 ld hl,(ARGS+6)
-                ld a,h
-                or a
-                jr z,oba_y1
-                ld l,191
-oba_y1:         ld a,l
-                cp 192
-                jr c,oba_y2
-                ld a,191
-oba_y2:         inc a                   ; y1 (excluida)
+                call ov_ys              ; y2 (fuera: la ultima linea, 191 o 215)
+                inc a                   ; y1 (excluida)
                 ld (ov_tl),a
                 ld hl,(ARGS)            ; x0 de la sala en pixeles (exacto: el borde de la caja no se redondea)
                 ld de,(ov_left)
@@ -430,6 +580,8 @@ oba_x1:         ld (ov_bx1),hl
                 add a,a
                 or c
                 ld (ov_ink),a
+                xor a
+                ld (ov_bsm),a
                 ; lo que la caja cubre entero se borra: textos (x0 <= x, x + 6 * longitud <= x1, y0 <= y, y + 8 <= y1)
                 ld ix,OV_TXT
                 ld b,OV_NT
@@ -466,6 +618,8 @@ obb_ty:         ld a,(ix+OVT_Y)
                 ld a,(ov_tl)
                 cp c
                 jr c,obb_tn             ; y1 < y + 8
+                ld a,(ix+OVT_LEN)       ; 10l: queda como fantasma
+                ld (ix+OVT_GH),a
                 ld (ix+OVT_LEN),0
 obb_tn:         ld de,OVT_SZ
                 add ix,de
@@ -506,6 +660,7 @@ obb_by:         ld a,(ix+OVB_Y0)
                 cp (ix+OVB_Y1)
                 jr c,obb_bn
                 ld (ix+OVB_USED),0
+                call ov_bsame           ; 10l
                 push iy
                 pop de
                 ld a,d
@@ -542,6 +697,8 @@ obb_bn:         ld de,8
                 dec hl
                 call ov_col
                 ld b,a
+                ld d,(iy+OVB_Y0)        ; 10l: sus lineas
+                ld e,(iy+OVB_Y1)
                 ld a,c
                 call ov_mark
 obb_set:        ld (iy+OVB_USED),1
@@ -557,15 +714,56 @@ obb_set:        ld (iy+OVB_USED),1
                 ld (iy+OVB_Y1),a
                 ld a,(ov_ink)
                 ld (iy+OVB_C),a
-                ld hl,(ov_bx0)
+                ld a,(ov_bsm)           ; 10l: igual que la que habia: la caja no cambia nada (los textos que ha borrado son fantasmas: ov_merge)
+                or a
+                jr z,obb_mk
+                ld (gd_pending),a
+                ret
+obb_mk:         ld hl,(ov_bx0)
                 call ov_col
                 ld c,a
                 ld hl,(ov_bx1)
                 dec hl
                 call ov_col
                 ld b,a
+                ld a,(ov_ty)            ; 10l: sus lineas (OVB_Y0 / OVB_Y1)
+                ld d,a
+                ld a,(ov_tl)
+                ld e,a
                 ld a,c
                 jp ov_mark
+
+; 10l: IX = caja vieja que la nueva cubre entera: si es igual (sitio y color), ov_bsm = 1. Conserva BC e IX
+ov_bsame:       push bc
+                push ix
+                pop de
+                inc de                  ; OVB_X0
+                ld hl,ov_bx0            ; ov_bx0, ov_bx1: 4 bytes seguidos
+                ld b,4
+obs_l:          ld a,(de)
+                cp (hl)
+                jr nz,obs_x
+                inc de
+                inc hl
+                djnz obs_l
+                ld a,(de)               ; OVB_Y0
+                ld hl,ov_ty
+                cp (hl)
+                jr nz,obs_x
+                inc de
+                inc hl                  ; ov_tl
+                ld a,(de)
+                cp (hl)
+                jr nz,obs_x
+                inc de
+                ld a,(de)               ; OVB_C
+                ld hl,ov_ink
+                cp (hl)
+                jr nz,obs_x
+                ld a,1
+                ld (ov_bsm),a
+obs_x:          pop bc
+                ret
 
 ; 10g-3: IY = caja que sale de la capa: se pinta en el .GFX de la sala (las lineas que se ven), columna a columna, con ov_box_col sobre HR_COLBUF.
 ; Asi la linea del mapa de viaje (cientos de drawBox de 3 x 3, scripts 88/89) se queda entera, como en el bufer de pantalla de ScummVM, hasta que se recarga la sala
@@ -624,7 +822,7 @@ obk_l:          ld a,(ov_xx)
                 push hl
                 push bc
                 call obk_at
-                ld de,HR_COLBUF+128
+                ld de,HR_CATT
                 ldir
                 call ov_box_col
                 pop bc
@@ -638,7 +836,7 @@ obk_l:          ld a,(ov_xx)
                 pop hl
                 call obk_at
                 ex de,hl
-                ld hl,HR_COLBUF+128
+                ld hl,HR_CATT
                 ldir
                 ld hl,ov_xx
                 inc (hl)
@@ -680,6 +878,67 @@ ov_uiflush:     ld a,(ui_dirty)
                 ld (ui_chg),a
                 jp hr_ui
 
+; 10k-2: HL = y de SCUMM -> A = s = y - MAINTOP + 16, la linea de la capa (en la CLASICA, con MAINTOP = 16, la y de antes; la linea de pantalla es
+; s - hv_ytop). NC si cabe: s <= 191 en la CLASICA (como antes), s <= 215 en la COMPLETA (y <= 199 con MAINTOP = 0); si no, C y A = ese maximo. Destruye B, DE
+ov_ys:          ld b,191
+                ld a,(hv_lay)
+                or a
+                jr z,oys_0
+                ld b,215
+oys_0:          ld de,(MAINTOP)
+                or a
+                sbc hl,de
+                ld de,HR_TOP
+                add hl,de
+                ld a,h
+                or a
+                jr nz,oys_x
+                ld a,b
+                cp l                    ; C si s > el maximo
+                ld a,l
+                ret nc
+oys_x:          ld a,b
+                scf
+                ret
+; 10k-2: A = s -> NC si va a la zona de los verbos (s >= 144, solo en la CLASICA: la COMPLETA no tiene interfaz). Conserva A; destruye C
+ov_toui:        ld c,a
+                ld a,(hv_lay)
+                or a
+                ld a,c
+                scf
+                ret nz
+                cp 144
+                ret
+; 10k-2: A = s0, C = s1 (lineas de la capa, s1 excluida) -> recortadas a la ventana: lineas de pantalla [max(16, s0 - ytop), min(hv_ymax, s1 - ytop));
+; NC con C = lineas y DE = indice de la primera en la columna (HR_COLBUF); C si no queda ninguna. Destruye B, HL
+ov_yclip:       ld hl,hv_ytop
+                sub (hl)
+                jr nc,oyc_a
+                xor a
+oyc_a:          cp HR_TOP
+                jr nc,oyc_b
+                ld a,HR_TOP
+oyc_b:          ld b,a
+                ld a,c
+                sub (hl)
+                jr nc,oyc_c
+                xor a
+oyc_c:          ld hl,hv_ymax
+                cp (hl)
+                jr c,oyc_d
+                ld a,(hl)
+oyc_d:          sub b
+                jr z,oyc_e
+                ret c
+                ld c,a                  ; lineas
+                ld a,b
+                sub HR_TOP
+                ld e,a
+                ld d,0
+                ret
+oyc_e:          scf
+                ret
+
 ; HL = x en pixeles (con signo) -> A = su columna (x / 8; 0 si es negativo, 255 como mucho)
 ov_col:         bit 7,h
                 jr z,oc_p
@@ -718,7 +977,7 @@ ov_apply:       ld hl,(hv_w)
                 jr nz,oa_fk
                 ld hl,OV_FLG
                 ld de,OV_FLG+1
-                ld bc,127
+                ld bc,175
                 ld (hl),0
                 ldir
                 inc a
@@ -807,27 +1066,16 @@ obc_s2e:        cpl
                 jp ov_fill
 obc_p:          ld a,c
                 ld (ov_msk),a
-                ld a,(ix+OVB_Y0)        ; en parte: lineas [y0, y1) dentro de [16, 144)
-                cp 16
-                jr nc,obp_a
-                ld a,16
-obp_a:          ld b,a
-                ld a,(ix+OVB_Y1)
-                cp 144
-                jr c,obp_c
-                ld a,144
-obp_c:          sub b
-                ret z
+                ld a,(ix+OVB_Y0)        ; en parte: lineas [y0, y1) recortadas a la ventana (10k-2: antes [16, 144))
+                ld c,(ix+OVB_Y1)
+                call ov_yclip
                 ret c
-                ld c,a                  ; lineas
-                ld a,b
-                sub 16
-                ld e,a
-                ld d,0
-                ld hl,HR_COLBUF+128     ; 10g-3: IY = el ATRIBUTO de la primera linea y el bitmap a -128 (antes IY = bitmap y el atributo a "+128",
-                add hl,de               ; que el Z80 lee como -128: las cajas no ponian nunca su color)
+                ld hl,HR_CATT           ; 10k-2: IY = el ATRIBUTO de la primera linea y HL = su bitmap (HR_CATT - $200; antes (iy-128))
+                add hl,de
                 push hl
                 pop iy
+                dec h
+                dec h
                 ld a,(ix+OVB_C)
                 and 15
                 ld d,a                  ; D = color
@@ -848,17 +1096,14 @@ obp_l:          ld a,(iy+0)             ; atributo de la celda
                 cp d
                 jr z,obp_ink
                 ld a,c                  ; 10g-3: ni papel ni tinta: la tinta de la celda pasa a ser el color de la caja (choque de color) y sus pixeles se pintan;
-                and 15                  ; antes pasaban a papel y una caja estrecha (la linea del mapa de viaje: drawBox de 3 x 3) no se veia.
-                ld l,a                  ; Si la celda era de un solo color (papel = tinta), su bitmap no significa nada: se borra antes
-                ld a,c
+                rrca                    ; antes pasaban a papel y una caja estrecha (la linea del mapa de viaje: drawBox de 3 x 3) no se veia.
+                rrca                    ; Si la celda era de un solo color (papel = tinta), su bitmap no significa nada: se borra antes
                 rrca
                 rrca
-                rrca
-                rrca
+                xor c
                 and 15
-                cp l
                 jr nz,obp_k
-                ld (iy-128),0
+                ld (hl),0
 obp_k:          ld a,c
                 and $F0
                 or d
@@ -866,42 +1111,31 @@ obp_k:          ld a,c
                 jr obp_ink
 obp_pp:         ld a,e                  ; el color es el papel (o ninguno de los dos): los pixeles pasan a papel
                 cpl
-                and (iy-128)
-                ld (iy-128),a
+                and (hl)
+                ld (hl),a
                 jr obp_n
 obp_ink:        ld a,e                  ; el color es la tinta: los pixeles pasan a tinta
-                or (iy-128)
-                ld (iy-128),a
+                or (hl)
+                ld (hl),a
 obp_n:          inc iy
+                inc l
                 djnz obp_l
                 ret
 
 ; las lineas de pantalla A (primera) hasta C (la siguiente a la ultima) de la columna, con el atributo ov_ink y el bitmap a 0
-ov_fill:        cp 16
-                jr nc,of_a
-                ld a,16
-of_a:           ld b,a
-                ld a,c
-                cp 144
-                jr c,of_c
-                ld a,144
-of_c:           sub b
-                ret z
+ov_fill:        call ov_yclip           ; 10k-2: recortadas a la ventana (antes [16, 144))
                 ret c
-                ld c,a                  ; lineas
-                ld a,b
-                sub 16                  ; indice en la columna
-                ld e,a
-                ld d,0
-                ld hl,HR_COLBUF+128     ; 10g-3: IY = atributo, bitmap a -128 (ver obp_c)
+                ld hl,HR_COLBUF
                 add hl,de
                 ld a,(ov_ink)
                 ld b,c
-                push hl
-                pop iy
-of_l:           ld (iy-128),0
-                ld (iy+0),a
-                inc iy
+of_l:           ld (hl),0               ; el bitmap
+                inc h
+                inc h
+                ld (hl),a               ; y su atributo (HR_CATT = HR_COLBUF + $200)
+                dec h
+                dec h
+                inc l
                 djnz of_l
                 ret
 
@@ -1007,12 +1241,16 @@ otc_cd:         ld a,(ov_n)
 otc_r:          ld a,(ix+OVT_Y)
                 ld c,a
                 ld a,(ov_ln)
-                add a,c                 ; linea de pantalla
-                cp 16
+                add a,c                 ; linea de la capa
+                ld hl,hv_ytop           ; 10k-2: linea de pantalla = s - ytop, dentro de [16, hv_ymax) (antes [16, 144))
+                sub (hl)
                 jr c,otc_nx
-                cp 144
+                cp HR_TOP
+                jr c,otc_nx
+                ld hl,hv_ymax
+                cp (hl)
                 jr nc,otc_nx
-                sub 16
+                sub HR_TOP
                 ld (ov_ci),a
                 call ov_row
 otc_nx:         ld hl,ov_ln
@@ -1106,7 +1344,7 @@ orw_o:          or c
                 ld (hl),a
                 ret
 orw_nw:         ld (hl),c
-                ld hl,HR_COLBUF+128
+                ld hl,HR_CATT
                 add hl,de
                 ld a,(hl)               ; atributo: el papel que ya tenia, la tinta del texto
                 and $F0
@@ -1130,6 +1368,36 @@ pu_lo:          cp 100
                 ret nc
                 xor a
                 ld (pan_on),a
+                ret
+
+; 10k-2: la ventana vertical (solo en la COMPLETA con una sala mas alta que la ventana, de 184 o 200 lineas; es nuestra, como la horizontal: ScummVM no
+; la tiene). Una vez por fotograma tras pan_update (el clic del fotograma ya se ha convertido con la de antes, como la x con pan_px): con el cursor arriba
+; (cur_y < 20) se ven las primeras lineas de la sala (hv_ytop = 0) y abajo del todo (cur_y >= 180; el cursor llega a 184) las ultimas (alto - W). Al
+; cambiar, la sala se vuelve a dibujar entera (hv_drawn = 0: gd_update). hr_layout (sala nueva, roomOps 3) la vuelve a poner en medio
+vy_update:      ld a,(hv_lay)
+                or a
+                ret z
+                ld a,(hv_hh)
+                ld b,a
+                ld a,(hv_lines)
+                sub b
+                ret z
+                ret c
+                ld c,a                  ; alto - W
+                ld a,(cur_y)
+                cp 20
+                jr c,vu_top
+                cp 180
+                ret c
+                ld a,c
+                jr vu_set
+vu_top:         xor a
+vu_set:         ld hl,hv_ytop
+                cp (hl)
+                ret z
+                ld (hl),a
+                xor a
+                ld (hv_drawn),a
                 ret
 
 ; prog_host: lo que el programa hace de los opcodes que el nucleo deja al anfitrion (A = el opcode): drawBox (3F, 7F, BF, FF)

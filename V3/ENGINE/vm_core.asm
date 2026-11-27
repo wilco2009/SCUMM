@@ -659,7 +659,7 @@ A_STHR          equ 55
 A_P3X           equ 57
 A_LVX           equ 59          ; ultimas coordenadas validas (v3: adjustXYToBeInBox las reutiliza)
 A_LVY           equ 61
-A_FLAGS         equ 63          ; bit 0 needRedraw, bit 1 costumeNeedsInit, bit 2 ignoreTurns
+A_FLAGS         equ 63          ; bit 0 needRedraw, bit 1 costumeNeedsInit, bit 2 ignoreTurns, bit 3 forceClip (clase 21), bit 4 espejo de la clase 20 (NeverClip)
 actor_tmpl:     defb 0                  ; room
                 defw 0,0,0              ; x, y, costume
                 defw 180                ; facing
