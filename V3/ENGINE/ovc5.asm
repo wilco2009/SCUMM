@@ -281,9 +281,23 @@ sdiff:          ld a,h
                 ld a,1
                 ret
 
-; mul16: BC * DE -> DE:HL (32 bits sin signo)
+; mul16: BC * DE -> DE:HL (32 bits sin signo). 10p (laberinto): como mul16u (geom.asm), si uno de los dos cabe en un byte hace de multiplicador
+; y bastan 8 vueltas (en compareSlope casi siempre: diferencias de menos de 256 y lados horizontales o verticales). Puede cambiar BC
 mul16:          ld hl,0
+                ld a,d
+                or a
+                jr z,m16_8
+                ld a,b
+                or a
                 ld a,16
+                jr nz,m16_l
+                push bc                 ; BC cabe en un byte: se cambian
+                ld b,d
+                ld c,e
+                pop de
+m16_8:          ld d,e
+                ld e,l
+                ld a,8
 m16_l:          add hl,hl
                 rl e
                 rl d

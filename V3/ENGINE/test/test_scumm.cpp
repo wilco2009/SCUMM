@@ -121,6 +121,8 @@ static inline void wr16(int a, uint16_t v) { wr(a, v & 255); wr(a + 1, v >> 8); 
 // ---- MCU simulado
 static std::string sd_dir;
 static int mcu_clk = 0;
+static long long t_cum = 0, t_af = 0;                          // 10p: T-estados acumulados (TS_VSREAL)
+static int wv_lo = -1, wv_hi = -1; static bool vs_real = false;
 static std::vector<uint8_t> mcu_out;
 static size_t mcu_outpos = 0;
 static FILE* mcu_files[8];
@@ -308,7 +310,13 @@ BYTE z80_readport_wrapper(int port, int*) {
   int lo = port & 0xFF;
   if (port == 0x3FEF) return ridx == 16 ? (cmd_pend ? 0xC0 : 0) : 0;
   if (lo == 0xE7) return blk[(port >> 8) & 7];
-  if (lo == 0xAF) return (mcu_clk << 7) | 0x02;
+  if (lo == 0xAF) {                                           // D6..D1: VSYNC desde la lectura anterior. 10p: mcu.asm los suma (VSACC), asi que solo
+    if (wv_lo < 0) { wv_lo = sym.count("wait_vs") ? sym["wait_vs"] : 0; wv_hi = sym.count("ov_load_all") ? sym["ov_load_all"] : wv_lo + 32; vs_real = getenv("TS_VSREAL") != 0; }
+    int n;                                                     // wait_vs ve 1 (como antes: cada espera dura un fotograma). TS_VSREAL=1: los de verdad, 65000 T por fotograma
+    if (vs_real) { n = (int)(t_cum / 65000 - t_af / 65000); if (n > 63) n = 63; t_af = t_cum; }
+    else n = (z80.pc.w >= wv_lo && z80.pc.w < wv_hi) ? 1 : 0;
+    return (mcu_clk << 7) | (n << 1);
+  }
   if (lo == 0xA7) {
     uint8_t v = mcu_outpos < mcu_out.size() ? mcu_out[mcu_outpos++] : 0;
     if (mcu_outpos >= mcu_out.size()) { mcu_out.clear(); mcu_outpos = 0; }
@@ -498,6 +506,7 @@ int main(int argc, char** argv) {
       }
     }
     z80_do_opcode();
+    t_cum += tstates;
     if (prof_lo >= 0 && frames_done > prof_lo && frames_done <= prof_hi) { const char* sn = sym_of(hist[(hi - 1) & 255]); if (strcmp(sn, "hs_w")) { { static const bool ts_t = getenv("TS_T") != 0; int dt = ts_t ? tstates : 1; prof[sn] += dt; prof_by_loop[prof_n][sn] += dt; prof_total += dt; prof_work += dt; } } }
     if (vm_on && vm_pc0 >= a_es_loop && vm_pc0 < (a_es_noerr ? a_es_noerr + 6 : a_es_go)) {   // prologo del bucle (comprobar ERR y CUR): se carga a la instruccion que sigue o a la salida
       vm_pro_acc += tstates;

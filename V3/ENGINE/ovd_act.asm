@@ -1198,7 +1198,7 @@ mo_strip:       xor a
                 jr nz,mo_out
                 ld hl,aq_ns
                 cp (hl)
-                jr nc,mo_out
+                jp nc,mo_nx             ; laberinto: pasada la ventana, las demas tiras del objeto tampoco entran (sus tramos no hace falta recorrerlos)
                 rrca
                 rrca
                 ld d,a
@@ -1209,9 +1209,7 @@ mo_strip:       xor a
                 ld l,a
                 ld de,MKBUF
                 add hl,de
-                jr mo_st
-mo_out:         ld hl,0
-mo_st:          ld (aq_mt+1),hl
+                ld (aq_mt+1),hl
 mo_run:         ld hl,(aq_mt+3)
                 ld b,(hl)               ; longitud
                 inc hl
@@ -1222,10 +1220,6 @@ mo_run:         ld hl,(aq_mt+3)
                 ld d,a                  ; filas ya hechas
                 add a,b
                 ld (aq_mt+5),a
-                ld hl,(aq_mt+1)
-                ld a,h
-                or l
-                jr z,mo_rn
                 ld a,(ix+2)             ; fila de la sala del tramo - fila de la sala de la ventana 0
                 add a,d
                 ld l,a
@@ -1237,10 +1231,10 @@ mo_run:         ld hl,(aq_mt+3)
                 sbc hl,de
                 ld de,(aq_mt+1)
                 call mo_fill
-mo_rn:          ld a,(aq_mt+5)
+                ld a,(aq_mt+5)
                 cp (ix+3)
                 jr c,mo_run
-                ld hl,aq_mt+7
+mo_ns:          ld hl,aq_mt+7
                 inc (hl)
                 ld hl,aq_mt+6
                 dec (hl)
@@ -1250,6 +1244,16 @@ mo_nx:          ld hl,aq_mt
                 jp nz,mo_obj
                 pop ix
                 ret
+mo_out:         ld hl,(aq_mt+3)         ; laberinto: tira antes de la ventana: solo se pasa por encima de sus tramos (suman las filas del objeto)
+                ld c,(ix+3)
+                xor a
+mo_sk:          add a,(hl)
+                inc hl
+                inc hl
+                cp c
+                jr c,mo_sk
+                ld (aq_mt+3),hl
+                jr mo_ns
 
 ; HL = fila de la ventana del primer byte (con signo), DE = tira en MKBUF, B = longitud, C = valor: lo escribe recortado a la ventana (aq_rh filas)
 mo_fill:        bit 7,h

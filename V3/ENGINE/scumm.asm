@@ -58,6 +58,7 @@ PROGRAM         equ 1                   ; 1 en el programa de la placa; ovld.asm
 OVLA_PG         equ SV+176              ; pagina del bloque 0 fuera de los overlays B, C y D: la ROM (0). vm_core.asm la lee como variable (ld a,(OVLA_PG))
 OVL_DARK        equ 27                  ; (overlay A, fase 8: la linterna; hv_dark es siempre 0 mientras no exista)
 OVL_DKMASK      equ 33
+VSACC           equ SV+150              ; 10p: mcu.asm suma aqui (ml_acc) los VSYNC de cada lectura de $AF del handshake
 
                 org $4200
                 include "vm_core.asm"
@@ -79,7 +80,7 @@ gf_have         equ SV+25               ; 1 si hay un .GFX cargado
 gf_name         equ SV+48               ; "DATA/ROOMnn.GFX" + 0 (hasta SV+69)
 gf_objsec       equ SV+70               ; palabra
 gf_size         equ SV+74               ; palabra: tamano del .GFX
-ml_acc          equ SV+150              ; vsyncs contados en esta vuelta
+ml_acc          equ VSACC               ; vsyncs contados en esta vuelta (los del trabajo los suma mcu.asm)
 in92            equ SV+151              ; fotogramas en la sala 92 (proteccion anticopia)
 k_prev          equ SV+152
 sm_ov           equ SV+153
@@ -159,13 +160,14 @@ boot_done:      ld a,(ERR)
                 or a
                 jp nz,sm_err
 
-main_loop:      xor a                   ; scummLoop dura VAR_TIMER_NEXT jiffies (1/60 s, minimo 1): al menos 5/6 de ese numero de fotogramas
-                ld (ml_acc),a
+main_loop:      in a,(ClkPort)          ; scummLoop dura VAR_TIMER_NEXT jiffies (1/60 s, minimo 1): al menos 5/6 de ese numero de fotogramas
+                call vs_add             ; 10p: contando desde el principio de la vuelta (ml_acc ya tiene los VSYNC que han pasado durante el
+                jr ml_c                 ; trabajo; los suma mcu.asm): como ScummVM, la espera descuenta lo que ha tardado (antes era trabajo + 5)
 ml_w:           call wait_vs
                 ld hl,ml_acc
                 add a,(hl)
                 ld (hl),a
-                ld a,(VAR_TIMER_NEXT)
+ml_c:           ld a,(VAR_TIMER_NEXT)
                 cp 40
                 jr c,ml_t
                 ld a,40
@@ -193,6 +195,9 @@ ml_n:           ld b,a                  ; B = fotogramas que debe durar
                 ld a,(ml_acc)
                 cp b
                 jr c,ml_w
+                xor a                   ; la cuenta de la vuelta siguiente empieza aqui
+                ld (ml_acc),a
+                ld a,b                  ; DELTA: la duracion pedida (ScummVM: scummLoop(VAR_TIMER_NEXT)), aunque la vuelta haya tardado mas
                 ld (DELTA),a
 ml_dset:        call hr_frame           ; el hardware sigue a la camara nada mas empezar el fotograma
                 ld hl,(DBG_START)       ; depuracion: un numero de script (DBG_START) o de sala (DBG_ROOM) escrito aqui desde el emulador (o TS_POKE del arnes) se
@@ -418,7 +423,7 @@ dpa_u:          call wait_vs
                 ld a,1
                 ld (ui_dirty),a
                 ret
-pause_txt:      defb "GAME PAUSED - PRESS SPACE",0
+                                        ; (pause_txt: al final, tras las tablas; 10p)
 
 ; espera al siguiente VSYNC; A = cuantos han pasado (>= 1)
 wait_vs:        ld a,(vs_extra)         ; un redibujado ya ha esperado el VSYNC de este fotograma
@@ -461,9 +466,7 @@ ov_load_all:    ld hl,ovn_b
                 call map_phys           ; la ventana vuelve a su pagina de arranque
                 or a
                 ret
-ovn_b:          defb "DATA/OVLB.BIN",0
-ovn_c:          defb "DATA/OVLC.BIN",0
-ovn_d:          defb "DATA/OVLD.BIN",0
+                                        ; (ovn_b, ovn_c y ovn_d: al final, tras las tablas; 10p)
 
 ; HL = nombre, A = pagina fisica
 ov_load:        ld (ov_pg),a
@@ -497,7 +500,7 @@ ovl3:           call mcu_recv
                 or a
                 ret
 ov_pg:          defb 0
-ov_stat:        defs 4
+                                        ; (ov_stat: al final, tras las tablas; 10p)
 
 ; ---------------------------------------------------------------------
 ;  Sucesos del nucleo (EVVEC): A = suceso. Solo sala, objetos y sonido (fase 5b): el texto, los verbos y el resto llegan con las fases 7 y 8
@@ -748,4 +751,10 @@ code_end:
                 ENDIF
                 org $8000
                 include "tables3.inc"
+; 10p: datos que no son codigo, fuera del residente (por encima de $8000 solo importa la captura de instrucciones; leer datos vale)
+ovn_b:          defb "DATA/OVLB.BIN",0
+ovn_c:          defb "DATA/OVLC.BIN",0
+ovn_d:          defb "DATA/OVLD.BIN",0
+ov_stat:        defs 4
+pause_txt:      defb "GAME PAUSED - PRESS SPACE",0
 tables_end:

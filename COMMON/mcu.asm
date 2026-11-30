@@ -15,10 +15,20 @@ CMD_STOPVGM     equ 35
 CMD_LOOPVGM     equ 38
 CHUNK           equ 512
 
+; VSACC (si el programa lo define antes de incluir este fichero; SCUMM v3): direccion de un byte que suma los VSYNC que trae cada lectura
+; de $AF (D6..D1: los que han pasado desde la lectura anterior; la FPGA pone la cuenta a 0 al leer). Sin esto, el handshake se come la
+; cuenta y el bucle principal no sabe cuanto ha tardado. Cuesta 14 T por byte y 9 T por vuelta de espera (y la suma, solo cuando hay VSYNC)
 mcu_send:       push bc
                 ld b,a
                 in a,(ClkPort)
                 ld c,a
+                IF DEFINED VSACC
+                and $7E
+                call nz,vs_ac
+                ld a,b
+                out (DataPort),a
+                jr mcu_rw
+                ELSE
                 ld a,b
                 out (DataPort),a
 mcu_sw:            in a,(ClkPort)
@@ -26,18 +36,52 @@ mcu_sw:            in a,(ClkPort)
                 jp p,mcu_sw
                 pop bc
                 ret
+                ENDIF
 
 mcu_recv:       push bc
                 in a,(ClkPort)
                 ld c,a
+                IF DEFINED VSACC
+                and $7E
+                call nz,vs_ac
+                ENDIF
                 in a,(DataPort)
                 ld b,a
 mcu_rw:            in a,(ClkPort)
                 xor c
+                IF DEFINED VSACC
+                and $FE                 ; D7: el reloj ha cambiado; D6..D1: VSYNC (C los tiene a 0)
+                jr z,mcu_rw
+                cp $80
+                jr z,mcu_rx
+                call vs_add
                 jp p,mcu_rw
+mcu_rx:
+                ELSE
+                jp p,mcu_rw
+                ENDIF
                 ld a,b
                 pop bc
                 ret
+
+                IF DEFINED VSACC
+vs_ac:          ld a,c                  ; la primera lectura traia VSYNC: se suman y C se queda solo con el reloj
+                call vs_add
+                ld c,a
+                ret
+; A = lectura de $AF (o lectura XOR reloj) -> suma D6..D1 a (VSACC); A = A AND $80, con sus banderas
+vs_add:         push hl
+                ld hl,VSACC
+                push af
+                and $7E
+                rrca
+                add a,(hl)
+                ld (hl),a
+                pop af
+                pop hl
+                and $80
+                ret
+                ENDIF
 
 ; HL = nombre acabado en 0 -> A = manejador ($FF si no se puede abrir)
 f_open:         ld b,0
