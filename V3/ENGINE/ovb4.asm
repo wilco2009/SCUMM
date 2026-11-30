@@ -1157,25 +1157,23 @@ afp_l:          ld (SC+4),a
                 call actor_ix
                 call in_room
                 jr nz,afp_n
-                ld a,(ix+A_VIS)
-                or a
-                jr z,afp_n
-                ld l,(ix+A_X)           ; x0 <= x < x1 (un rectangulo fijo alrededor del actor, hasta la fase 8)
-                ld h,(ix+A_X+1)
-                ld de,12
-                or a
-                sbc hl,de
-                ex de,hl
-                ld hl,(SC+0)
-                call sless
-                jr c,afp_n
+                ld a,(SC+4)             ; 10p: x0 <= x < x1 con el rectangulo del ultimo dibujo (ScummVM: los bits de uso de las franjas): ovd_act deja en
+                add a,a                 ; ARECT + 4 * actor dx, dy, ancho y alto en celdas del fotograma; ancho 0 si no se ha dibujado
+                add a,a
+                ld c,a
+                ld b,ARECT/256
+                ld a,(bc)
+                call afp_sx
                 ld l,(ix+A_X)
                 ld h,(ix+A_X+1)
-                ld de,12
-                add hl,de
+                add hl,de               ; x0 = x del actor + dx
                 ex de,hl
                 ld hl,(SC+0)
-                call sless
+                or a
+                sbc hl,de
+                inc bc
+                inc bc
+                call afp_in             ; 0 <= x - x0 < 8 * ancho
                 jr nc,afp_n
                 ld a,(SC+4)             ; sin la clase UNTOUCHABLE (bit 23 de los 24 bits de clases)
                 ld l,a
@@ -1192,24 +1190,29 @@ afp_l:          ld (SC+4),a
                 call cls_close
                 pop af
                 jr nz,afp_n
-                ld l,(ix+A_Y)           ; y1 <= y <= y2
+                ld a,(SC+4)             ; 10p: y0 <= y < y0 + 8 * alto (ScummVM: _top <= y <= _bottom); y0 = y - elevacion + dy, como al dibujar
+                add a,a
+                add a,a
+                ld c,a
+                ld b,ARECT/256
+                inc bc
+                ld a,(bc)
+                call afp_sx
+                ld l,(ix+A_Y)
                 ld h,(ix+A_Y+1)
-                ld de,60
-                or a
-                sbc hl,de
+                add hl,de
                 ld e,(ix+A_ELEV)
                 ld d,(ix+A_ELEV+1)
                 or a
                 sbc hl,de
                 ex de,hl
                 ld hl,(SC+2)
-                call sless
-                jr c,afp_n
-                ld l,(ix+A_Y)
-                ld h,(ix+A_Y+1)
-                ld de,(SC+2)
-                call sless              ; y2 < y: fuera
-                jr c,afp_n
+                or a
+                sbc hl,de
+                inc bc
+                inc bc
+                call afp_in
+                jr nc,afp_n
                 ld a,(SC+4)
                 ld c,a
                 ld b,0
@@ -1220,3 +1223,22 @@ afp_n:          ld a,(SC+4)
                 jp c,afp_l
                 ld bc,0
                 jp set_res
+; DE = A con signo
+afp_sx:         ld e,a
+                add a,a
+                sbc a,a
+                ld d,a
+                ret
+; HL = distancia al borde, (BC) = celdas -> C si 0 <= HL < 8 * celdas
+afp_in:         bit 7,h
+                jr nz,afp_o
+                ld a,(bc)
+                add a,a
+                add a,a
+                add a,a
+                ld e,a
+                ld d,0
+                sbc hl,de
+                ret
+afp_o:          or a
+                ret

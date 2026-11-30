@@ -1357,18 +1357,52 @@ orw_nw:         ld (hl),c
 ; ---------------------------------------------------------------------
 ;  Ventana movil
 ; ---------------------------------------------------------------------
-; una vez por fotograma, tras mover el cursor: a la derecha del todo se corre; a la izquierda del todo vuelve
+; una vez por fotograma, tras mover el cursor: a la derecha del todo se corre; a la izquierda del todo vuelve. 10p: manda lo ultimo que se mueve; si el cursor
+; esta quieto y el protagonista (en la sala) cambia de x, la ventana le sigue: x - izquierda de SCUMM >= 224 (o fuera: la puerta de la derecha al entrar) la corre;
+; < 96 la devuelve (con la ventana corrida no se ven los 64 pixeles de la izquierda). ScummVM no tiene la ventana: su pantalla mide 320
 pan_update:     ld a,(cur_x)
+                ld hl,pu_cx
+                cp (hl)
+                ld (hl),a
+                jr z,pu_ego
                 cp 232
                 jr c,pu_lo
-                ld a,1
+pu_1:           ld a,1
                 ld (pan_on),a
                 ret
 pu_lo:          cp 100
                 ret nc
-                xor a
+pu_0:           xor a
                 ld (pan_on),a
                 ret
+pu_ego:         ld a,(VAR_EGO)
+                call actor_ix
+                ld a,(CURROOM)
+                cp (ix+A_ROOM)
+                ret nz
+                ld l,(ix+A_X)
+                ld h,(ix+A_X+1)
+                ld de,(pu_ex)
+                ld (pu_ex),hl
+                or a
+                sbc hl,de
+                ret z                   ; quieto
+                add hl,de
+                ld de,(ov_left)
+                or a
+                sbc hl,de               ; x en la pantalla de SCUMM (320)
+                ld a,h
+                or a
+                jr z,pu_in
+                rla                     ; fuera: a la izquierda (negativo) vuelve, a la derecha se corre
+                jr c,pu_0
+                jr pu_1
+pu_in:          ld a,l
+                cp 96
+                jr c,pu_0
+                cp 224
+                ret c
+                jr pu_1
 
 ; 10k-2: la ventana vertical (solo en la COMPLETA con una sala mas alta que la ventana, de 184 o 200 lineas; es nuestra, como la horizontal: ScummVM no
 ; la tiene). Una vez por fotograma tras pan_update (el clic del fotograma ya se ha convertido con la de antes, como la x con pan_px): con el cursor arriba

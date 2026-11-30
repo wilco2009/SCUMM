@@ -439,6 +439,10 @@ int main(int argc, char** argv) {
         if (sl) { unsigned h = 2166136261u; int n = 0; for (int i = 0; i < 64; i++) if (spr[i].on) { n++; const uint8_t q[3] = {(uint8_t)i, (uint8_t)spr[i].x, (uint8_t)((spr[i].x >> 8) ^ spr[i].y)}; for (int k = 0; k < 3; k++) h = (h ^ q[k]) * 16777619u; for (int k = 0; k < 8; k++) { h = (h ^ spr[i].col[k]) * 16777619u; h = (h ^ spr[i].pix[k]) * 16777619u; h = (h ^ spr[i].mask[k]) * 16777619u; } }
           unsigned h2 = 2166136261u, h3 = 2166136261u; for (int k = 0x6D00; k < 0x6F00; k++) h2 = (h2 ^ rd(k)) * 16777619u; for (int k = 0x7300; k < 0x7700; k++) h2 = (h2 ^ rd(k)) * 16777619u; for (int k = 0xA000; k < 0xA000 + 14440; k++) h3 = (h3 ^ rd(k)) * 16777619u;
           fprintf(sl, "%d %d %08x %08x %08x\n", frames_done, n, h, h2, h3); fflush(sl); } }
+      if (getenv("TS_CAMLOG")) { int ego = rd16(S("VARS") + 2) & 255, ea = S("ACTORS") + 64 * ego;   // TS_CAMLOG=1: por vuelta, sala, camara de SCUMM (cur, modo, sigue a), ventana (izquierda, corrida) y el ego (sala, x, y)
+        printf("CAM f=%d sala=%d cur=%d modo=%d fol=%d left=%d pan=%d ego=%d room=%d x=%d y=%d%c", frames_done, rd(S("CURROOM")), (int16_t)rd16(S("CAMCUR")), rd(S("CAMMODE")), rd(S("CAMFOL")), (int16_t)rd16(S("ov_left")), rd(S("pan_on")), ego, rd(ea), (int16_t)rd16(ea + 1), (int16_t)rd16(ea + 3), 10); }
+      if (getenv("TS_ACTLOG") && frames_done == atoi(getenv("TS_ACTLOG"))) for (int i = 1; i < 13; i++) { int ea = S("ACTORS") + 64 * i;   // TS_ACTLOG=f: los actores de la sala en ese fotograma
+        if (rd(ea) == rd(S("CURROOM"))) printf("ACT f=%d a=%d x=%d y=%d cost=%d vis=%d elev=%d width=%d frame=%d rect=%d,%d,%d,%d%c", frames_done, i, (int16_t)rd16(ea + 1), (int16_t)rd16(ea + 3), rd16(ea + 5), rd(ea + 10), (int16_t)rd16(ea + 17), rd(ea + 19), rd(ea + 11), (int8_t)rd(0x8600 + 4 * i), (int8_t)rd(0x8601 + 4 * i), rd(0x8602 + 4 * i), rd(0x8603 + 4 * i), 10); }
       frames_done++; g_fr = frames_done;
       if (const char* pk = getenv("TS_POKE")) {            // TS_POKE=fotograma:direccion:valor[,...]: escribe un byte (hex) en ese fotograma
         unsigned f, a, v; const char* p = pk;

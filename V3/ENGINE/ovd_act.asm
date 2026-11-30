@@ -32,6 +32,11 @@ actors_run:     ld a,(gf_have)
                 ld (aq_cnt),a
                 ld (aq_xn),a
                 ld (aq_xm),a
+                ld hl,ARECT             ; 10p: el rectangulo de cada actor para getActorFromPos (ovb4.asm): ancho 0 (no se puede elegir) si no se dibuja
+                ld b,4*NACT
+ar_z:           ld (hl),a
+                inc hl
+                djnz ar_z
                 ld a,(VAR_ROOM_RESOURCE) ; ROOMDIR +27 del RECURSO de la sala (10g-3: las pseudosalas >= 128): 1 = trajes a 3/4 (SMALL_ROOMS)
                 ld l,a
                 ld h,0
@@ -128,6 +133,14 @@ p1_l:           ld a,(aq_li)
                 call aq_aent            ; HL = su entrada de ASEL
                 pop af
                 jr c,p1_none
+                push hl                 ; 10p: dx, dy, ancho y alto (celdas) del fotograma a ARECT + 4 * actor (ScummVM: _top, _bottom y los bits de uso del dibujo)
+                ld a,(aq_id)
+                add a,a
+                add a,a
+                ld e,a
+                ld d,ARECT/256
+                push iy
+                pop hl
                 push iy
                 pop de
                 ld (hl),e
@@ -174,7 +187,7 @@ p1_none:        ld de,5
                 ld (hl),2
 p1_next:        ld a,(aq_li)
                 or a
-                jr nz,p1_l
+                jp nz,p1_l
                 xor a                   ; pasada 2: los normales, de atras adelante (sprites 0, 1, 2...)
                 ld (aq_xm),a
                 ld (aq_li),a

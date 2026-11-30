@@ -59,6 +59,7 @@ OVLA_PG         equ SV+176              ; pagina del bloque 0 fuera de los overl
 OVL_DARK        equ 27                  ; (overlay A, fase 8: la linterna; hv_dark es siempre 0 mientras no exista)
 OVL_DKMASK      equ 33
 VSACC           equ SV+150              ; 10p: mcu.asm suma aqui (ml_acc) los VSYNC de cada lectura de $AF del handshake
+ARECT           equ $8600               ; 10p: 13 x 4 bytes: dx, dy, ancho y alto (celdas) del ultimo dibujo de cada actor (ovd_act.asm -> getActorFromPos, ovb4.asm)
 
                 org $4200
                 include "vm_core.asm"
@@ -757,4 +758,17 @@ ovn_c:          defb "DATA/OVLC.BIN",0
 ovn_d:          defb "DATA/OVLD.BIN",0
 ov_stat:        defs 4
 pause_txt:      defb "GAME PAUSED - PRESS SPACE",0
+kbd_tab:        defb 0,'z','x','c','v'          ; $FE
+                defb 'a','s','d','f','g'        ; $FD
+                defb 'q','w','e','r','t'        ; $FB
+                defb '1','2','3','4','5'        ; $F7
+                defb '0','9','8','7','6'        ; $EF
+                defb 'p','o','i','u','y'        ; $DF
+                defb 13,'l','k','j','h'         ; $BF
+                defb ' ','.','m','n','b'        ; $7F
+pu_cx:          defb 0                  ; 10p: pan_update: la x del cursor y la del protagonista en el fotograma anterior
+pu_ex:          defw 0
 tables_end:
+                IF tables_end > ARECT
+                defb LAS_TABLAS_PISAN_ARECT
+                ENDIF

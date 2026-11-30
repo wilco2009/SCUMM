@@ -892,14 +892,7 @@ ks_nk:          inc hl
                 cp $FE                  ; tras $7F vuelve a $FE
                 jr nz,ks_row
                 ret
-kbd_tab:        defb 0,'z','x','c','v'          ; $FE
-                defb 'a','s','d','f','g'        ; $FD
-                defb 'q','w','e','r','t'        ; $FB
-                defb '1','2','3','4','5'        ; $F7
-                defb '0','9','8','7','6'        ; $EF
-                defb 'p','o','i','u','y'        ; $DF
-                defb 13,'l','k','j','h'         ; $BF
-                defb ' ','.','m','n','b'        ; $7F
+                                        ; (kbd_tab: en scumm.asm, tras las tablas; 10p)
 
 ; in_poll: sucesos del fotograma -> INEV
 in_poll:        ld a,(IT_KIND)          ; suceso de prueba del arnes: sustituye al teclado y al raton
