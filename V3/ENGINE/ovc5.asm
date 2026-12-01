@@ -1334,6 +1334,16 @@ ss_h:           push af
                 inc a
                 cp NACT
                 jr c,ss_h
+                ld hl,ROOMPAL           ; 10n-2: startScene (version < 7) deja _roomPalette y _shadowPalette en la identidad y setDirtyColors
+                xor a                   ; (GF_SMALL_HEADER): la sala 23 (los pasillos del castillo) se quedaba con la alfombra de la anterior
+                ld b,32
+ss_pal:         ld (hl),a
+                inc hl
+                inc a
+                and 15
+                djnz ss_pal
+                ld a,EV_PALETTE
+                call ev_emit
                 pop bc
                 push bc
                 ld a,c

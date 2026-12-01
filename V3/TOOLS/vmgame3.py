@@ -48,7 +48,13 @@ class Actor:
         self.stepx = 1
         self.step_threshold = 0
         self.name = None
-        self.reset_all()
+        self.pal = list(range(16))      # 10n: Actor::_palette (GF_OLD_BUNDLE, 16 entradas): ACTPAL del Z80 (pal_pack). En ScummVM initActor(-1) la deja a 0; el Z80 la
+        self.reset_all()                # deja en la identidad: no se nota, porque setActorCostume la pone en la identidad antes de que haya traje que dibujar
+
+    def pal_pack(self):
+        """10n: los 8 bytes de ACTPAL del actor: el byte j lleva la entrada 2j en el nibble bajo y la 2j+1 en el alto, como P[i] xor i."""
+        q = [(self.pal[i] ^ i) & 15 for i in range(16)]
+        return bytes(q[2 * j] | (q[2 * j + 1] << 4) for j in range(8))
 
     def reset_all(self):
         self.init_actor(-1)
@@ -641,6 +647,7 @@ class GameMixin:
 
     def set_actor_costume(self, a, c):
         a.costume_needs_init = True
+        a.pal = list(range(16))                          # 10n: Actor::setActorCostume (GF_OLD_BUNDLE): _palette[i] = i
         if a.visible:
             self.hide_actor(a)
             a.costume = c
@@ -1860,6 +1867,9 @@ class GameMixin:
         self.kill_scripts_and_resources()
         for i in range(1, NUM_ACTORS):
             self.hide_actor(self.actors[i])
+        self.room_pal = list(range(16))                           # 10n-2: startScene (version < 7) deja _roomPalette y _shadowPalette en la identidad
+        self.shadow_pal = list(range(16))                         # y setDirtyColors (GF_SMALL_HEADER): la sala 23 (pasillos del castillo) quedaba
+        self.ev(EV_PALETTE, [])                                   # con la alfombra de la anterior
         self.vars[VAR_ROOM] = room
         self.cur_room = room
         self.vars[VAR_ROOM_RESOURCE] = res

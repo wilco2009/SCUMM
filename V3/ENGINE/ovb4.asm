@@ -106,7 +106,7 @@ sa_chk:         call in_room
                 ret z
                 set 0,(ix+A_FLAGS)
                 ld (ix+A_FRAME),c
-                ret
+                jp acc_rst              ; 10q: la animacion vuelve a empezar aunque el fotograma sea el mismo (vm_core.asm)
 
 turn_to_dir:    bit 2,(ix+A_FLAGS)      ; turnToDirection(HL = angulo): sin giro si ignoreTurns
                 ret nz
@@ -1157,6 +1157,7 @@ afp_l:          ld (SC+4),a
                 call actor_ix
                 call in_room
                 jr nz,afp_n
+                IF PROGRAM
                 ld a,(SC+4)             ; 10p: x0 <= x < x1 con el rectangulo del ultimo dibujo (ScummVM: los bits de uso de las franjas): ovd_act deja en
                 add a,a                 ; ARECT + 4 * actor dx, dy, ancho y alto en celdas del fotograma; ancho 0 si no se ha dibujado
                 add a,a
@@ -1175,6 +1176,28 @@ afp_l:          ld (SC+4),a
                 inc bc
                 call afp_in             ; 0 <= x - x0 < 8 * ancho
                 jr nc,afp_n
+                ELSE
+                ld a,(ix+A_VIS)
+                or a
+                jr z,afp_n
+                ld l,(ix+A_X)           ; x0 <= x < x1 (el nucleo de pruebas no dibuja: el rectangulo fijo, como el modelo vmgame3.actor_rect)
+                ld h,(ix+A_X+1)
+                ld de,12
+                or a
+                sbc hl,de
+                ex de,hl
+                ld hl,(SC+0)
+                call sless
+                jr c,afp_n
+                ld l,(ix+A_X)
+                ld h,(ix+A_X+1)
+                ld de,12
+                add hl,de
+                ex de,hl
+                ld hl,(SC+0)
+                call sless
+                jr nc,afp_n
+                ENDIF
                 ld a,(SC+4)             ; sin la clase UNTOUCHABLE (bit 23 de los 24 bits de clases)
                 ld l,a
                 ld h,0
@@ -1190,6 +1213,7 @@ afp_l:          ld (SC+4),a
                 call cls_close
                 pop af
                 jr nz,afp_n
+                IF PROGRAM
                 ld a,(SC+4)             ; 10p: y0 <= y < y0 + 8 * alto (ScummVM: _top <= y <= _bottom); y0 = y - elevacion + dy, como al dibujar
                 add a,a
                 add a,a
@@ -1213,6 +1237,26 @@ afp_l:          ld (SC+4),a
                 inc bc
                 call afp_in
                 jr nc,afp_n
+                ELSE
+                ld l,(ix+A_Y)           ; y1 <= y <= y2
+                ld h,(ix+A_Y+1)
+                ld de,60
+                or a
+                sbc hl,de
+                ld e,(ix+A_ELEV)
+                ld d,(ix+A_ELEV+1)
+                or a
+                sbc hl,de
+                ex de,hl
+                ld hl,(SC+2)
+                call sless
+                jr c,afp_n
+                ld l,(ix+A_Y)
+                ld h,(ix+A_Y+1)
+                ld de,(SC+2)
+                call sless              ; y2 < y: fuera
+                jr c,afp_n
+                ENDIF
                 ld a,(SC+4)
                 ld c,a
                 ld b,0

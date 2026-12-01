@@ -47,6 +47,8 @@ OVC_SLOAD       equ 18                  ; fase 9: guardar / cargar (C = el byte 
 OVC_NAME1       equ 21                  ; fase 9: el nombre de una partida en una cadena (saveLoadVars 2)
 OVC_DBGROOM     equ 24                  ; 10g: ir a la sala APIN (DBG_ROOM; ovc9.asm)
 OVC_GLR         equ 27                  ; 10k-2: gf_load_room (ovcgf.asm, en el overlay C)
+OVC_SETPAL      equ 30                  ; 10n: actorOps 11 (ovcpal.asm)
+OVC_PALRST      equ 33                  ; 10n: la paleta del actor IX a la identidad (actorOps 1)
 OVD_WALK        equ 0                   ; overlay D
 OVD_ADJUST      equ 3
 OVD_STARTWALK   equ 6
@@ -56,8 +58,10 @@ OVD_UIBOX       equ 18
 OVD_ACTORS      equ 12                  ; fase 8: los actores (ovd_act.asm)
 PROGRAM         equ 1                   ; 1 en el programa de la placa; ovld.asm incluye ovd_act.asm
 OVLA_PG         equ SV+176              ; pagina del bloque 0 fuera de los overlays B, C y D: la ROM (0). vm_core.asm la lee como variable (ld a,(OVLA_PG))
-OVL_DARK        equ 27                  ; (overlay A, fase 8: la linterna; hv_dark es siempre 0 mientras no exista)
-OVL_DKMASK      equ 33
+OVC_DARK        equ 36                  ; 10o: oscuridad y linterna (lights): una vez por fotograma (ovcdark.asm, overlay C)
+OVC_DKMASK      equ 39                  ; 10o: los atributos de la columna compuesta que quedan fuera de la linterna, a 0 (hr_makecol, antes del texto)
+fl_xs           equ SV+80               ; 10o: linterna: celdas de ancho y de alto (lights a, b, 1) XOR 7 (0 = 7 x 7, el valor inicial de ScummVM v3/v4/v5)
+fl_ys           equ SV+81
 VSACC           equ SV+150              ; 10p: mcu.asm suma aqui (ml_acc) los VSYNC de cada lectura de $AF del handshake
 ARECT           equ $8600               ; 10p: 13 x 4 bytes: dx, dy, ancho y alto (celdas) del ultimo dibujo de cada actor (ovd_act.asm -> getActorFromPos, ovb4.asm)
 
@@ -154,7 +158,10 @@ sm_ov_ok:       call load_data
                 ld a,2
                 ld (sm_ov),a
                 jp sc_quit
-sm_ok1:         ld hl,1                 ; el script de arranque
+sm_ok1:         xor a                   ; 10o: linterna de 7 x 7 (ScummVM: _flashlight.xStrips = yStrips = 7); la RAM no llega a cero
+                ld (fl_xs),a
+                ld (fl_ys),a
+                ld hl,1                 ; el script de arranque
                 ld (APIN),hl
                 call vm_run_script
 boot_done:      ld a,(ERR)
@@ -264,6 +271,8 @@ ml_vm:          call in_poll            ; fase 7: el suceso de entrada del fotog
 frame_done:     ld a,(ERR)
                 or a
                 jr nz,sm_err
+                ld hl,OVC_DARK          ; 10o: oscuridad y linterna (lights), antes de que la camara o gd_update dibujen la sala
+                call call_ovc
                 call cam_update
                 call gd_update
                 ld hl,OVD_ACTORS        ; fase 8: los sprites de los actores (despues de la camara y de los objetos: usan la camara del hardware)

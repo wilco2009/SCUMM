@@ -24,8 +24,8 @@ if len(dump) >= off + 33:
     room = lgm[sym['ROOMPAL']:sym['ROOMPAL'] + 16]
     shadow = lgm[sym['SHADOWPAL']:sym['SHADOWPAL'] + 16]
     exp = bytearray()
-    for k in range(16):
-        c = shadow[room[k]]
+    for k in range(16):                                   # 10n: el codigo k es el color S.E2C[k] del EGA; el resultado, otra vez a Chroma (hr_pal_apply)
+        c = S.E2C[shadow[room[S.E2C[k]]]]
         exp += tab[2 * c:2 * c + 2]
     if on and bytes(p16) != bytes(exp):
         print('paleta de 16: DISTINTA de la que dan roomPalette %s y shadowPalette %s' % (list(room), list(shadow)))

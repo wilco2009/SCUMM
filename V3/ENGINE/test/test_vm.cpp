@@ -363,6 +363,7 @@ static std::string walk_trace() {               // CoreVM.walk_trace (fase 6): n
 static std::string digest() {
   std::vector<uint8_t> pal(32);                         // fase 8: _roomPalette y _shadowPalette
   for (int i = 0; i < 32; i++) pal[i] = rd(S("ROOMPAL") + i);
+  for (int i = 0; i < 8 * NACT; i++) pal.push_back(rd(S("ACTPAL") + i));   // 10n: y la paleta de cada actor
   std::vector<uint8_t> v(512), l(NSLOT * NLOCAL * 2), k;
   for (int i = 0; i < 512; i++) v[i] = rd(VARS + i);
   for (size_t i = 0; i < l.size(); i++) l[i] = rd(LOCALS + (int)i);

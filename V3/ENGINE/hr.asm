@@ -258,7 +258,7 @@ hm_o:           ld a,(hv_ndl)
                 ld b,a
                 ld a,(hv_j)
                 cp b
-                jp nc,ov_apply          ; fase 9: acabados los objetos, la capa de texto y cajas (txtlayer.asm) encima
+                jp nc,hm_dk             ; fase 9: acabados los objetos, la capa de texto y cajas (txtlayer.asm) encima
                 ld e,a
                 ld d,0
                 ld hl,HR_DLIST
@@ -375,6 +375,14 @@ hm_md:          ld de,(hv_oo)
 hm_next:        ld hl,hv_j
                 inc (hl)
                 jp hm_o
+; 10o: la sala a oscuras (lights): los atributos de lo que queda fuera de la linterna, a 0, antes de la capa de texto (el texto se ve, como en ScummVM)
+hm_dk:          ld a,(hv_dark)
+                or a
+                jp z,ov_apply
+                ld hl,OVC_DKMASK
+                call call_ovc
+                jp ov_apply
+
 hm_zero:        ld hl,HR_COLBUF
                 call hmz
                 ld hl,HR_CATT
@@ -470,13 +478,7 @@ hs_l:                                   ; (fase 10c: entrando aqui, C = grupos d
                 ret
 
 ; HR_COLBUF a la columna de pantalla A (0-31), al bufer de la derecha (32) o al de la izquierda ($FF)
-hr_put:         ld (hv_s),a
-                ld a,(hv_dark)
-                or a
-                jr z,hp_nd
-                ld a,(hv_s)
-                call OVL_DKMASK         ; los atributos de lo que queda fuera de la linterna, a 0
-hp_nd:          ld a,(hv_s)             ; fase 10c: solo las lineas [hv_y0, W - hv_y1)
+hr_put:         ld (hv_s),a             ; fase 10c: solo las lineas [hv_y0, W - hv_y1)
                 cp 32
                 jr z,hp_r
                 cp $FF
@@ -700,7 +702,6 @@ hr_finish:      ld a,(hv_pend)
                 call hr_makecol
                 ld a,32
                 call hr_put
-                call hr_dk
                 jp hr_unmap
 hfn_r:          dec hl                  ; derecha
                 ld (hv_cam),hl
@@ -712,13 +713,7 @@ hfn_r:          dec hl                  ; derecha
                 call hr_makecol
                 ld a,$FF
                 call hr_put
-                call hr_dk
                 jp hr_unmap
-hr_dk:          ld a,(hv_dark)
-                or a
-                ret z
-                ld a,1
-                jp OVL_DARK             ; la linterna sigue a la camara (dark.asm)
 
 ; al FINAL de la vuelta del bucle principal: si la camara tiene que cruzar de columna, aqui se manda la orden del motor, se espera a que acabe (se ejecuta en
 ; la linea 254; la espera sustituye a la del VSYNC, que se haria igual) y se cierra el movimiento (fino a 0 o 7 y bufer de entrada) en seguida, con el haz
@@ -1405,22 +1400,29 @@ p16_l:          ld a,(hl)
                 ld (2067),a
                 ret
 
-; la paleta de 16 segun _roomPalette y _shadowPalette: el pixel k de la imagen (el codigo de Chroma k = el color k del EGA) sale como el color SHADOWPAL[ROOMPAL[k]] del EGA.
-; Los trajes usan los mismos 16 codigos: su color k sale igual que el del fondo (en ScummVM los trajes no pasan por _roomPalette; solo se nota si una sala remapea un color que
-; tambien llevan los personajes)
+; la paleta de 16 segun _roomPalette y _shadowPalette. Las imagenes y los trajes van en codigos de Chroma (lfl2gfx.default_map: IGRB) y ROOMPAL / SHADOWPAL
+; en indices del EGA (IRGB): el codigo k es el color e = ega2chroma[k] del EGA (la permutacion es su propia inversa) y sale como SHADOWPAL[ROOMPAL[e]], que en
+; pal16_tab (en orden de Chroma) es la entrada ega2chroma[ese color]. 10n: antes se indexaba con k y se tomaba el resultado como codigo de Chroma: los
+; cambios de los indices 2-5 y 10-13 caian en otro color. Los trajes usan los mismos 16 codigos: un color que la sala remapea sale remapeado tambien en los
+; personajes (en ScummVM los trajes no pasan por _roomPalette; la paleta de 16 de la FPGA es una sola)
 hr_pal_apply:   xor a
                 ld (2063),a
                 ld b,16
                 ld c,0
 hpa_l:          ld e,c
                 ld d,0
+                ld hl,ega2chroma
+                add hl,de
+                ld e,(hl)               ; el indice del EGA del codigo k
                 ld hl,ROOMPAL
                 add hl,de
-                ld a,(hl)
-                ld e,a
+                ld e,(hl)
                 ld hl,SHADOWPAL
                 add hl,de
-                ld a,(hl)               ; color del EGA
+                ld e,(hl)               ; color del EGA
+                ld hl,ega2chroma
+                add hl,de
+                ld a,(hl)               ; su entrada de pal16_tab
                 add a,a                 ; 2 bytes por color en pal16_tab
                 ld e,a
                 ld hl,pal16_tab

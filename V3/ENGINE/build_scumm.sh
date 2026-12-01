@@ -7,7 +7,7 @@ mkdir -p $B
 python -I ../TOOLS/gen_vmtables3.py > /dev/null || exit 1
 python -I ../TOOLS/gen_font3.py > /dev/null || exit 1
 rm -f $B/scumm.bin $B/ovlb.bin $B/ovlc.bin $B/ovld.bin
-pasmo scumm.asm $B/scumm.bin $B/scumm.sym 2>&1 | grep -v WARNING
+pasmo ${T10M:+--equ T10M=1} scumm.asm $B/scumm.bin $B/scumm.sym 2>&1 | grep -v WARNING
 [ -s $B/scumm.bin ] || exit 1
 cp $B/scumm.sym $B/vm.sym
 for o in b c d; do

@@ -443,6 +443,8 @@ int main(int argc, char** argv) {
         printf("CAM f=%d sala=%d cur=%d modo=%d fol=%d left=%d pan=%d ego=%d room=%d x=%d y=%d%c", frames_done, rd(S("CURROOM")), (int16_t)rd16(S("CAMCUR")), rd(S("CAMMODE")), rd(S("CAMFOL")), (int16_t)rd16(S("ov_left")), rd(S("pan_on")), ego, rd(ea), (int16_t)rd16(ea + 1), (int16_t)rd16(ea + 3), 10); }
       if (getenv("TS_ACTLOG") && frames_done == atoi(getenv("TS_ACTLOG"))) for (int i = 1; i < 13; i++) { int ea = S("ACTORS") + 64 * i;   // TS_ACTLOG=f: los actores de la sala en ese fotograma
         if (rd(ea) == rd(S("CURROOM"))) printf("ACT f=%d a=%d x=%d y=%d cost=%d vis=%d elev=%d width=%d frame=%d rect=%d,%d,%d,%d%c", frames_done, i, (int16_t)rd16(ea + 1), (int16_t)rd16(ea + 3), rd16(ea + 5), rd(ea + 10), (int16_t)rd16(ea + 17), rd(ea + 19), rd(ea + 11), (int8_t)rd(0x8600 + 4 * i), (int8_t)rd(0x8601 + 4 * i), rd(0x8602 + 4 * i), rd(0x8603 + 4 * i), 10); }
+      if (getenv("TS_POSELOG")) for (int a = 1; a < 13; a++) { int ea = S("ACTORS") + 64 * a;   // 10q: TS_POSELOG=1: por vuelta, los actores de la sala: fotograma (A_FRAME), traje y contador de poses (ACCNT: fotograma, contador)
+        if (rd(ea) == rd(S("CURROOM"))) printf("POSE f=%d a=%d frame=%d cost=%d acc=%d,%d%c", frames_done, a, rd(ea + 11), rd(ea + 5), rd(S("ACCNT") + 2 * a), rd(S("ACCNT") + 2 * a + 1), 10); }
       frames_done++; g_fr = frames_done;
       if (const char* pk = getenv("TS_POKE")) {            // TS_POKE=fotograma:direccion:valor[,...]: escribe un byte (hex) en ese fotograma
         unsigned f, a, v; const char* p = pk;

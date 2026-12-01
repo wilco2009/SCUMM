@@ -22,11 +22,11 @@ composicion de miembros y el troceado en celdas de 8x8 (cells_of). Lo que cambia
   espejo        _drawActorToRight = direccion antigua != 0 || bit 7 del formato del traje. Solo la direccion 0 se refleja (y si el traje
                 no lleva el bit 7).
 
-  paleta        Los colores del traje se pasan por la paleta del actor como en ClassicCostumeRenderer::setPalette (GF_OLD_BUNDLE):
-                _palette[i] = i, los actorOps 11 de los scripts con literales (se cuentan en `frames`; el indice con varios colores se queda
-                con el mas frecuente y queda en `ambiguous` de trajes.json) y despues _palette[byte de color del traje] = _palette[0]. Es
-                una aproximacion estatica: un cambio de paleta en mitad del juego (o con actor o color en variable: 7 casos) lo tiene que
-                aplicar el motor, y con los colores ya fijados en el blob no puede.
+  paleta        10n: el blob va con la paleta IDENTIDAD (Actor::setActorCostume, GF_OLD_BUNDLE: _palette[i] = i) y el byte de color del
+                traje ya convertido en el 0 (ClassicCostumeRenderer::setPalette: _palette[byte de color] = _palette[0]). La paleta es de cada
+                ACTOR, no del traje: el motor la aplica al escribir el sprite (ACTPAL, ovcpal.asm / ovd_pal.asm). Antes se metian aqui los
+                actorOps 11 de todos los actores que llevan el traje y se mezclaban (el sirviente, traje 36: el blanco de Indy salia con el
+                amarillo del actor 10). `frames` sigue contando los actorOps 11 por traje, solo como informe.
   dos paginas   Un traje que con todas sus posturas no cabe en una pagina (6.100 B) ni en 256 celdas se parte en dos blobs con el mismo
                 formato: el principal (inicio, quieto, andar, hablar y lo que fijan los actorOps 4/5/6/14) y el extra (posturas especiales,
                 COSTnnnX.bin). El Z80 busca la animacion en el principal y, si su lista vale 0, en el extra. Recortes, por orden: pasos de andar
@@ -388,6 +388,8 @@ def anim_poses(cost, frame, olddir, base, steps, last=False):
     # una sola vez (extra & 0x80 en todos sus miembros: increaseAnim de ScummVM no vuelve a start): el paso siguiente al ultimo es el
     # mismo; ScummVM se queda en el. Se guarda el ultimo paso y el blob lo marca (bit 7 de los pasos) para que el Z80 no vuelva a empezar
     once = len(seq) > 1 and st.key() == seq[-1].key()
+    if last and steps >= 2:
+        steps = cover_steps(cost, seq, olddir, steps, once)
     if last and once and steps == 1 and len(seq) > 1:
         seq = [seq[-1]]                                         # 10l: especial de una sola vez con un paso: la ultima postura (ScummVM se queda en ella), no la primera
     elif len(seq) > steps:
@@ -398,6 +400,46 @@ def anim_poses(cost, frame, olddir, base, steps, last=False):
     out = Poses(pose_parts(cost, s, olddir) for s in seq)
     out.once = once and len(out) > 1
     return out
+
+
+def pick(n, steps, once):
+    """Los indices de los `steps` pasos (de `n`) que se guardan: repartidos por igual; si es de una vez, con el primero y el ultimo."""
+    if n <= steps:
+        return list(range(n))
+    if once and steps > 1:
+        return [i * (n - 1) // (steps - 1) for i in range(steps)]
+    return [i * n // steps for i in range(steps)]
+
+
+def cover_steps(cost, seq, olddir, steps, once):
+    """10r: los pasos de un especial: `steps` o mas (hasta COVER_MAX, el limite del motor es 8: ovd_act.asm) hasta que los pasos
+    guardados dibujan todos los miembros que dibuja la animacion entera. Con 2 pasos (el primero y el ultimo) el disco de sierra de la
+    sala 83 (traje 101, fotograma 6: 17 pasos, el disco solo del 6 al 14) no salia nunca. Las animaciones que no esconden ningun
+    miembro entre los pasos no cambian."""
+    seen = [drawn_limbs(cost, s) for s in seq]
+    want = set().union(*seen)
+    for k in range(steps, COVER_MAX + 1):
+        if set().union(*(seen[i] for i in pick(len(seq), k, once))) == want:
+            return k
+    return COVER_MAX
+
+
+def drawn_limbs(cost, st):
+    """Los miembros que dibuja el estado (las mismas reglas que pose_parts)."""
+    out = set()
+    for limb, pos in st.limbs().items():
+        code = cost.b[cost.cmds + pos] & 0x7F
+        if code == 0x7B:
+            continue
+        try:
+            cost.picture(limb, code)
+        except (IndexError, struct.error):
+            continue
+        out.add(limb)
+    return out
+
+
+COVER_MAX = 8
 
 
 class Poses(list):
@@ -549,7 +591,7 @@ def split_blobs(cost, emap, info):
        Orden de recortes: primero pasos de andar (4, 3, 2) y la segunda boca, despues pasos de los especiales (2, 1), al final los
        especiales menos pedidos."""
     cls, ex = wanted_frames(cost, info)
-    emap, amb = costume_emap(cost, emap, info.get('palette'))
+    emap, amb = costume_emap(cost, emap, None)                    # 10n: identidad; la paleta del actor la pone el motor
     full = try_blob(cost, emap, cls, ex, 4, True, 2)
     if full:
         main = (full[0], full[1], dict(walk=4, boca2=True, special=list(ex), steps=2))
@@ -596,7 +638,43 @@ def split_blobs(cost, emap, info):
             chain.append(got)
         rest = [f for f in rest if f not in keep]
     lost = [f for f in lost if f in rest]
-    return dict(main=main, extra=extra, chain=chain, lost=lost, lost_free=[f for f in rest if f not in lost], fits=fits, ambiguous=amb)
+    return two_steps(cost, emap, cls, ex, dict(main=main, extra=extra, chain=chain, lost=lost, lost_free=[f for f in rest if f not in lost],
+                                               fits=fits, ambiguous=amb))
+
+
+def two_steps(cost, emap, cls, ex, r):
+    """10q: con un solo paso, una animacion de una vez se ve en su ultima postura: los punetazos de la pelea (9, 10, 11: brazo estirado,
+    estirado, guardia) se quedaban en la guardia y el puno no salia nunca. Si el extra o la cadena guardan especiales a 1 paso, se vuelven
+    a repartir a 2 pasos (el primero y el ultimo) en el extra y una cadena de hasta CHAIN2_MAX blobs; vale si no se pierde nada que se
+    guardaba. Los trajes sin especiales a 1 paso no cambian."""
+    old = ([r['extra']] if r['extra'] else []) + r['chain']
+    if not any(b[2]['steps'] == 1 for b in old):
+        return r
+    used = set(cls) | set(r['main'][2]['special'])
+    rest = [f for f in ex if f not in used] + [f for f in all_frames(cost) if f not in used and f not in ex]
+    blobs = []
+    while rest and len(blobs) < 1 + CHAIN2_MAX:
+        got = fit_two(cost, emap, rest)
+        if got is None:
+            break
+        blobs.append(got)
+        rest = [f for f in rest if f not in got[2]['special']]
+    if any(f in rest for f in ex) or len(rest) > len(r['lost_free']):
+        return r
+    return dict(r, extra=blobs[0] if blobs else None, chain=blobs[1:], lost=[], lost_free=rest)
+
+
+def fit_two(cost, emap, frames):
+    """10q: el prefijo mas largo de `frames` que cabe en un blob de la cadena a 2 pasos; si no cabe ni uno, fit_prefix."""
+    lo, hi, got = 1, len(frames), None
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        r = try_blob(cost, emap, {}, frames[:mid], 1, False, 2, link=True)
+        if r:
+            got, lo = (r[0], r[1], dict(special=list(frames[:mid]), steps=2)), mid + 1
+        else:
+            hi = mid - 1
+    return got or fit_prefix(cost, emap, frames)
 
 
 def chain_only(cost, emap, main, used, amb):
@@ -635,7 +713,8 @@ def fit_prefix(cost, emap, frames):
 
 
 CHAIN_MAX = 2                                                   # 10l: blobs de la cadena detras del extra (Y, Z)
-CHAIN_TAGS = 'YZ'
+CHAIN2_MAX = 3                                                  # 10q: con los especiales a 2 pasos (two_steps): Y, Z, W
+CHAIN_TAGS = 'YZW'
 
 
 def all_frames(cost):
@@ -708,7 +787,7 @@ def cmd_convert(ix, a):
             if r[key]:
                 with open(os.path.join(a.outdir, 'cost', 'COST%03d%s.bin' % (cid, tag)), 'wb') as f:
                     f.write(r[key][0])
-        for k, tag in enumerate(CHAIN_TAGS):                           # 10l: la cadena (Y, Z); se borra la que sobre de una conversion anterior
+        for k, tag in enumerate(CHAIN_TAGS):                           # 10l: la cadena (Y, Z, W); se borra la que sobre de una conversion anterior
             pth = os.path.join(a.outdir, 'cost', 'COST%03d%s.bin' % (cid, tag))
             if k < len(r['chain']):
                 with open(pth, 'wb') as f:

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""gen_font.py SALIDA.inc: la fuente de 6 pixeles de SCUMM/V2/ENGINE/font6.bin como lineas defb, para agitxt.asm."""
+"""gen_font.py SALIDA.inc: la fuente de 6 pixeles de SCUMM/COMMON/font6.bin como lineas defb, para agitxt.asm."""
 import os
 import sys
 
-src = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'V2', 'ENGINE', 'font6.bin')
+src = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'COMMON', 'font6.bin')
 d = open(src, 'rb').read()
 d = d[:512] + bytes([0, 0b00100000, 0b00010000, 0, 0, 0, 0, 0]) + d[520:]      # ASCII 96: acento grave en vez de la libra (comillas ``asi'' de los textos de AGI)
 assert len(d) == 768

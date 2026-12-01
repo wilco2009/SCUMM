@@ -141,6 +141,9 @@ p1_l:           ld a,(aq_li)
                 ld d,ARECT/256
                 push iy
                 pop hl
+                ld bc,4
+                ldir
+                pop hl
                 push iy
                 pop de
                 ld (hl),e
@@ -649,7 +652,8 @@ aod_dn:         ld a,2
 ; ---------------------------------------------------------------------------------------------------------------------------------
 ;  Dibujo de las celdas del fotograma IY del actor IX (la pagina de su traje esta en la ventana)
 ; ---------------------------------------------------------------------------------------------------------------------------------
-aq_draw:        ld l,(ix+A_X)           ; x de pantalla = x - camara + dx
+aq_draw:        call aq_ptab            ; 10n: la paleta del actor (ovd_pal.asm)
+                ld l,(ix+A_X)           ; x de pantalla = x - camara + dx
                 ld h,(ix+A_X+1)
                 ld de,(aq_cam)
                 or a
@@ -837,6 +841,11 @@ acd_m1:         ld de,aq_mt
                 ldi
                 call acd_mput
 acd_c0:         pop af
+                ld c,a
+                ld a,(aq_pal)
+                or a
+                ld a,c
+                jr nz,acd_pc            ; 10n: con paleta del actor los colores pasan por AQ_PT
                 bit 1,a
                 jr z,acd_c1
                 ld a,(hl)               ; color uniforme
@@ -852,6 +861,22 @@ acd_c1:         ld de,(aq_sc)
                 ldi
                 ldi
                 ldi
+                jr acd_skip
+acd_pc:         ld de,(aq_sc)
+                ld b,8
+                bit 1,a
+                jr z,acd_p1
+                ld a,(hl)               ; color uniforme
+                call acd_rm
+                ex de,hl
+                call acd_fa
+                jr acd_skip
+acd_p1:         ld a,(hl)
+                inc hl
+                call acd_rm
+                ld (de),a
+                inc de
+                djnz acd_p1
                 jr acd_skip
 acd_skp2:       pop hl                  ; (la celda)
 acd_skip:       ld hl,(aq_nx)

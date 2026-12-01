@@ -21,6 +21,8 @@ OVC_START       equ 6                   ; startScene (C = sala)
 OVC_ROOM        equ 9                   ; load_room_state (C = sala, B = 1: con cajas)
 OVC_SENTADD     equ 12                  ; doSentence desde fuera (APIVERB, APIN, APIA)
 OVC_MOVECAM     equ 15                  ; moveCamera (fase 5b)
+OVC_SETPAL      equ 30                  ; 10n: actorOps 11 (ovcpal.asm)
+OVC_PALRST      equ 33                  ; 10n: la paleta del actor IX a la identidad (actorOps 1)
 OVD_WALK        equ 0                   ; entradas del overlay D (ovld.asm; fase 6): walkActors
 OVD_ADJUST      equ 3                   ; adjustXYToBeInBox(IX; WKX, WKY) -> WKX, WKY, WKBOX
 OVD_STARTWALK   equ 6                   ; startWalkActor(IX; WKX, WKY, WKDIR)

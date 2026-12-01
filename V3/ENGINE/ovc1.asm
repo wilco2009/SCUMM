@@ -150,13 +150,30 @@ rc_2:           ld (SC+14),hl
 rc_3:           ld hl,(SC+14)
                 ret
 
-; lights: B1 b b; con c == 0, VAR_CURRENT_LIGHTS = a
+; lights: B1 b b; con c == 0, VAR_CURRENT_LIGHTS = a; con c == 1, el tamano de la linterna (a x b celdas; o5_lights). El _fullRedraw lo hace
+; dk_frame (ovcdark.asm) al ver el cambio
 b_lights:       call decode
                 ld (SPTR),de
                 ld hl,(ARGS+4)
                 ld a,h
                 or l
+                IF PROGRAM
+                jr z,bl_0
+                dec hl
+                ld a,h
+                or l
                 jp nz,host_call
+                ld a,(ARGS)
+                xor 7                   ; fl_xs / fl_ys guardan el tamano XOR 7 (0 = 7 x 7)
+                ld (fl_xs),a
+                ld a,(ARGS+2)
+                xor 7
+                ld (fl_ys),a
+                jp host_call
+bl_0:
+                ELSE
+                jp nz,host_call
+                ENDIF
                 ld hl,(ARGS)
                 ld (VAR_CURRENT_LIGHTS),hl
                 jp host_call

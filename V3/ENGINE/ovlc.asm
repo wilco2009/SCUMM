@@ -26,6 +26,22 @@
                 ret
                 nop
                 nop
+                ret                     ; (10n: OVC_GLR, para que las entradas siguientes caigan igual en los dos montajes)
+                nop
+                nop
+                ENDIF
+                jp ovc_setpal           ; OVC_SETPAL (+30): 10n: actorOps 11 (ovcpal.asm)
+                jp ovc_palrst           ; OVC_PALRST (+33): 10n: la paleta del actor IX a la identidad (actorOps 1)
+                IF PROGRAM
+                jp dk_frame             ; OVC_DARK (+36): 10o: oscuridad y linterna, una vez por fotograma (ovcdark.asm)
+                jp dk_mask              ; OVC_DKMASK (+39): 10o: la columna compuesta, fuera de la linterna a negro (hr_makecol)
+                ELSE
+                ret
+                nop
+                nop
+                ret
+                nop
+                nop
                 ENDIF
 
 ovc_op:         ld a,(OPC)
@@ -41,9 +57,11 @@ ovc_op:         ld a,(OPC)
                 include "ovc5.asm"
                 include "ovc6.asm"
                 include "ovc7.asm"
+                include "ovcpal.asm"    ; 10n: la paleta de los actores
                 IF PROGRAM
                 include "ovc9.asm"      ; fase 9: guardar y cargar
                 include "ovcgf.asm"     ; 10k-2: la carga de la imagen de la sala y la disposicion de la pantalla (salen del residente)
+                include "ovcdark.asm"   ; 10o: oscuridad y linterna (lights)
                 ENDIF
 ovc_code_end:
                 include "ovctab.inc"

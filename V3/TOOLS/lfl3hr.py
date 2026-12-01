@@ -151,6 +151,11 @@ def prepare(room, a_map, cfg_opt, rarity):
     for de, a2 in cfg_opt.get('map', {}).items():
         emap[de] = a2
     img = [[emap[p] for p in row] for row in img0]
+    for de, a2, (x0, y0, x1, y1) in cfg_opt.get('mapzone', []):   # 10t: mapzone (sala 84: las losas en gris y negro)
+        for y in range(max(0, y0), min(len(img), y1)):
+            for x in range(max(0, x0), min(len(img[0]), x1)):
+                if img0[y][x] == de:
+                    img[y][x] = a2
     rar = cfg_opt.get('rarity', rarity)
     L.COLW.clear()
     if rar > 0:

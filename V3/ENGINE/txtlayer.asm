@@ -4,7 +4,7 @@
 ;  El dialogo de guardar y cargar de Indy3 (sala 14) pinta los nombres de las partidas con `print` en una posicion (la ranura 1: EV_TEXT [1, x, y, color, banderas, longitud]),
 ;  rellena filas con `drawBox` (suelta al anfitrion: prog_host) y pone sus botones en x = 208-312: mas alla de los 256 pixeles de la pantalla del ZX81.
 ;
-;  Capa: hasta 16 textos (OV_TXT: 32 bytes cada uno: longitud, x de la sala (palabra), y de pantalla, color de Chroma y 26 caracteres) y 8 cajas (OV_BOX: 8 bytes). Se componen
+;  Capa: hasta 23 textos (OV_TXT: 22 bytes cada uno: longitud, x de la sala (palabra), y de pantalla, color de Chroma y 16 caracteres) y 8 cajas (OV_BOX: 8 bytes). Se componen
 ;  encima de la sala columna a columna (ov_apply, desde hr_makecol: primero las cajas, luego los textos: cada celda de 8 x 1 lleva dos colores, asi que una caja rellena celdas
 ;  enteras (el borde se redondea a 8 pixeles) y un texto pone sus pixeles con la tinta del color y el papel que ya tenia la celda). La fuente es la de 6 pixeles de la interfaz
 ;  (TILES; solo mayusculas, 6 pixeles por letra: el SCUMM original usa 8). Un texto en la misma posicion sustituye al anterior (longitud 0 lo borra); una caja borra lo que
@@ -13,10 +13,11 @@
 ;  Ventana movil: la pantalla del ZX81 enseña 256 de los 320 pixeles de SCUMM. pan_on (cursor a la derecha del todo) la corre 64 pixeles a la derecha; el raton (in_conv) suma
 ;  pan_px a la x de la escena. cam_update guarda en ov_left el borde izquierdo SIN el desplazamiento (el de SCUMM): las posiciones de la capa se guardan en x de la sala.
 ; =====================================================================
-OV_NT           equ 16
-OV_TXT          equ $8800               ; 16 x 32 ($8800-$89FF)
-OVT_SZ          equ 32
-OVT_MAX         equ 26
+OV_NT           equ 23                  ; 10r: antes 16 x 32: la lista de partidas con las 14 ranuras llenas, los dos contadores y el cursor son 17 textos, y el que
+                                        ; sobraba echaba por turnos a las filas 2 y 3 (no se veian hasta pinchar en ellas)
+OV_TXT          equ $8800               ; 23 x 22 ($8800-$89F9; la pila empieza en $8A00)
+OVT_SZ          equ 22
+OVT_MAX         equ 16
 OVT_LEN         equ 0
 OVT_X           equ 1                   ; palabra
 OVT_Y           equ 3
@@ -71,7 +72,7 @@ ov_wy1          equ SV+251
 ov_tcol         equ SV+252              ; 10l: color del texto que se anade
 ov_tful         equ SV+253              ; 10l: 1 = el texto nuevo marca sus columnas enteras
 ov_bsm          equ SV+254              ; 10l: 1 = la caja nueva es igual que una que ya estaba (no cambia nada)
-OVT_CHK         equ 24                  ; 10g: un texto de mas de 24 caracteres se parte en trozos de 24 (144 pixeles = 18 celdas: cada trozo empieza alineado)
+OVT_CHK         equ OVT_MAX             ; 10g: un texto largo se parte en trozos (10r: de 16 caracteres = 96 pixeles = 12 celdas, antes 24: cada trozo empieza alineado)
 ov_rr2          equ SV+230              ; el ultimo texto que se sustituyo (por turnos)
 ov_rr           equ SV+229              ; la ultima caja que se sustituyo (por turnos)
 
@@ -371,17 +372,16 @@ ota_n:          ld de,OVT_SZ
                 djnz ota_s
                 ld a,(ov_rr2)
                 inc a
-                and OV_NT-1
-                ld (ov_rr2),a
-                add a,a                 ; * 32
-                add a,a
-                add a,a
-                add a,a
-                add a,a
-                ld e,a
-                ld d,0
-                ld iy,OV_TXT
-                add iy,de
+                cp OV_NT
+                jr c,ota_rw
+                xor a
+ota_rw:         ld (ov_rr2),a
+                ld iy,OV_TXT-OVT_SZ     ; IY = OV_TXT + A * OVT_SZ
+                ld de,OVT_SZ
+                inc a
+                ld b,a
+ota_rm:         add iy,de
+                djnz ota_rm
                 ld l,(iy+OVT_X)         ; fase 10b: el texto que se pierde deja sus columnas sucias (antes lo tapaba el rango minimo-maximo de hr_objupd)
                 ld h,(iy+OVT_X+1)
                 call ov_col

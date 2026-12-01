@@ -21,6 +21,7 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import pack_data3 as P3          # noqa: E402
+E2C = [0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15]     # ega2chroma (ui3.asm): el EGA y el Chroma en orden IRGB / IGRB (es su propia inversa)
 
 HR_TOP = 16
 WIN = 128                       # 10k-2: lineas de la ventana de la sala (hv_wh: 128 en la disposicion CLASICA, hasta 176 en la COMPLETA); check_dump la lee del volcado
@@ -178,6 +179,7 @@ class Ref:
         self.d = data
         self.b = blobs or Blobs(data)
         self.small = 0
+        self.pals = None                # 10n: ACTPAL (8 bytes por actor) o None (identidad)
 
     def room_mask(self, room_entry):
         mp, ma = struct.unpack_from('<BH', room_entry, 15)
@@ -229,11 +231,11 @@ class Ref:
         out, xout = [], []
         for i, (a, p, n) in enumerate(picks):                       # normales: de atras adelante
             if modes[i] == 0:
-                out += self.draw(actors[a], counters[a], len(out), cam, ytop, nboxes, boxes, mblob, rows)
+                out += self.draw(actors[a], counters[a], len(out), cam, ytop, nboxes, boxes, mblob, rows, pal=self.pals[a] if self.pals else None)
         for i in range(len(picks) - 1, -1, -1):                     # extra: de delante atras
             a, p, n = picks[i]
             if modes[i] == 1:
-                xout += self.draw(actors[a], counters[a], len(xout), cam, ytop, nboxes, boxes, mblob, rows, extra=True)
+                xout += self.draw(actors[a], counters[a], len(xout), cam, ytop, nboxes, boxes, mblob, rows, extra=True, pal=self.pals[a] if self.pals else None)
         self.extra = xout
         return out
 
@@ -267,12 +269,18 @@ class Ref:
             return None
         return blob, fo
 
-    def draw(self, r, cnt, first, cam, ytop, nboxes, boxes, mblob, rows, extra=False):
+    def draw(self, r, cnt, first, cam, ytop, nboxes, boxes, mblob, rows, extra=False, pal=None):
+        """pal (10n): los 8 bytes de ACTPAL del actor (ovd_pal.asm): cada byte de color de la celda (tinta << 4 | papel, codigos de Chroma) pasa
+        por ega2chroma[P[ega2chroma[k]]]."""
         p = self.pick(r, cnt)
         if p is None:
             return []
         blob, fo = p
         dx, dy, cw, ch, n = s8(blob[fo]), s8(blob[fo + 1]), blob[fo + 2], blob[fo + 3], blob[fo + 4]
+        pt = None
+        if pal and any(pal):
+            P = [((pal[i >> 1] >> (4 * (i & 1))) ^ i) & 15 for i in range(16)]
+            pt = [E2C[P[E2C[k]]] for k in range(16)]
         x = s16(r[A_X] | (r[A_X + 1] << 8)) - cam + dx
         ry = s16(r[A_Y] | (r[A_Y + 1] << 8)) - s16(r[A_ELEV] | (r[A_ELEV + 1] << 8)) + dy
         if first + n > (AC_XMAX if extra else AC_MAXSPR):
@@ -297,6 +305,8 @@ class Ref:
             if first + len(out) >= (AC_XMAX if extra else AC_MAXSPR):
                 continue
             pix, mask, col = self.b.cell(blob, idx)
+            if pt:
+                col = [(pt[c >> 4] << 4) | pt[c & 15] for c in col]
             mask = list(mask)
             if use_mask:
                 for rr in range(8):
@@ -346,6 +356,7 @@ def check_dump(dump, sym, data, verbose=True):
     rows = entry[8]
     ref = Ref(data)
     dlist = list(lg[sym['HR_DLIST']:sym['HR_DLIST'] + lg[sym['hv_ndl']]])
+    ref.pals = [bytes(lg[sym['ACTPAL'] + 8 * i:sym['ACTPAL'] + 8 * i + 8]) for i in range(NACT)] if 'ACTPAL' in sym else None     # 10n
     exp = ref.expected(actors, counters, room, cam, ytop, nboxes, boxes, entry, rows, dlist)
     sprites = dump[131072:131072 + 64 * 32]
     xbase, xm = (dump[131072 + 64 * 32 + 8], dump[131072 + 64 * 32 + 9]) if len(dump) > 131072 + 64 * 32 + 10 else (0, 0)

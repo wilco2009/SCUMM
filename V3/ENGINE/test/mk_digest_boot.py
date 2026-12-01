@@ -38,7 +38,7 @@ static int OFF_SCRDIR = 16, OFF_OBJOWN = 616, OFF_OBJST = 1616, OFF_OBJCLS = 261
            OFF_ODIR = 9816, OFF_COSTDIR = 12816, OFF_COSTDIR2 = 13203, OFF_BIGDIR = 13590;   // pack_data3.OFFSETS
 static int d8(int o) { return data[o]; }
 static int d16(int o) { return data[o] | (data[o + 1] << 8); }
-static const uint8_t* pageptr(int v) { return &data[d_tables + (v - d_first) * 6144]; }
+static const uint8_t* pageptr(int v);
 static int frame = 0;
 static int cur_room = 0, entry_room = 0, exit_room = 0;
 // el EXCD en ejecucion: el de la sala cuya direccion de salida es la mayor que no pasa del puntero (en la misma pagina)
@@ -50,7 +50,9 @@ static int excd_start(int page, int ptr) {
   }
   return best < 0 ? ptr : best;
 }
-''' + decl + crc + body + '''
+''' + decl + '''// 10m: mas alla de DATA.BIN, la pagina de los nombres cargados de una partida (ovc9.asm, sl_vfake: la pagina fisica CLS_PG)
+static const uint8_t* pageptr(int v) { return v - d_first >= d_npages ? ram[CLS_PG] : &data[d_tables + (v - d_first) * 6144]; }
+''' + crc + body + '''
 static void init_digest_syms() {
 ''' + assign + '''}
 '''

@@ -1,0 +1,4 @@
+# 10n-2: startScene deja _roomPalette y _shadowPalette en la identidad. La sala 23 son los pasillos del castillo (pseudosalas 133-151): la 133 pone la
+# alfombra verde (roomOps 2: 5->2, 13->10) y la 141 no la toca (magenta en el original); antes se quedaba verde
+1300 room 133
+1500 room 141

@@ -18,6 +18,7 @@
                 include "geom.asm"
                 include "walk.asm"
                 IF PROGRAM
+                include "ovd_pal.asm"   ; 10n: la paleta de los actores al dibujar
                 include "ovd_act.asm"
                 include "ovd_ui.asm"
                 ELSE

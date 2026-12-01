@@ -1131,9 +1131,12 @@ class VM(GameMixin):
                 a.init_frame, a.walk_frame, a.stand_frame, a.talk_start, a.talk_stop = 1, 2, 3, 4, 5
             elif k == 11:
                 i = self.vb(P1)
-                self.vb(P2)
+                j = self.vb(P2)
                 if not 0 <= i <= 31:
                     raise VMError(E_RANGE, 'actorOps palette %d' % i)
+                a.need_redraw = True                     # 10n: Actor::setPalette (los trajes de 16 colores solo usan 0..15; el color, 4 bits)
+                if i < 16:
+                    a.pal[i] = j & 15
             elif k == 12:
                 a.talk_color = self.vb(P1) & 0xFF
             elif k == 13:
@@ -1716,6 +1719,12 @@ class VM(GameMixin):
     SAVE_SKIP = frozenset(['pan_on', 'pan_px', 'vlines', 'vlay', 'wh', 'ytop', 'cur_py', 'w', 'seed', 'protection', 'soundcard', 'sound_mode', 'trace', 'snd_log', 'at_events', 'saves', 'real_saves',
                            'frame', 'insn', 'max_slots', 'pending', 'mouse', 'vmouse', 'res', 'op_byte', 'opcode', 'room', 'stack',
                            'code', 'ptr', 'in92'])
+    # 10m: formato logico y versionado (ovc9.asm, como saveload.cpp de ScummVM): la cabecera lleva la version; la instantanea es logica (scripts
+    # por numero, donde y desplazamiento: vm.slot[].offs; sin direcciones ni caches). Un campo anadido en una version posterior va aqui con su valor
+    # por omision (el Z80 lo pone a 0 al cargar una partida anterior); una partida de otro formato no se carga (5)
+    SAVE_MAGIC = b'SCV3'
+    SAVE_FMT = 2                                                    # 10n: 2 = con la paleta de los actores (ACTPAL, al final de sl_desc)
+    SAVE_DEFAULTS = {}
     SAVE_NAME_BASE = 9                                              # STRINGID_SAVENAME1 (10) + slot - 1: el nombre de la partida de la ranura es la cadena 9 + ranura
     SAVE_NAME_MAX = 31                                              # strlcpy(name, ptr, 32)
 
@@ -1736,15 +1745,23 @@ class VM(GameMixin):
         self.update_script_ptr()
         memo = {id(self): self, id(self.w): self.w}                    # los actores llevan una referencia a la VM: que no se copie
         snap = {k: copy.deepcopy(v, memo) for k, v in self.__dict__.items() if k not in self.SAVE_SKIP}
+        snap['_hdr'] = (self.SAVE_MAGIC, self.SAVE_FMT)
         self.saves[slot] = (self.save_name(slot), snap)
 
     def load_game(self, slot):
         """loadState: el estado vuelve a como estaba; el script que estaba en marcha sigue por su ranura; el sonido para y vuelve a empezar el que sonaba."""
         name, snap = self.saves[slot]
+        magic, fmt = snap.get('_hdr', (b'', 0))
+        if magic != self.SAVE_MAGIC or not 1 <= fmt <= self.SAVE_FMT:  # 10m: otro formato: no se toca nada
+            return False
         in_script, ptr_now = self.cur != 0xFF, self.ptr                # 10a: el puntero del script que carga, justo despues del opcode
         memo = {id(self): self, id(self.w): self.w}
         for k, v in snap.items():
-            setattr(self, k, copy.deepcopy(v, memo))
+            if k != '_hdr':
+                setattr(self, k, copy.deepcopy(v, memo))
+        for k, v in self.SAVE_DEFAULTS.items():                         # 10m: los campos que la partida no lleva (version anterior)
+            if k not in snap:
+                setattr(self, k, copy.deepcopy(v, memo))
         self.room = self.w.rooms.get(self.cur_room)
         self.vlines = self.room_lines(self.cur_room)                    # 10k-2: ovc9.asm vuelve a pintar la sala (gf_load_room con CURROOM): la disposicion
         self.layout()
@@ -1776,8 +1793,7 @@ class VM(GameMixin):
         if sub == 0x40:
             if slot not in self.saves:
                 return 5
-            self.load_game(slot)
-            return 3
+            return 3 if self.load_game(slot) is not False else 5
         return 6 if slot in self.saves else 7                          # 0xC0
 
     def load_save_names(self, a, b):
@@ -2381,7 +2397,7 @@ class CoreVM(VM):
             crc16(self.charset_buf), self.slots_crc(), s16(cam['cur']), s16(cam['dest']), cam['mode'], cam['follows'], int(cam['moving_to_actor']),
             s16(self.user_put), s16(self.cursor_state), s16(self.main_top), s16(self.main_h), self.verbs_crc(), self.strings_crc(),
             self.actor_names_crc(), len(self.sentence), self.sentence_crc(), len(self.boxes), self.room_nobj(), self.room_crc(),
-            int(self.ego_positioned), self.resmap_crc(), crc16(bytes(self.room_pal + self.shadow_pal)), self.walk_trace(), ' '.join(sl)))
+            int(self.ego_positioned), self.resmap_crc(), crc16(bytes(self.room_pal + self.shadow_pal) + b''.join(x.pal_pack() for x in self.actors)), self.walk_trace(), ' '.join(sl)))
 
     def walk_trace(self):
         """fase 6: posicion de cada actor de la sala en uso (n:x,y,caja,moving), para seguir la caminata fotograma a fotograma."""

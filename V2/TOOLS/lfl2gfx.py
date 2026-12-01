@@ -1136,6 +1136,9 @@ def read_cfg(path):
                 o.setdefault('map', {})[de] = a2
             elif k == 'rarity':
                 o['rarity'] = float(v)
+            elif k == 'mapzone':              # mapzone=EGA,Chroma,x0,y0,x1,y1: como map, solo dentro del rectangulo (pixeles de la sala; v3, lfl3hr.py)
+                q = [int(t) for t in v.split(',')]
+                o.setdefault('mapzone', []).append((q[0], q[1], tuple(q[2:6])))
     return out
 
 

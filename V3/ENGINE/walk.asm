@@ -96,7 +96,7 @@ wsa_chk:        call in_room
                 ret z
                 set 0,(ix+A_FLAGS)
                 ld (ix+A_FRAME),c
-                ret
+                jp acc_rst              ; 10q: la animacion vuelve a empezar aunque el fotograma sea el mismo (vm_core.asm)
 
 ; turnToDirection(HL = angulo): nada con -1 o con ignoreTurns
 w_turn_to:      ld a,h

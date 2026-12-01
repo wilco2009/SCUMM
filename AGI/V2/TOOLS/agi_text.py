@@ -12,7 +12,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import agi2hr
 
-FONT = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'V2', 'ENGINE', 'font6.bin'), 'rb').read()
+FONT = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'COMMON', 'font6.bin'), 'rb').read()
 FONT = FONT[:512] + bytes([0, 0b00100000, 0b00010000, 0, 0, 0, 0, 0]) + FONT[520:]      # ASCII 96: acento grave en vez de la libra (comillas ``asi'' de AGI)
 GFX4 = os.environ.get('AGI_GFX4') == '1'        # modo 160w (AGI/PLAN160W.md): el texto va al plano de 40x25 codigos de la FPGA
 COLS, ROWS = (40 if GFX4 else 42), 24

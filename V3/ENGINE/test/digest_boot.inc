@@ -6,7 +6,7 @@ static int OFF_SCRDIR = 16, OFF_OBJOWN = 616, OFF_OBJST = 1616, OFF_OBJCLS = 261
            OFF_ODIR = 9816, OFF_COSTDIR = 12816, OFF_COSTDIR2 = 13203, OFF_BIGDIR = 13590;   // pack_data3.OFFSETS
 static int d8(int o) { return data[o]; }
 static int d16(int o) { return data[o] | (data[o + 1] << 8); }
-static const uint8_t* pageptr(int v) { return &data[d_tables + (v - d_first) * 6144]; }
+static const uint8_t* pageptr(int v);
 static int frame = 0;
 static int cur_room = 0, entry_room = 0, exit_room = 0;
 // el EXCD en ejecucion: el de la sala cuya direccion de salida es la mayor que no pasa del puntero (en la misma pagina)
@@ -28,6 +28,8 @@ static int USETALK, STRSL, MSGPTR, MSGCNT, MSGEND, CHARCOL, MSGBUF;             
 static int OVC_PAGE;
 static int APIFL, CLS_PG, RBLOB, SENTN, SENTQ, RESMAP, OBJP, NROBJ, NBOXES, CURRD;                               // fase 5
 static int NSLOT, NLOCAL, TABPG, OVB_PAGE, COLD_ROOMDIR, COLD_ODIR, COLD_OBJROOM, COLD_COSTDIR, COLD_COSTDIR2;
+// 10m: mas alla de DATA.BIN, la pagina de los nombres cargados de una partida (ovc9.asm, sl_vfake: la pagina fisica CLS_PG)
+static const uint8_t* pageptr(int v) { return v - d_first >= d_npages ? ram[CLS_PG] : &data[d_tables + (v - d_first) * 6144]; }
 static uint16_t crc16(const uint8_t* d, size_t n, uint16_t crc = 0xFFFF) {
   for (size_t i = 0; i < n; i++) {
     crc ^= (uint16_t)d[i] << 8;
@@ -123,6 +125,7 @@ static std::string walk_trace() {               // CoreVM.walk_trace (fase 6): n
 static std::string digest() {
   std::vector<uint8_t> pal(32);                         // fase 8: _roomPalette y _shadowPalette
   for (int i = 0; i < 32; i++) pal[i] = rd(S("ROOMPAL") + i);
+  for (int i = 0; i < 8 * NACT; i++) pal.push_back(rd(S("ACTPAL") + i));   // 10n: y la paleta de cada actor
   std::vector<uint8_t> v(512), l(NSLOT * NLOCAL * 2), k;
   for (int i = 0; i < 512; i++) v[i] = rd(VARS + i);
   for (size_t i = 0; i < l.size(); i++) l[i] = rd(LOCALS + (int)i);

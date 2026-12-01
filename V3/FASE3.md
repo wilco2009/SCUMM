@@ -1268,3 +1268,76 @@ en `roomOps 3` (`ro_3` -> `hr_relayout`) y al cargar una partida:
 - **Placa:** volver a montar `DATA.BIN` y copiar `OVLD.BIN`. `POKE 34756,140 : POKE 34757,0`, pelear con el soldado y ganar: al acabar debe caer y quedarse
   tumbado. Tambien vale perder una pelea: Indy debe caer (el 18 del traje 30, que antes se perdia).
 
+## Fase 10m (Sonnet, 2026-11-27, sin commit): partidas guardadas que sobreviven a los arreglos
+
+- **Problema (usuario):** cada arreglo rompia las partidas guardadas. `ovc9.asm` guardaba un volcado crudo (bloque 7 entero, OBJCLS, el hueco del
+  bloque 4, STRHEAP, sonido y MSGBUF) con `ld_hdr` y la direccion de `ev_handler` en la cabecera: cualquier recompilacion las rechazaba. Ademas las ranuras
+  guardaban `SL_PAGE`/`SL_PTR` (punteros al montaje de DATA.BIN), y los nombres (verbos, objetos, actores) apuntaban al texto dentro de los scripts.
+- **Formato nuevo (version 1), como `saveload.cpp` de ScummVM** (`ovc9.asm`, comentario de cabecera):
+  - cabecera de 18 B: `"SCV3"`, version del formato (`SLV`), juego (DATA.BIN +15) e idioma (DATA.BIN +7), campos que lleva; el nombre (32) sigue en +18,
+    asi el dialogo lista tambien las partidas viejas (que no se cargan: 5). `pack_data3.py` escribe juego e idioma desde `[juego] id / idioma` de
+    `games/indy3.cfg` (Indy3: 1 y 0).
+  - campos en el orden de `sl_desc` (tabla de descriptores: direccion, tamano, tipo; 4 B cada uno): u16 tamano + datos. Al cargar cada campo va a la
+    direccion de AHORA; mas corto -> el resto a 0; mas largo -> se salta lo que sobra; ausente (partida de una version anterior) -> 0. Un campo nuevo va al
+    final de la tabla y sube `SLV`.
+  - **ranuras y beginOverride**: numero + donde + desplazamiento desde el inicio del script (`vm.slot[].offs`, `cutScenePtr`). Al cargar se rehacen
+    pagina, direccion y `SL_BIG` con los directorios del DATA.BIN actual (`sv_base`: SCRDIR/BIGDIR, locales de la sala en uso, ENCD/EXCD y OBCD por ODIR;
+    `p2o` / `o2p`; en un script grande el desplazamiento es el logico de `es_cross`). `CUTPG` no se guarda. Al guardar, los punteros vivos se copian a
+    `SL_BAK` y vuelven tal cual despues (el script en marcha sigue en su pagina).
+  - **nombres** (setObjectName, actorOps 13, verbOps name): como TEXTO (ScummVM guarda rtObjectName/rtActorName/rtVerb). Al cargar el texto va a la
+    pagina fisica `CLS_PG` desde `NM_OFF` ($1710, tras COSTDIR4) y la entrada apunta alli con una pagina virtual mas alla del final de DATA.BIN:
+    `sl_vfake` sube `dp_n` en 1 y pone `PMAP` de esa pagina a `CLS_PG` (el reloj de la cache no la ve: no esta en `PSLOT`). El resumen del arnes
+    (`mk_digest_boot.py`, `pageptr`) lee esa pagina de la RAM.
+  - **sala**: `CURRD`, `RBLOB`, `OBJP`, `NROBJ`, `MATP`, `NBOXES` y las puertas se rehacen con `load_room_state` (`ROOMRES`) del DATA.BIN actual y encima
+    van las cajas (18 B) y los objetos (14 B) guardados si su numero coincide (ScummVM guarda rtMatrix y `_objs`).
+  - MSGPTR y MSGEND relativos a MSGBUF.
+  - no se guardan SCRDIR, BIGDIR, CURRD, las caches (ACV/aq_*, MKBUF, capa de texto) ni lo del momento (antes `sl_live`): siguen como estan.
+  - ya no se mira el tamano del fichero (`CMD_FSTAT`).
+- **Modelo** (`vmmodel3.py`): la instantanea ya era logica (deepcopy; `offs` de cada ranura); ahora lleva cabecera (`SAVE_MAGIC`, `SAVE_FMT`), una de otro
+  formato no se carga (5) y `SAVE_DEFAULTS` da el valor de los campos que una partida anterior no lleve.
+- **Ganchos de prueba:** `SCUMM_PACK_PAD=n` (`pack_data3.py`: n bytes de relleno antes de todo, los scripts cambian de pagina y direccion) y `T10M=1`
+  (`build_scumm.sh` -> `--equ T10M=1`: `ROOMPAL` en `$F540` y 16 B mas en el residente antes de `MSGBUF`).
+- **Pruebas** (`savetest.sh`, sin la bateria completa): guardar 300 / cargar 500 **701/701**; **(a)** la partida del 300 (montaje normal) cargada en el 500
+  con DATA.BIN montado de nuevo y los scripts movidos (`SCUMM_PACK_PAD=3000`; el Z80 solo carga, `TS_POKE` a mano) **701/701**; **(b)** la misma partida con
+  el programa ensamblado con `T10M=1` **701/701**. Sonido igual en las tres. Partida de Indy3 en el 300: 11.264 B (antes ~13,5 KB).
+  El resto de `savetest.sh`, igual que antes: cruzando salas 901/901 (`check_hr` 0), opcode en un script (sintetico 199) 401/401, dialogo F5 1.501/1.501
+  (`check_hr` 12, los de la capa de texto de siempre), SHIFT + S 1.351/1.351, cargar con el OK del dialogo 2.601/2.601 (31 ordenes de sonido iguales).
+- **Tamanos:** overlay C 7.680 B (codigo hasta `$1B47`, tabla en `$1C00`: quedan ~697 B), residente sin cambios (`$7FEA`, 22 B), B y D sin cambios.
+- **Placa:** las partidas de antes de la 10m no se cargan (salen en la lista, pero LOAD da error): no hay conversor (solo si se pide). Volver a montar
+  `DATA.BIN` (lleva juego e idioma en la cabecera), guardar, volver a montar `DATA.BIN` (o cambiar el programa) y cargar.
+
+## Fase 10n (Sonnet, 2026-11-28, sin commit): colores de los trajes
+Fallo de la placa (usuario, 2026-11-27): el disfraz de sirviente sale amarillo y no blanco, y en el castillo hay mas colores distintos del original. La "sala 141" que dio el usuario es la **pseudosala 141** (`VAR_ROOM` >= 128, el recurso 23 por el `_resourceMapper`: los pasillos del castillo son las 133-151); `CURROOM` del programa completo esta en `VMV+13` = **`$FDED` (65005)** (mirar siempre `test/prog/scumm.sym`). (Antes de la 10n-2 se apunto aqui por error que la 141 no existia: los recursos llegan a la 94, las pseudosalas no.)
+
+**Causa 1: la paleta del actor se fijaba por traje.** ScummVM (`actor.cpp` `Actor::setActorCostume`, `actor.h` `setPalette`, `costume.cpp` `ClassicCostumeRenderer::setPalette`; Indy3 EGA es `ScummEngine_v3old`, GF_OLD_BUNDLE): la paleta es **de cada actor**, de 16 entradas; `setActorCostume` la deja **siempre** en la identidad; `actorOps 11` cambia una entrada (0..31 con `assertRange`) y pone `_needRedraw`; al dibujar, el color `c` del traje sale como `_palette[c]`, con `_palette[byte de color del traje] = _palette[0]`. `costume3.py` metia en el blob los `actorOps 11` literales de **todos** los actores que llevan el traje (el mas frecuente por indice):
+- traje 36 (sirviente): Indy (actor 1) solo 6->0 (scripts 60, 85, 106, 107, 121); el actor 10, 15->14, 3->8, 9->6 (script 92): el blanco de Indy salia amarillo. Lo mismo en el traje 4 (los mismos dos actores), el 43 (Indy sin cambios, actores 10 y 11 distintos), el 33 (guardias: 6->4, 6->14 y 6->variable), el 9, el 8, el 73, el 78 y el 87;
+- los 7 `actorOps 11` con el actor o el color en variable no se aplicaban nunca: p. ej. los guardias del pasillo del castillo (sala 20, actores 10 y 11, traje 28: 7->15 y 8->7, script 58) salian con los grises cambiados.
+
+**Arreglo (modelo y Z80, comparados por trazas):**
+- `costume3.py`: el blob va con la **identidad** (y el byte de color del traje convertido en el 0). Se regeneraron `preview_hr/cost` (cambian 18 ficheros de los trajes 4, 8, 9, 33, 36, 43, 73, 78 y 87; ningun fotograma perdido).
+- `ACTPAL` (`vm_core.asm`, bloque 4, `$933D-$93A4`, en el hueco hasta `PROF`): 8 bytes por actor, entrada `2j` en el nibble bajo del byte `j` y `2j+1` en el alto, guardadas como `P[i] xor i` (0 = identidad: `vm_init` la borra con los nombres y los verbos sin codigo nuevo, y una partida anterior queda en la identidad). Campo nuevo **al final de `sl_desc`** y `SLV` = 2 (`SAVE_FMT` = 2 en el modelo).
+- Overlay C (`ovcpal.asm`, entradas `OVC_SETPAL` +30 y `OVC_PALRST` +33; en el nucleo de pruebas se anadio un `ret nop nop` para que caigan igual): `actorOps 11` (lee i y j, `E_RANGE` si i > 31, `_needRedraw`, solo guarda 0..15 y el color con 4 bits) y `actorOps 1` (identidad). B solo llama a C (`ao_k11` pasa de 22 a 9 bytes; `ao_k1` +6). Las dos suben `aq_stamp`: la cache de firmas no mira la paleta, asi que el fotograma siguiente se vuelven a escribir todos los actores (es raro: no se nota en la velocidad).
+- Overlay D (`ovd_pal.asm`): `aq_ptab` al empezar `aq_draw` (si la paleta no es la identidad, `AQ_PT[k]` = `ega2chroma[P[ega2chroma[k]]]` en `$F500`, alineada, y `aq_pal`) y `acd_rm` (tinta y papel de cada byte de color por `AQ_PT`) en la escritura de los colores; con la identidad el camino es el de antes (`ldi`).
+- Modelo: `Actor.pal` y `pal_pack` (`vmgame3.py`), `set_actor_costume` la pone en la identidad, `actorOps 11` (`vmmodel3.py`) la escribe y pone `need_redraw`. El resumen `Y=` (modelo, `test_vm.cpp`, `digest_boot.inc`) lleva ahora tambien `ACTPAL`. `sprites3.Ref.draw` (`check_spr.py`) pasa los colores por la paleta del actor del volcado.
+
+**Causa 2: `hr_pal_apply` mezclaba indices del EGA y codigos de Chroma.** Las imagenes y los trajes van en codigos de Chroma (`lfl2gfx.default_map` = `ega2chroma`: 0,1,4,5,2,3,6,7,8,9,12,13,10,11,14,15) y `pal16_tab` esta en orden de Chroma, pero `ROOMPAL`/`SHADOWPAL` estan en indices del EGA: el codigo `k` se buscaba en `ROOMPAL[k]` y el resultado se tomaba como codigo de Chroma. Los cambios de `roomOps 2/4` de los indices 2-5 y 10-13 caian en otro color (p. ej. la sala 13: `_shadowPalette[10] = 3` cambiaba el rojo claro en vez del verde claro). Lo de la seccion "Paleta" de arriba ("el EGA y el Chroma coinciden indice a indice") **no es cierto**. Ahora: `pal16[k] = pal16_tab[ega2chroma[SHADOWPAL[ROOMPAL[ega2chroma[k]]]]]` (residente, +9 B); `check_spr.py` lo comprueba igual. Sigue el limite conocido: la paleta de 16 de la FPGA es una sola, asi que un color que la sala remapea con `roomOps 2` sale remapeado tambien en los personajes (en ScummVM no).
+
+**Pruebas (arnes):** `ev_paleta20.txt` (guardar en el 1.200, sala 20 en el 1.300 con las paletas de los guardias, cargar en el 1.400: `Y=` vuelve, sala 20 otra vez en el 1.500): **1.601/1.601** iguales y `check_spr` **0 distintos** con los guardias pintados con su paleta; `ev_paleta13.txt` (sala 13): **1.361/1.361** y la paleta de 16 igual; la sala 20 con el script 107: 1.701/1.701; `build_test.sh` **3.727/3.728**: el distinto (`cloc60.202.s0`, `setClass` del actor 0: el Z80 no pone el bit 4 de `A_FLAGS`) **ya fallaba en HEAD** (comprobado con el montaje de 9ac0e2e): pendiente aparte. No se paso la bateria completa ni `savetest.sh` entero.
+
+**Memoria:** residente hasta `$7FF3` (13 B libres); B: codigo hasta `$1D2A` (7 B mas que antes); C: codigo hasta `$1BB6` (de 7.680, unos 586 B libres); D: 8.154 B (38 libres); bloque 4: `ACTPAL` hasta `$93A5` (91 B libres hasta `PROF`); bloque 7: `AQ_PT`/`aq_pal` en `$F500-$F510` (15 B libres hasta `ROOMPAL`).
+
+**En la placa:** volver a montar con `compila_scumm.bat` (regenera `DATA.BIN` con los trajes nuevos de `preview_hr/cost` y los overlays). Ver: el disfraz de sirviente blanco; los guardias del pasillo del castillo (sala 20) y de las salas 28 y 32 con los grises del original; las salas con cambios de paleta (`roomOps`: 4, 12, 13, 21, 23-25, 40, 58, 64, 67, 69, 71-80, 84, 90, 92, 94). Las partidas de la 10m se siguen cargando (sin paleta de actor: identidad hasta el siguiente cambio de traje).
+
+### 10n-2 (Sonnet, 2026-11-30, sin commit): la alfombra de los pasillos del castillo
+
+Fallo (usuario, comparado con un longplay EGA): en la sala 141 la alfombra (rombo magenta con borde rosa) sale **verde**; el traje de camarero ya sale blanco.
+
+**Causa:** la sala 23 es el pasillo del castillo y la usan las pseudosalas 133-151. Su script de entrada compara `VAR_ROOM` y pinta la alfombra con `roomOps 2` (`_roomPalette[b] = a`): 133 -> 5->2 y 13->10 (verde), 134 -> rojo, 135/136 -> azul, 139 -> rojo/rosa, 140 -> cian...; la 141 **no toca la paleta** (sale con el magenta de la imagen). `ScummEngine::startScene` (`room.cpp`, version < 7) pone `_roomPalette[i] = i` y `_shadowPalette[i] = i` en cada cambio de sala (y `setDirtyColors(0, 255)` con GF_SMALL_HEADER), despues de `runExitScript`/`killScriptsAndResources`/ocultar los actores y antes de la entrada. Ni el Z80 (`ovc5.asm`) ni el modelo (`vmgame3.py`) lo hacian: la 141 se quedaba con la alfombra de la pseudosala anterior. No tiene que ver con la paleta por actor de la 10n (`ACTPAL` es otra tabla; `OVC_PALRST` solo borra los 8 bytes del actor) ni con `lfl3hr.py` (el `.GFX` de la sala 23 lleva el magenta: banda 3 de `sala23.png`).
+
+**Arreglo** (sin parches por sala): `ovc5.asm` startScene, tras ocultar los actores 1..NACT-1: `ROOMPAL`/`SHADOWPAL` = identidad (32 B) y `EV_PALETTE` (`hr_pal_apply`, como `setDirtyColors`); `vmgame3.py` `GameMixin.start_scene` igual (con `self.ev(EV_PALETTE, [])`). Cargar una partida no pasa por startScene (`ovc_room`): las paletas guardadas en `sl_desc` siguen valiendo.
+
+**Pruebas (arnes en una copia propia, no en `test/prog`):** `ev_paleta23.txt` (pseudosala 133 en el 1.300, 141 en el 1.500): **1.701/1.701** iguales; `Y=` pasa de 16A0 a 2042 en la 133 y vuelve a 16A0 en la 141; `check_spr`: paleta de 16 igual (las dos en la identidad) y 0 sprites distintos. `ev_paleta20.txt` otra vez (guardar/cargar): **1.601/1.601**.
+
+**Memoria:** +18 B en el overlay C (el montaje con lo de las otras sesiones de V3 sin commit da C con codigo hasta `$1DF6`).
+
+**En la placa / EightyOne:** volver a montar (`compila_scumm.bat`; `DATA.BIN` no cambia por la 10n-2, pero si por la 10n). Ir del pasillo 133 (alfombra verde) a la 141: magenta con borde rosa. Probar otros pasillos (134 rojo, 140 cian...) y volver a una sala normal: sin colores de la anterior.

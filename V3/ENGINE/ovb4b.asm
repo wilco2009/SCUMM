@@ -1304,16 +1304,8 @@ ao_k7:          call rd_vb1
                 call rd_vb2
                 call rd_vb3
                 jp ao_l
-ao_k11:         call rd_vb1             ; paleta: el indice tiene que estar en 0..31
-                push bc
-                call rd_vb2
-                pop bc
-                ld a,b
-                or a
-                jp nz,err_range
-                ld a,c
-                cp 32
-                jp nc,err_range
+ao_k11:         ld hl,OVC_SETPAL        ; 10n: paleta (Actor::setPalette): el overlay C lee los dos parametros (DE) y la escribe en ACTPAL
+                call call_ovc
                 jp ao_l
 
 ; un campo de un byte de A_*: A = desplazamiento
@@ -1349,6 +1341,8 @@ ao_k5:          call rd_vb1
 ao_k1:          call rd_vb1             ; setActorCostume: si esta visible se oculta, se cambia el traje y se vuelve a mostrar
                 ld (SPTR),de
                 set 1,(ix+A_FLAGS)
+                ld hl,OVC_PALRST        ; 10n: y la paleta del actor vuelve a la identidad (GF_OLD_BUNDLE; conserva BC)
+                call call_ovc
                 ld a,(ix+A_VIS)
                 or a
                 jr z,k1_set

@@ -1,0 +1,5 @@
+# 10n: paleta de los actores (los guardias de la sala 20: actorOps 11 con el actor en variable) y la partida: guardar antes, cargar despues
+1200 save 1
+1300 room 20
+1400 load 1
+1500 room 20

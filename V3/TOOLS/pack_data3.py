@@ -275,6 +275,10 @@ def build(ix, costumes_dir=None, sounds=None, game=None, first_page=16):
         stats[kind] = stats.get(kind, 0) + len(data)
         return pk.add(data)
 
+    pad = int(os.environ.get('SCUMM_PACK_PAD', '0'))  # 10m (solo pruebas): un relleno de n bytes antes de todo: los scripts cambian de pagina y de direccion
+    if pad:
+        add('relleno de prueba', bytes(pad))
+
     t = {n: bytearray(s) for n, s in SIZES}
     big = []
     for i in range(NUM_SCRIPTS):
@@ -342,9 +346,9 @@ def build(ix, costumes_dir=None, sounds=None, game=None, first_page=16):
             t['ODIR'][3 * o.id:3 * o.id + 3] = struct.pack('<BH', *add('bloques de objetos (OBCD)', o.block))
             t['OBJROOM'][o.id] = rn
     def read_chain(folder, cid):
-        """10l: los blobs X, Y, Z de un traje (los que haya, seguidos desde X)."""
+        """10l: los blobs X, Y, Z (10q: y W) de un traje (los que haya, seguidos desde X)."""
         out = []
-        for tag in 'XYZ':
+        for tag in 'XYZW':
             pth = os.path.join(costumes_dir, folder, 'COST%03d%s.bin' % (cid, tag))
             if not os.path.exists(pth):
                 break
@@ -407,7 +411,9 @@ def build(ix, costumes_dir=None, sounds=None, game=None, first_page=16):
         prof[255] = 1 if cfg.get('proteccion', '1').strip() == '0' else 0
     t['PROFILE'][:] = bytes(prof)
     npages = len(pk.pages)
-    head = b'SDAT' + struct.pack('<BBBBH', VERSION, npages, first_page, 0, PAGE_USABLE) + snd_ref + struct.pack('<HB', TABLES, 0)
+    jcfg = gameprofile.parse(game).get('juego', {}) if game else {}
+    lang, gid = int(jcfg.get('idioma', '0')), int(jcfg.get('id', '0'))   # 10m: +7 idioma y +15 juego (la cabecera de las partidas guardadas, ovc9.asm)
+    head = b'SDAT' + struct.pack('<BBBBH', VERSION, npages, first_page, lang, PAGE_USABLE) + snd_ref + struct.pack('<HB', TABLES, gid)
     tables = bytearray(head)
     for n, s in SIZES:
         assert len(tables) == OFFSETS[n], (n, len(tables), OFFSETS[n])

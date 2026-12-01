@@ -139,7 +139,11 @@ GT_MAX          equ 2048        ; la tabla de pack_data3.gate_table (hasta GT_MA
 GT_ENTRY        equ 11          ; cargar la sala o una partida y gates (geom.asm) la consulta por la ventana (cls_open)
 SM_COSTDIR      equ 5120        ; en CLS_PG, tras la tabla de puertas (GT_OFF + GT_MAX): COSTDIR3 (129 x 3) y COSTDIR4 (hasta 5894): los trajes a 3/4 de las salas con ROOMDIR +27 = 1 (ovd_act.asm: aq_find)
 SM_COSTDIR2     equ SM_COSTDIR+387
+                IF DEFINED T10M         ; 10m (solo pruebas: savetest.sh, build_scumm.sh con T10M=1): ROOMPAL en otro sitio, para cargar una partida con el mapa de RAM cambiado
+ROOMPAL         equ $F540
+                ELSE
 ROOMPAL         equ $F520       ; fase 8: _roomPalette y _shadowPalette (16 bytes cada una, identidad al empezar; roomOps 2 y 4); las lee el programa para reprogramar la paleta de la FPGA
+                ENDIF
 SHADOWPAL       equ ROOMPAL+16
 OB_SZ           equ 14          ; registro de un objeto de la sala (blob): id (2), x/8, y/8, ancho/8, alto/8, padre, estado del padre, x e y de acercamiento
 OB_ID           equ 0           ;   (s16), direccion del actor (0-7), banderas (bit 0: imagen propia)
@@ -283,6 +287,13 @@ UIBUF           equ $9A40       ; fase 7: el nombre convertido de un verbo (ovb_
 FAKESL          equ $9AB0       ; fase 7: una ranura falsa (16 bytes) para convertir el nombre de un verbo fuera de un script: solo importa SL_PAGE (ovb_vname)
 PGBUF           equ $9AC0       ; fase 7: el texto de la pagina de mensaje que escribe displayDialog (96 bytes; el programa lo pinta arriba)
 HOLE_END        equ VERBS+NVERB*VSZ     ; fin del hueco de ODIRBUF que se guarda (actores, nombres, verbos); el monton de cadenas (STRHEAP) va aparte
+ACTPAL          equ HOLE_END            ; 10n: la paleta de cada actor (Actor::_palette, GF_OLD_BUNDLE: 16 entradas), NACT x 8 bytes: el byte j lleva la entrada 2j en el
+                                        ; nibble bajo y la 2j+1 en el alto, guardadas como P[i] xor i (0 = identidad: vm_init y las partidas anteriores a la 10n).
+                                        ; La escriben actorOps 1 (identidad) y 11 (OVC_PALRST / OVC_SETPAL, overlay C: ovcpal.asm); la usa el dibujo (ovd_act.asm aq_ptab)
+ACTPAL_END      equ ACTPAL+8*NACT       ; hasta $93A5 (PROF esta en $9400)
+                IF ACTPAL_END > $9400
+                defb LA_PALETA_DE_LOS_ACTORES_PISA_PROF
+                ENDIF
 
                 include "vars_v3.inc"
 
@@ -371,9 +382,9 @@ vi_act:         ex de,hl
                 ld bc,TXT_END-USERPUT-1
                 ld (hl),0
                 ldir
-                ld hl,ACTNAMES
+                ld hl,ACTNAMES          ; (y, 10n, la paleta de los actores = identidad: ACTPAL va detras de los verbos)
                 ld de,ACTNAMES+1
-                ld bc,3*NACT+NVERB*VSZ-1
+                ld bc,ACTPAL_END-ACTNAMES-1
                 ld (hl),0
                 ldir
                 ld hl,INEV              ; fase 7: sin suceso de entrada, el raton en (0, 0)
@@ -1361,6 +1372,21 @@ actor_num:      push ix                 ; IX = actor -> A = su numero (usa HL, B
                 ld a,h
                 ret
 
+; 10q: startAnimActor (start_anim del overlay B, w_start_anim del D) vuelve a empezar la animacion aunque el fotograma sea el mismo (ScummVM:
+; _animProgress = 0; los punetazos de la pelea repiten el mismo): el contador de poses del actor IX (ACCNT) a $FF, que aq_sel sube a 0. Usa A,
+; BC y HL. El nucleo de pruebas no dibuja (no tiene ACCNT)
+acc_rst:
+                IF PROGRAM
+                call actor_num
+                add a,a
+                ld c,a
+                ld b,0
+                ld hl,ACCNT+1
+                add hl,bc
+                ld (hl),$FF
+                ENDIF
+                ret
+
 in_room:        ld a,(CURROOM)          ; Z si el actor IX esta en la sala en uso
                 cp (ix+A_ROOM)
                 ret
@@ -2311,4 +2337,7 @@ h_host_j:       call decode
                 include "arith32.asm"
                 include "vm_ops.asm"
                 include "vm_input.asm"
+                IF DEFINED T10M         ; 10m (solo pruebas): 16 bytes mas en el residente: MSGBUF y lo que le sigue se mueven
+                defs 16
+                ENDIF
 MSGBUF:         defs MSG_MAX            ; fase 4b-2: charset_buf (el mensaje convertido, con su 0 final)

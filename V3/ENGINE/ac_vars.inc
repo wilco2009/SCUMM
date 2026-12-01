@@ -69,6 +69,12 @@ aq_ctab         equ AC2_END             ; palabra (10d): la tabla de celdas del 
 aq_drc          equ AC2_END+2           ; (10d) 1: la celda va directa a los registros del sprite (sin mascara de la sala ni recorte)
 AC3_END         equ AC2_END+3
 AC_XMAX         equ 32                  ; sprites extra como mucho: con 64 normales, 32 extra y 12 sprites de formato A cargados por linea, los pasos de la FPGA (2 + 64 + 32 + 6 * 12 = 170) caben en el limite de 174
-                IF AC3_END > ROOMPAL
+AQ_PT           equ $F500               ; 10n: 16 B (alineada a 256): el codigo de Chroma de cada codigo del blob con la paleta del actor que se dibuja (aq_ptab)
+aq_pal          equ AQ_PT+16            ; 10n: 0 si la paleta del actor que se dibuja es la identidad (los colores van tal cual)
+AC4_END         equ aq_pal+1
+                IF AC3_END > AQ_PT
+                defb LAS_VARIABLES_DE_LOS_ACTORES_PISAN_AQ_PT
+                ENDIF
+                IF AC4_END > ROOMPAL
                 defb LAS_VARIABLES_DE_LOS_ACTORES_PISAN_LA_PALETA
                 ENDIF
