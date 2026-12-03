@@ -28,9 +28,12 @@ GAME = os.path.join(HERE, '..', 'Monkey Island')
 LIMIT = 6100
 
 
+REST = True             # tambien los fotogramas que define el traje y ningun script pide con un valor literal (la cadena de costume3)
+
+
 def poses_of(cost, info, walk):
     cls, ex = C.wanted_frames(cost, info)
-    rest = [f for f in C.all_frames(cost) if f not in cls and f not in ex]
+    rest = [f for f in C.all_frames(cost) if f not in cls and f not in ex] if REST else []
     return C.costume_poses(cost, cls, ex + rest, walk, True, 2), cls
 
 
@@ -163,6 +166,10 @@ def main():
         if args[i] == '--walk':
             walk = int(args[i + 1])
             i += 2
+        elif args[i] == '--sin-resto':
+            global REST
+            REST = False
+            i += 1
         elif args[i] == '--salida':
             out = args[i + 1]
             i += 2

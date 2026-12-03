@@ -309,7 +309,7 @@ def add_big(pk, code):
     return first, n
 
 
-def build(ix, costumes_dir=None, sounds=None, game=None, first_page=16):
+def build(ix, costumes_dir=None, sounds=None, game=None, first_page=16, costumes4_dir=None):
     pk = M.Packer(first_page=first_page)
     stats = {}
 
@@ -445,7 +445,28 @@ def build(ix, costumes_dir=None, sounds=None, game=None, first_page=16):
         return nxt
 
     ncost = nextra = 0
-    if costumes_dir:
+    if costumes4_dir:       # M3-6 (V4/PLAN_M3.md): trajes de 4 bpp de V4/TOOLS/costume4b.py (--salida): COSTDIR[traje] = pagina y direccion de su directorio
+        def blocks(path):
+            data = open(path, 'rb').read()
+            out, p = [], 0
+            while p < len(data):
+                n = struct.unpack_from('<H', data, p)[0]
+                out.append(data[p + 2:p + 2 + n])
+                p += 2 + n
+            return out
+        for cid in range(NUM_COSTUMES):
+            base = os.path.join(costumes4_dir, 'COST%03d' % cid)
+            if not os.path.exists(base + '.D4'):
+                continue
+            d = blocks(base + '.D4')[0]
+            gref = [add('trajes 4 bpp (grupos)', g) for g in blocks(base + '.G4')]
+            pref = [add('trajes 4 bpp (fondos)', f) for f in blocks(base + '.F4')]
+            if len(gref) != d[0] or len(pref) != d[1]:
+                raise ValueError('traje %d: el directorio dice %d grupos y %d fondos y hay %d y %d' % (cid, d[0], d[1], len(gref), len(pref)))
+            full = d + b''.join(struct.pack('<BH', *r) for r in gref) + b''.join(struct.pack('<BH', *r) for r in pref)
+            t['COSTDIR'][3 * cid:3 * cid + 3] = struct.pack('<BH', *add('trajes 4 bpp (directorio)', full))
+            ncost += 1
+    if costumes_dir and not costumes4_dir:
         for cid in range(NUM_COSTUMES):
             for tag, table, small_table in (('', 'COSTDIR', 'COSTDIR3'), ('X', 'COSTDIR2', 'COSTDIR4')):
                 path = os.path.join(costumes_dir, 'cost', 'COST%03d%s.bin' % (cid, tag))
@@ -682,6 +703,7 @@ def main():
     ap.add_argument('out')
     ap.add_argument('cmd', nargs='?', choices=['check'])
     ap.add_argument('--costumes')
+    ap.add_argument('--costumes4', help='carpeta de costume4b.py --salida (trajes de 4 bpp, M3-6): sustituye a --costumes')
     ap.add_argument('--sounds')
     ap.add_argument('--game')
     ap.add_argument('--first-page', type=int, default=16)
@@ -690,7 +712,7 @@ def main():
     if a.cmd == 'check':
         return check(ix, a.out, a.costumes)
     sounds = os.path.join(a.sounds, 'SOUNDS.TXT') if a.sounds else None
-    data, info = build(ix, a.costumes, sounds, a.game, a.first_page)
+    data, info = build(ix, a.costumes, sounds, a.game, a.first_page, a.costumes4)
     with open(a.out, 'wb') as f:
         f.write(data)
     summary(info, data)
