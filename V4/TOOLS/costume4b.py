@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""costume4b.py: M3-6 etapa 1 (V4/PLAN_M3.md). Empaqueta los trajes de Monkey para los sprites de 4 bpp (formato B), como V2/PLAN_TRAJES4.md pero con las
+posturas de costume3 (andar con `walk` pasos, Guybrush con la 1.a y la 6.a imagen: costume3.WALK_PICK, quieto, inicio, hablar, especiales y el resto de
+los fotogramas que define el traje).
+
+Un traje = FONDOS de celdas compartidos por todo el traje y GRUPOS de animaciones (cada uno de 6.100 B como mucho: una pagina de la cache de datos):
+  fondo   u16 desplazamiento (desde el principio del fondo) de cada celda y los registros: u8 banderas (bit 2 = 4 bpp, bit 0 forma completa, nibble alto = un
+          color que la celda no usa, el transparente), 32 B de pixeles (8 filas de 4 bytes, nibble alto = pixel de la izquierda; el nibble es el indice del
+          color del traje: el motor aplica la paleta del traje y la del actor) y 8 B de forma (1 = hay pixel)   (costume2.cell_rec4)
+  grupo   u8 na, u16 0, u16 lista de cada animacion (0 = no esta), 3 B sin uso; fotogramas: s8 dx, s8 dy, u8 cw, u8 ch, u8 n y n x (u8 cx | cy << 4, u8 fondo,
+          u8 indice en el fondo); listas: u8 pasos (bit 7: una sola vez) y un u16 por paso (desplazamiento del fotograma, 0xFFFF = sin imagen)
+  directorio  u8 numero de grupos y u8 numero de fondos, por animacion (4 * fotograma + direccion) el grupo que la tiene (255 = ninguno)
+Salida (`--salida carpeta`): COSTnnn.D4 (directorio), COSTnnn.G4 con los grupos y COSTnnn.F4 con los fondos, cada bloque precedido de u16 con su tamano.
+Comprueba cada traje volviendo a leer los bloques y comparando con costume2.cells4 de cada postura.
+Uso: costume4b.py [traje ...] [--walk N] [--salida carpeta]"""
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', '..', 'V3', 'TOOLS'))
+sys.path.insert(0, os.path.join(HERE, '..', '..', 'V2', 'TOOLS'))
+import costume3 as C        # noqa: E402
+import costume2 as C2       # noqa: E402
+import scumm3res as R       # noqa: E402
+
+GAME = os.path.join(HERE, '..', 'Monkey Island')
+LIMIT = 6100
+
+
+def poses_of(cost, info, walk):
+    cls, ex = C.wanted_frames(cost, info)
+    rest = [f for f in C.all_frames(cost) if f not in cls and f not in ex]
+    return C.costume_poses(cost, cls, ex + rest, walk, True, 2), cls
+
+
+def pack(cost, info, walk=4):
+    """Devuelve (grupos [(claves, bytes)], fondos [bytes], directorio bytes, poses, referencias {clave: [fotograma o None]})."""
+    emap = {i: i for i in range(16)}
+    poses, cls = poses_of(cost, info, walk)
+    order = sorted(poses, key=lambda k: (0 if k // 4 in (C.STAND, C.WALK) else 1 if k // 4 in cls else 2, k))   # andar y quieto primero
+    recs, rec_id, frames = [], {}, {}
+    for key in order:
+        frs = []
+        for parts in poses[key]:
+            fr = C2.cells4(parts, emap)
+            if fr is None:
+                frs.append(None)
+                continue
+            gx, gy, cw, ch, cells = fr
+            refs = []
+            for p, pix, shape in cells:
+                rec = C2.cell_rec4(pix, shape)
+                if rec not in rec_id:
+                    rec_id[rec] = len(recs)
+                    recs.append(rec)
+                refs.append((p, rec_id[rec]))
+            frs.append((max(-128, min(127, gx)), max(-128, min(127, gy)), cw, ch, refs))
+        frames[key] = (bool(getattr(poses[key], 'once', False)), frs)
+    pools, cell_at, cur, size = [], {}, [], 0
+    for gid, rec in enumerate(recs):
+        if cur and (size + 2 + len(rec) > LIMIT or len(cur) >= 256):
+            pools.append(cur)
+            cur, size = [], 0
+        cell_at[gid] = (len(pools), len(cur))
+        cur.append(rec)
+        size += 2 + len(rec)
+    if cur:
+        pools.append(cur)
+    pool_blobs = []
+    for pr in pools:
+        tab, off = bytearray(), 2 * len(pr)
+        for rec in pr:
+            tab += struct.pack('<H', off)
+            off += len(rec)
+        pool_blobs.append(bytes(tab) + b''.join(pr))
+    groups, cur = [], []
+    for k in order:
+        if cur and len(group_blob(frames, cur + [k], cell_at)) > LIMIT:
+            groups.append(cur)
+            cur = []
+        cur.append(k)
+        if len(group_blob(frames, cur, cell_at)) > LIMIT:
+            raise ValueError('la animacion %d no cabe en un grupo (%d B)' % (k, len(group_blob(frames, cur, cell_at))))
+    if cur:
+        groups.append(cur)
+    na = max(order) + 1 if order else 0
+    dirb = bytearray([len(groups), len(pool_blobs)]) + bytearray([255] * na)
+    for gi, g in enumerate(groups):
+        for k in g:
+            dirb[2 + k] = gi
+    return [(g, group_blob(frames, g, cell_at)) for g in groups], pool_blobs, bytes(dirb), poses, frames, cell_at, pools
+
+
+def group_blob(frames, keys, cell_at):
+    na = max(keys) + 1
+    head_len = 3 + 2 * na + 3
+    body, fr_off, lists = bytearray(), {}, {}
+    for key in keys:
+        offs = []
+        for fr in frames[key][1]:
+            if fr is None:
+                offs.append(0xFFFF)
+                continue
+            gx, gy, cw, ch, refs = fr
+            fk = (gx, gy, cw, ch, tuple(refs))
+            if fk not in fr_off:
+                fr_off[fk] = len(body)
+                body += struct.pack('<bbBBB', gx, gy, cw, ch, len(refs))
+                for p, gid in refs:
+                    body += bytes([p]) + bytes(cell_at[gid])
+            offs.append(fr_off[fk])
+        lists[key] = offs
+    lst, head = bytearray(), bytearray(head_len)
+    head[0] = na
+    lists_base = head_len + len(body)
+    for key, offs in lists.items():
+        struct.pack_into('<H', head, 3 + 2 * key, lists_base + len(lst))
+        lst.append(len(offs) | (0x80 if frames[key][0] else 0))
+        for o in offs:
+            lst += struct.pack('<H', o if o == 0xFFFF else head_len + o)
+    return bytes(head) + bytes(body) + bytes(lst)
+
+
+def verify(cost, groups, pool_blobs, directory, poses):
+    """Vuelve a leer los bloques y compara con costume2.cells4 de cada postura."""
+    emap = {i: i for i in range(16)}
+    byk = {}
+    for gi, (keys, blob) in enumerate(groups):
+        for k in keys:
+            byk[k] = blob
+    bad = 0
+    for key, steps in poses.items():
+        blob = byk[key]
+        lo = struct.unpack_from('<H', blob, 3 + 2 * key)[0]
+        n = blob[lo] & 0x7F
+        for s in range(n):
+            off = struct.unpack_from('<H', blob, lo + 1 + 2 * s)[0]
+            fr = C2.cells4(steps[s], emap)
+            if off == 0xFFFF:
+                bad += fr is not None
+                continue
+            gx, gy, cw, ch, cnt = struct.unpack_from('<bbBBB', blob, off)
+            if fr is None or (gx, gy, cw, ch, len(fr[4])) != (max(-128, min(127, fr[0])), max(-128, min(127, fr[1])), fr[2], fr[3], cnt):
+                bad += 1
+                continue
+            for j, (p, cell, shape) in enumerate(fr[4]):
+                q = off + 5 + 3 * j
+                pool, idx = blob[q + 1], blob[q + 2]
+                pb = pool_blobs[pool]
+                ro = struct.unpack_from('<H', pb, 2 * idx)[0]
+                rec = pb[ro:ro + 41]
+                if blob[q] != p or rec != C2.cell_rec4(cell, shape):
+                    bad += 1
+    return bad
+
+
+def main():
+    args = sys.argv[1:]
+    walk, out, only = 4, None, set()
+    i = 0
+    while i < len(args):
+        if args[i] == '--walk':
+            walk = int(args[i + 1])
+            i += 2
+        elif args[i] == '--salida':
+            out = args[i + 1]
+            i += 2
+        else:
+            only.add(int(args[i]))
+            i += 1
+    ix = R.Index(GAME)
+    by = C.frames_by_costume(C.scan_frames(ix))
+    emap = C.L.default_map({})
+    tot = [0, 0, 0, 0]
+    print('traje  grupos  fondos  celdas distintas  bytes grupos  bytes fondos  directorio  error')
+    for cid in range(len(ix.res['costume'])):
+        data = ix.resource('costume', cid)
+        if not data or (only and cid not in only):
+            continue
+        try:
+            cost = C.load_costume(data)
+            cost.cid = cid
+            groups, pools, dirb, poses, frames, cell_at, plist = pack(cost, by.get(cid, {}), walk)
+        except Exception as e:
+            print('%4d  ERROR %s: %s' % (cid, type(e).__name__, e))
+            continue
+        bad = verify(cost, groups, pools, dirb, poses)
+        gb, pb = sum(len(b) for _, b in groups), sum(len(b) for b in pools)
+        ncell = sum(len(p) for p in plist)
+        tot[0] += gb
+        tot[1] += pb
+        tot[2] += len(dirb)
+        tot[3] += bad
+        print('%4d  %5d  %5d  %9d  %9d  %9d  %9d  %s' % (cid, len(groups), len(pools), ncell, gb, pb, len(dirb), 'MAL %d' % bad if bad else 'ok'))
+        if out:
+            os.makedirs(out, exist_ok=True)
+            for ext, blobs in (('D4', [dirb]), ('G4', [b for _, b in groups]), ('F4', pools)):
+                with open(os.path.join(out, 'COST%03d.%s' % (cid, ext)), 'wb') as f:
+                    for b in blobs:
+                        f.write(struct.pack('<H', len(b)) + b)
+    print('total: grupos %d B, fondos %d B, directorios %d B = %d B; errores de lectura %d' % (tot[0], tot[1], tot[2], tot[0] + tot[1] + tot[2], tot[3]))
+
+
+main()

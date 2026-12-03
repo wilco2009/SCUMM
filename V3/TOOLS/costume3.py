@@ -502,6 +502,9 @@ def init_state(cost, olddir):
 
 
 # ------------------------------------------------------------------------------------------------------------- blobs
+FORMAT_B = False        # M3-6 (V4/PLAN_M3.md): celdas de 4 bpp (formato B de los sprites: celda de 32 B + forma de 8 B; costume2.cells4 / cell_rec4) en lugar de 2 colores por fila
+
+
 def build_blob(poses_by_anim, emap, link=False):
     """poses_by_anim: {animacion: [partes por paso]}. Escribe el blob con el formato de costume2.costume_blob (copiado: la funcion de v2
     parte del traje, no de las posturas). 10l: link = blob de la cadena (todos menos el principal): tras la tabla de animaciones, 3 bytes
@@ -515,19 +518,33 @@ def build_blob(poses_by_anim, emap, link=False):
     for anim in sorted(poses_by_anim):
         offs = []
         for parts in poses_by_anim[anim]:
-            fr = C2.cells_of(parts, emap)
-            if fr is None:
-                offs.append(0xFFFF)
-                continue
-            gx, gy, cw, ch, cells = fr
-            key = (gx, gy, cw, ch, tuple((p, tuple(a), tuple(m), tuple(c)) for p, a, m, c in cells))
+            if FORMAT_B:
+                fr = C2.cells4(parts, emap)
+                if fr is None:
+                    offs.append(0xFFFF)
+                    continue
+                gx, gy, cw, ch, cells4 = fr
+                cells = [(p, c32, sh8) for p, c32, sh8 in cells4]
+                key = (gx, gy, cw, ch, tuple(cells))
+            else:
+                fr = C2.cells_of(parts, emap)
+                if fr is None:
+                    offs.append(0xFFFF)
+                    continue
+                gx, gy, cw, ch, cells = fr
+                key = (gx, gy, cw, ch, tuple((p, tuple(a), tuple(m), tuple(c)) for p, a, m, c in cells))
             if key not in frames:
                 frames[key] = len(body)
                 body += struct.pack('<bbBBB', max(-128, min(127, gx)), max(-128, min(127, gy)), cw, ch, len(cells))
-                for p, pix, mask, col in cells:
-                    full = all(m == 0xFF for m in mask)
-                    uni = len(set(col)) == 1
-                    rec = bytes([(1 if full else 0) | (2 if uni else 0)]) + bytes(pix) + (b'' if full else bytes(mask)) + (bytes(col[:1]) if uni else bytes(col))
+                for cell in cells:
+                    if FORMAT_B:
+                        p = cell[0]
+                        rec = C2.cell_rec4(cell[1], cell[2])
+                    else:
+                        p, pix, mask, col = cell
+                        full = all(m == 0xFF for m in mask)
+                        uni = len(set(col)) == 1
+                        rec = bytes([(1 if full else 0) | (2 if uni else 0)]) + bytes(pix) + (b'' if full else bytes(mask)) + (bytes(col[:1]) if uni else bytes(col))
                     if rec not in pool_idx:
                         pool_idx[rec] = len(pool_off)
                         pool_off.append(len(pool))
@@ -1031,10 +1048,13 @@ def cmd_png(ix, a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('dir')
+    ap.add_argument('--4bpp', dest='b4', action='store_true', help='celdas de 4 bpp (formato B; M3-6)')
     ap.add_argument('cmd', choices=['frames', 'convert', 'png'])
     ap.add_argument('n', nargs='?', type=int)
     ap.add_argument('-o', '--outdir', default=os.path.join(HERE, '..', 'preview_hr'))
     a = ap.parse_args()
+    global FORMAT_B
+    FORMAT_B = a.b4
     ix = R.Index(a.dir)
     if a.cmd == 'frames':
         cmd_frames(ix, a)
