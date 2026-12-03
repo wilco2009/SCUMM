@@ -1471,10 +1471,9 @@ class VM(GameMixin):
         while True:
             self.opcode = self.fetch_byte()
             if self.opcode == 0xFF:
-                if DIS.GAME != 'monkey':                            # los valores por omision solo se guardan en v3 (script_v5.cpp: _game.version <= 3)
-                    d = st['default']
-                    for k in d:
-                        d[k] = st[k]
+                d = st['default']                                   # script_v5.cpp: _string[textSlot].saveDefault() al acabar con 0xFF (v3, v4 y v5)
+                for k in d:
+                    d[k] = st[k]
                 return
             k = self.opcode & 0xF
             if k == 0:

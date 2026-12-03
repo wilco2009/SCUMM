@@ -95,10 +95,7 @@ pm_k6:
 pm_k7:          ld a,1
                 ld (WRK+W_OVH),a
                 jr pm_l
-pm_ff:          ld (SPTR),de            ; por omision = la copia de trabajo
-                IF DEFINED V4
-                ret                     ; V4 (script_v5.cpp: solo version <= 3): los valores por omision no se guardan
-                ENDIF
+pm_ff:          ld (SPTR),de            ; por omision = la copia de trabajo (decodeParseString acaba con _string[textSlot].saveDefault(): tambien en v4, que usa el de v5)
                 call slot_def
                 ex de,hl
                 ld hl,WRK
