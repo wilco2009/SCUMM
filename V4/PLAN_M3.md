@@ -217,3 +217,7 @@ Primer paso propuesto de M3-5: buffer virtual de la zona de interfaz (48 lineas 
 - **Texto fuera de la ventana**: `ove_msgtick` vuelve a dibujar el mensaje cuando cambia `hv_cam` (el texto se mueve con la imagen y las columnas que entran lo reciben); el rectangulo se recalcula en cada dibujo.
 - **Acentos**: `font4.bin` pasa a 256 caracteres (2.304 B; la 901.LFL de la version en espanol trae 33 glifos de 128-255), y `ue_char`, `ue_width` y `om_wrap` ya no cortan en 128.
 - La primera letra que faltaba era la que caia a la izquierda del borde de la pantalla con la ventana corrida: el texto centrado de 320 px sale por los dos lados; se ve al correr la ventana.
+
+### M3-5 paso 8: posicion y color de los mensajes con letra grande (2026-12-03)
+- Los creditos del titulo salian blancos y arriba a la izquierda: los valores por omision de la ranura 0 (x = y = 0, color 15). Causa probable: `WRK` es la copia de trabajo de **cualquier** `print` (cada uno carga en ella los valores por omision de su ranura, tambien los de las ranuras 2 y 3, que no hacen nada) y `displayDialog` lee `WRK` en las paginas siguientes, ya pisada. Ahora `pm_talk` (V4) copia `WRK` a `WRK0` (`vm_core.asm`, 11 B de `TXT_END`) antes de `actorTalk` y `ui4m.asm` lee de `WRK0`.
+- La letra grande de los creditos (charsets 2-4, 2 bpp) sigue con la fuente de 8 lineas: solo cambian posicion y color. Sin reproducir en el arnes (el arranque no pasa de la proteccion en `test_scumm`): sala 10 con DBG_ROOM y "Press ENTER to continue..." salen bien.

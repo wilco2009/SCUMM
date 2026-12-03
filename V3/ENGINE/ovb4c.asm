@@ -116,7 +116,16 @@ pm_k15:         ld (PR_STR),de          ; la cadena (con su 0 final y sus codigo
                 jr nz,pm_dflt           ; ranuras 2 y 3: no hacen nada
                 call print_free         ; ranura 1: texto suelto
                 jr pm_dflt
-pm_talk:        call actor_talk         ; ranura 0: voz del actor
+pm_talk:
+                IF DEFINED V4
+                push hl
+                ld hl,WRK               ; v4: lo que displayDialog necesita de _string[0] (xpos, ypos, right, color, center, overhead): una impresion de otra ranura
+                ld de,WRK0              ; (que no hace nada pero carga sus valores por omision en WRK) no debe cambiarlo
+                ld bc,11
+                ldir
+                pop hl
+                ENDIF
+                call actor_talk         ; ranura 0: voz del actor
 pm_dflt:
                 IF DEFINED V4
                 ret

@@ -83,13 +83,13 @@ ove_msg:        call ove_msgclr         ; (la pagina anterior sale)
 tm_n:           or a
                 jp z,tm_end
                 ld (mm_len),a
-                ld hl,(WRK+W_X)         ; posicion de print
+                ld hl,(WRK0+W_X)         ; posicion de print
                 ld (mm_xp),hl
-                ld a,(WRK+W_Y)
+                ld a,(WRK0+W_Y)
                 ld (mm_yp),a
-                ld a,(WRK+W_CEN)
+                ld a,(WRK0+W_CEN)
                 ld (mm_cen),a
-                ld a,(WRK+W_OVH)
+                ld a,(WRK0+W_OVH)
                 or a
                 jp z,tm_pos
                 ld hl,(VAR_TALK_ACTOR)  ; overhead: sobre el que habla, si esta en la sala
@@ -143,7 +143,7 @@ tm_y1:          ld a,1
                 jr tm_yw
 tm_yb:          ld a,184                ; (no cabria una linea mas abajo)
 tm_yw:          ld (mm_yp),a
-tm_pos:         ld hl,(WRK+W_R)         ; ancho maximo = right - xpos - 1; centrado: 2 * min(eso, xpos)
+tm_pos:         ld hl,(WRK0+W_R)         ; ancho maximo = right - xpos - 1; centrado: 2 * min(eso, xpos)
                 ld de,(mm_xp)
                 or a
                 sbc hl,de

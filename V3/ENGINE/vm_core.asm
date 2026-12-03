@@ -311,6 +311,7 @@ MSGCNT          equ MSGPTR+2    ; palabra: msg_count
 MSGEND          equ MSGCNT+2    ; palabra: direccion del 0 final del mensaje convertido
 CHARCOL         equ MSGEND+2    ; charset_color
 TXT_END         equ CHARCOL+1   ; $FFC4-$FFFF libres (60 B)
+WRK0            equ TXT_END     ; V4: copia de WRK de la ultima impresion de la ranura 0 (11 B): lo que displayDialog usa en las paginas siguientes (una impresion de otra ranura pisa WRK)
 W_X             equ 0
 W_Y             equ 2
 W_R             equ 4
