@@ -977,7 +977,7 @@ ov_apply:       ld hl,(hv_w)
                 jr nz,oa_fk
                 ld hl,OV_FLG
                 ld de,OV_FLG+1
-                ld bc,175
+                ld bc,HR_WMAX-1
                 ld (hl),0
                 ldir
                 inc a
@@ -1365,6 +1365,16 @@ pan_update:     ld a,(cur_x)
                 cp (hl)
                 ld (hl),a
                 jr z,pu_ego
+                IF DEFINED V4
+                ld c,a                  ; Monkey: con el cursor en la zona de los verbos la ventana no se mueve, salvo que haya respuestas de un dialogo
+                ld a,(cur_y)
+                cp 144
+                jr c,pu_cy
+                ld a,(ui_dlg)
+                or a
+                ret z
+pu_cy:          ld a,c
+                ENDIF
                 cp 232
                 jr c,pu_lo
 pu_1:           ld a,1

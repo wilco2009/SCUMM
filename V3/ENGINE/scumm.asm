@@ -37,6 +37,9 @@ OVB_SHOWACT     equ 15
 OVB_FOLLOW      equ 18
 OVB_PUTACT      equ 21
 OVB_VNAME       equ 24                  ; fase 7
+OVB_RSLOCAL     equ 27                  ; V4: rs_local (ovb_rslocal)
+OVB_OWNPUT      equ 30                  ; V4: BC = objeto, E = dueno
+OVB_RESTART     equ 33                  ; V4: restart (SHIFT + R)
 OVC_OP          equ 0                   ; overlay C
 OVC_SENT        equ 3                   ; checkAndRunSentenceScript
 OVC_START       equ 6                   ; startScene (C = sala)
@@ -49,6 +52,23 @@ OVC_DBGROOM     equ 24                  ; 10g: ir a la sala APIN (DBG_ROOM; ovc9
 OVC_GLR         equ 27                  ; 10k-2: gf_load_room (ovcgf.asm, en el overlay C)
 OVC_SETPAL      equ 30                  ; 10n: actorOps 11 (ovcpal.asm)
 OVC_PALRST      equ 33                  ; 10n: la paleta del actor IX a la identidad (actorOps 1)
+                IF DEFINED V4
+OVE_CHK         equ 3                   ; displayDialog con la espera de la camara, sin actualizar CAMLAST (lo llama actorTalk, overlay B)
+OVE_INIT        equ 6                   ; borra las ranuras de escala (SCSLOT)
+OVE_RSCALE      equ 9                   ; escala de las cajas y ranuras de la sala (al cargarla) desde el bloque de la matriz
+OVE_INITACT     equ 12                  ; initActor(0) (actorOps 8)
+OVE_UITEXT      equ 24                  ; 10g-3: print en la zona de los verbos (ovd_ui.asm, en el overlay E de V4)
+OVE_SLOTSC      equ 30                  ; getScaleFromSlot (C = ranura, IX = actor) -> HL = escala
+OVE_UIBOX       equ 27                  ; drawBox en la zona de los verbos
+OVE_VWIDTH       equ 39                  ; la anchura en pixeles de un nombre de verbo (ui4w.asm)
+OVE_UIREDRAW    equ 36                  ; la interfaz de Monkey: verbos, frase e inventario en pixeles (ui4.asm)
+OVE_PROT        equ 33                  ; el gancho de la proteccion anticopia de Monkey (Dial-A-Pirate, sala 90)
+OVE_WTADIST     equ 21                  ; walkActorToActor con escala: IX = el otro, IY = el que anda -> HL = distancia
+OVE_MATRIX      equ 18                  ; matrixOps (b_matrixOps del overlay C entra aqui con DE = el puntero del script)
+OVE_SETSC       equ 15                  ; actorOps 17: C = escala
+OVD_SETBOX      equ 21                  ; setBox con setupActorScale: IX = actor, C = caja
+OVE_DD          equ 0                   ; V4: entradas del overlay E (ovle.asm): displayDialog con la espera de la camara
+                ENDIF
 OVD_WALK        equ 0                   ; overlay D
 OVD_ADJUST      equ 3
 OVD_STARTWALK   equ 6
@@ -110,7 +130,10 @@ scumm_main:     di
                 xor a
                 ld (gf_have),a
                 ld (OVLA_PG),a
+                IF DEFINED V4
+                ELSE
                 ld (in92),a
+                ENDIF
                 ld (k_prev),a
                 ld h,a
                 ld l,a
@@ -132,7 +155,11 @@ scumm_main:     di
                 ld bc,$7FEF
                 ld a,$20                ; Chroma, modo 0
                 out (c),a
+                IF DEFINED V4
+                ld a,$FF                ; Monkey: se desplazan las filas 0-17 (la sala); las 18-23 (interfaz) se quedan quietas
+                ELSE
                 ld a,$FC                ; D3: se desplazan las filas 2-17 (la sala); las 0-1 (mensajes) y 18-23 (interfaz) se quedan quietas
+                ENDIF
                 ld (2091),a
                 ld a,$FF
                 ld (2092),a
@@ -158,7 +185,12 @@ sm_ov_ok:       call load_data
                 ld a,2
                 ld (sm_ov),a
                 jp sc_quit
-sm_ok1:         xor a                   ; 10o: linterna de 7 x 7 (ScummVM: _flashlight.xStrips = yStrips = 7); la RAM no llega a cero
+sm_ok1:
+                IF DEFINED V4
+                ld hl,OVE_INIT          ; las ranuras de escala a 0 y PROTON = PROF+255 (el overlay E y DATA.BIN ya estan cargados)
+                call call_ove
+                ENDIF
+                xor a                   ; 10o: linterna de 7 x 7 (ScummVM: _flashlight.xStrips = yStrips = 7); la RAM no llega a cero
                 ld (fl_xs),a
                 ld (fl_ys),a
                 ld hl,1                 ; el script de arranque
@@ -263,7 +295,13 @@ ml_sv:          or c
                 ld c,a
                 ld hl,OVC_SLOAD
                 call call_ovc
-ml_nv:          call protection_hook
+ml_nv:
+                IF DEFINED V4
+                ld hl,OVE_PROT          ; Dial-A-Pirate (sala 90): con la opcion del perfil se teclea solo (overlay E)
+                call call_ove
+                ELSE
+                call protection_hook
+                ENDIF
 ml_vm:          call in_poll            ; fase 7: el suceso de entrada del fotograma (INEV)
                 call pan_update         ; fase 9: la ventana movil sigue al cursor
                 call vy_update          ; 10k-2: y la vertical (solo en la disposicion COMPLETA; txtlayer.asm)
@@ -338,6 +376,9 @@ sc_map:         ld c,MAP_PORT
 ;  (vmmodel3.protection_hook)
 ; ---------------------------------------------------------------------
 protection_hook:
+                IF DEFINED V4
+                ret                     ; V4 (Monkey): el gancho esta en el overlay E (ove_prot; ml_nv lo llama)
+                ELSE
                 ld a,(CURROOM)
                 cp 92
                 jr z,ph_92
@@ -355,6 +396,7 @@ ph_92:          ld hl,in92
                 ld hl,1
                 ld (VARS+2*57),hl
                 ret
+                ENDIF
 
 ; ---------------------------------------------------------------------
 ;  Salir (SHIFT + X), reiniciar (SHIFT + R) y pausa (ESPACIO): las llama in_poll (ui3.asm)
@@ -362,6 +404,14 @@ ph_92:          ld hl,in92
 sc_quit_key:    jp sc_quit
 
 restart:        ld sp,STACK             ; el juego empieza de nuevo (SHIFT + R): como el arranque, sin volver a leer los overlays
+                IF DEFINED V4
+                ld hl,OVB_RESTART       ; V4: el cuerpo esta en el overlay B (ovb_restart: no cabia en el residente); deja en sm_ov 0 o 2 (falta DATA.BIN)
+                call call_ovb
+                ld a,(sm_ov)
+                or a
+                jp z,sm_ok1
+                jp sc_quit
+                ELSE
                 call dp_close
                 call hr_init
                 call ui_init
@@ -382,6 +432,7 @@ restart:        ld sp,STACK             ; el juego empieza de nuevo (SHIFT + R):
                 ld a,2
                 ld (sm_ov),a
                 jp sc_quit
+                ENDIF
 
 ; 10g: DBG_ROOM -> dbg_room (overlay C) con la pila de la API (un error vuelve aqui, como vm_load_room)
 vm_dbg_room:    ld (TOPSP),sp
@@ -472,6 +523,12 @@ ov_load_all:    ld hl,ovn_b
                 ld a,OVD_PAGE
                 call ov_load
                 ret c
+                IF DEFINED V4
+                ld hl,ovn_e
+                ld a,OVE_PAGE
+                call ov_load
+                ret c
+                ENDIF
                 ld a,1
                 call map_phys           ; la ventana vuelve a su pagina de arranque
                 or a
@@ -557,6 +614,23 @@ evh_text:       call ui_text_ev
                 jr evh_end
 evh_verb:       ld a,1
                 ld (ui_dirty),a
+                IF DEFINED V4
+                ld hl,UIEV              ; M3-5: solo se repintan los verbos tocados: su id a la lista (7 o mas: todos)
+                ld a,(hl)
+                cp 6
+                jr nc,evh_vo
+                inc (hl)
+                ld e,a
+                ld d,0
+                add hl,de
+                inc hl
+                ld a,(EVARGS)
+                ld (hl),a
+                jr evh_end
+evh_vo:         ld (hl),255
+                IF 0
+                ENDIF
+                ENDIF
                 jr evh_end
 evh_pal:        call hr_pal_apply       ; fase 8: roomOps 2 y 4
                 jr evh_end
@@ -653,6 +727,23 @@ cu_np:          ld hl,(ov_left)
                 push hl                 ; la izquierda con la ventana
                 or a
                 sbc hl,de               ; menos la de SCUMM: lo que esta corrida
+                IF DEFINED V4
+                ld de,(pan_px)          ; M3-5: solo las respuestas de un dialogo (ui_dlg) siguen a la ventana: si pan_px cambia, se dibujan de nuevo
+                ld a,l
+                xor e
+                jr nz,cu_pc
+                ld a,h
+                xor d
+                jr z,cu_pn
+cu_pc:          ld a,(ui_dlg)
+                or a
+                jr z,cu_pn
+                ld a,1
+                ld (ui_dirty),a
+                ld a,255
+                ld (UIEV),a             ; las respuestas del dialogo se dibujan de nuevo (x - pan_px)
+cu_pn:
+                ENDIF
                 ld (pan_px),hl
                 pop de
                 ld a,e
@@ -756,6 +847,10 @@ od_st:          defb 0
 ;  Las tablas del nucleo son solo datos y van aqui.
 ; ---------------------------------------------------------------------------------------------------------------
 code_end:
+                IF DEFINED V4
+UIREC:          defs 5*NVERB            ; M3-5 (ui4.asm): de cada ranura de verbo, el rectangulo dibujado (byte izquierdo, byte derecho, linea) y la firma de su registro
+UIEV:           defs 8                  ; cuenta de los verbOps desde el ultimo dibujo y sus ids (hasta 6; 255 = repintar todo)
+                ENDIF
                 IF $ > $8000
                 defb CODIGO_POR_ENCIMA_DE_8000
                 ENDIF
@@ -765,6 +860,9 @@ code_end:
 ovn_b:          defb "DATA/OVLB.BIN",0
 ovn_c:          defb "DATA/OVLC.BIN",0
 ovn_d:          defb "DATA/OVLD.BIN",0
+                IF DEFINED V4
+ovn_e:          defb "DATA/OVLE.BIN",0
+                ENDIF
 ov_stat:        defs 4
 pause_txt:      defb "GAME PAUSED - PRESS SPACE",0
 kbd_tab:        defb 0,'z','x','c','v'          ; $FE
@@ -780,4 +878,12 @@ pu_ex:          defw 0
 tables_end:
                 IF tables_end > ARECT
                 defb LAS_TABLAS_PISAN_ARECT
+                ENDIF
+                IF DEFINED V4
+                IF tables_end > SCSLOT
+                defb LAS_TABLAS_PISAN_SCSLOT
+                ENDIF
+                IF ARECT+52 > BXSC
+                defb ARECT_PISA_BXSC
+                ENDIF
                 ENDIF

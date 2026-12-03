@@ -53,25 +53,36 @@ class HookList(list):
 
 
 class Sim3(S.Sim):
+    HL = 4                                       # cabecera del recurso: 4 en v3 (GF_OLD_BUNDLE), 6 en v4 (Monkey: el bloque WA, Player_V2 _header_len)
+
     def __init__(self, data, hulls, freqmod):
         self.tempo_tick = None
         self.now = 0
         super().__init__(data, hulls, freqmod)
 
     def chain(self, nr):
+        self.header_len = self.HL
         super().chain(nr)
         self.ch = [HookList(self, c) for c in self.ch]
 
 
-def render(data, hulls, freqmod):
-    """Como sound2vgm.render, apuntando el tick en que el sonido fija el tempo. Devuelve (cambios, ticks, inicio del bucle, tick del tempo)."""
+# V4 (Monkey): campos que solo llevan la fase del oscilador (el vibrato, la envolvente y el volumen del tick; los recalcula cada nota). Con el estado
+# completo muchos sonidos largos no repiten nunca (la fase del vibrato no coincide al volver a la misma posicion de la musica) y el VGM llegaba a la hora
+# de tope (9 MB); sin ellos el bucle sale en la posicion musical (sonidos 4, 36, 48, 66, 100, 111, 113, 118...). Indy3 sigue con el estado completo.
+PHASE_FIELDS = frozenset(S.F[k] for k in ('freq', 'freqmod_offset', 'hull_offset', 'hull_counter', 'volume'))
+
+
+def render(data, hulls, freqmod, phase_free=False):
+    """Como sound2vgm.render, apuntando el tick en que el sonido fija el tempo. Devuelve (cambios, ticks, inicio del bucle, tick del tempo).
+    phase_free: el bucle se detecta sin los campos de fase (PHASE_FIELDS)."""
     sim = Sim3(data, hulls, freqmod)
     last, out, t = {}, [], 0
     seen = {}
+    keep = [j for j in range(S.NFIELDS) if not (phase_free and j in PHASE_FIELDS)]
     while sim.cur and t < S.MAX_TICKS:
         sim.now = t
         sim.tick()
-        sig = (sim.cur, sim.retaddr, tuple(tuple(c) for c in sim.ch[:4]))
+        sig = (sim.cur, sim.retaddr, tuple(tuple(c[j] for j in keep) for c in sim.ch[:4]))
         if sig in seen:
             return out, t, seen[sig], sim.tempo_tick
         seen[sig] = t
@@ -101,7 +112,7 @@ def main():
         if not b or len(b) < 22:
             skipped += 1
             continue
-        hl = 4
+        hl = Sim3.HL = 6 if getattr(ix, 'game', '') == 'monkey' else 4
         prio, restart = b[hl], b[hl + 1]
         offs = [struct.unpack_from('<H', b, hl + 10 + 2 * i)[0] for i in range(4)]
         if not any(offs) or any(o and o >= len(b) for o in offs):
@@ -109,7 +120,7 @@ def main():
             skipped += 1
             continue
         try:
-            ev, ticks, loop_at, tempo_tick = render(b, hulls, freqmod)
+            ev, ticks, loop_at, tempo_tick = render(b, hulls, freqmod, hl == 6)
         except Exception as e:
             print('sonido %3d: no se puede convertir: %s: %s' % (sid, type(e).__name__, e))
             skipped += 1

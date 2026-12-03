@@ -117,8 +117,10 @@ class Rec(D.Decoder):
                 self.vw(o, P1)
             elif k == 13:
                 self.string()
-            elif k == 17:
-                self.vb(o, P1); self.vb(o, P2)
+            elif k == 17:                                       # escala: dos parametros en v3, uno en v4 (o5_actorOps)
+                self.vb(o, P1)
+                if D.GAME != 'monkey':
+                    self.vb(o, P2)
             else:
                 raise D.Bad('actorOps %d' % k)
             self.ops.append((k, list(self.args)))
@@ -293,9 +295,15 @@ class State:
         i = 0
         while mask & 0xFFFF:
             if mask & 0x8000:
-                j = b[r]
-                r += 1
-                if j == 0xFF:
+                if c.pal16 is not None:                       # v4: el inicio de cada miembro es de 16 bits (0xFFFF = sin miembro)
+                    j = C2.u16(b, r)
+                    r += 2
+                    none = j == 0xFFFF
+                else:
+                    j = b[r]
+                    r += 1
+                    none = j == 0xFF
+                if none:
                     self.curpos[i] = 0xFFFF
                     self.start[i] = 0
                 else:
@@ -361,7 +369,7 @@ def pose_parts(cost, st, olddir):
             w, h, rx, ry, mx, my, pix = cost.picture(limb, code)
         except (IndexError, struct.error):
             continue
-        x0, y0 = xm + rx - 72, ym + ry - 100
+        x0, y0 = xm + rx - cost.ORG[0], ym + ry - cost.ORG[1]
         xm += mx
         ym -= my
         if mirror:
@@ -392,6 +400,8 @@ def anim_poses(cost, frame, olddir, base, steps, last=False):
         steps = cover_steps(cost, seq, olddir, steps, once)
     if last and once and steps == 1 and len(seq) > 1:
         seq = [seq[-1]]                                         # 10l: especial de una sola vez con un paso: la ultima postura (ScummVM se queda en ella), no la primera
+    elif steps == 2 and not once and len(seq) >= 4 and len(seq) % 2 == 0 and D.GAME == 'monkey':
+        seq = [seq[i] for i in WALK_PICK[cost.cid]] if getattr(cost, 'cid', None) in WALK_PICK else best_pair(cost, seq, olddir)   # v4: los dos pasos de andar mas distintos en las piernas (con 0 y n / 2 solo cambiaban los brazos)
     elif len(seq) > steps:
         if once and steps > 1:
             seq = [seq[i * (len(seq) - 1) // (steps - 1)] for i in range(steps)]
@@ -400,6 +410,36 @@ def anim_poses(cost, frame, olddir, base, steps, last=False):
     out = Poses(pose_parts(cost, s, olddir) for s in seq)
     out.once = once and len(out) > 1
     return out
+
+
+# traje -> indices (0 = primera, -1 = ultima) de los dos pasos de andar de un ciclo par, elegidos a mano (Guybrush: la 1.a y la 6.a de las 6 imagenes)
+WALK_PICK = {1: (0, -1)}
+
+
+def best_pair(cost, seq, olddir):
+    """De un ciclo de n pasos (par), la pareja (i, i + n / 2) cuyas imagenes mas se diferencian en la mitad de abajo (las piernas): un ciclo de andar de
+    dos posturas solo parece andar si las piernas cambian. Empata con el reparto de siempre (0 y n / 2)."""
+    n = len(seq)
+    imgs = []
+    for st in seq:
+        d, ymin, ymax = {}, 10 ** 6, -10 ** 6
+        for x0, y0, pix in pose_parts(cost, st, olddir):
+            for yy, row in enumerate(pix):
+                for xx, c in enumerate(row):
+                    if c:
+                        d[(x0 + xx, y0 + yy)] = c
+                        ymin, ymax = min(ymin, y0 + yy), max(ymax, y0 + yy)
+        imgs.append((d, ymin, ymax))
+    ylo = min(i[1] for i in imgs)
+    yhi = max(i[2] for i in imgs)
+    ymid = ylo + (yhi - ylo) * 55 // 100                          # de la cintura para abajo
+    best, bi = -1, 0
+    for i in range(n // 2):
+        a, b = imgs[i][0], imgs[i + n // 2][0]
+        diff = sum(1 for k in set(a) | set(b) if k[1] >= ymid and a.get(k) != b.get(k))
+        if diff > best:
+            best, bi = diff, i
+    return [seq[bi], seq[bi + n // 2]]
 
 
 def pick(n, steps, once):
@@ -535,7 +575,7 @@ def costume_poses(cost, cls, special, walk=4, talk_two=True, steps=2):
         base = base_state(cost, d)
         init = init_state(cost, d)
         for f, k in list(cls.items()) + [(f, 'special') for f in special]:
-            if k == 'init':
+            if k == 'init' or f == INIT:                  # (INIT tambien como especial del extra: se compone desde cero, no sobre inicio + quieto)
                 p = anim_poses(cost, f, d, State(cost), 1)
             elif k == 'stand':
                 p = anim_poses(cost, f, d, init, 1)
@@ -564,8 +604,67 @@ def costume_emap(cost, emap, pal):
             p[idx] = cols.most_common(1)[0][0] & 15
             if len(cols) > 1:
                 amb[idx] = dict(cols)
-    p[cost.b[6] & 15] = p[0]
+    if cost.pal16 is None:                                       # GF_OLD_BUNDLE: _palette[byte de color del traje] = _palette[0]
+        p[cost.b[6] & 15] = p[0]
     return [emap[p[c]] for c in range(16)], amb
+
+
+class Costume4(C2.Costume):
+    """Traje de v4 (Monkey EGA, GF_SMALL_HEADER): ClassicCostumeLoader::loadCostume con ptr + 0 (la cabecera de 6 bytes cuenta en los
+    desplazamientos, como la de 4 de v3 con su _baseptr + 2), numAnim en +6, formato en +7 y una paleta de 16 (0x58) o 32 (0x59) colores en +8
+    (v3 solo lleva un byte). La paleta del traje (pal16) es la que se ve mientras el actor no tenga la suya (Actor::_palette = 0xFF en v4;
+    ClassicCostumeRenderer::setPalette): el blob se queda con los indices y el motor aplica las dos paletas."""
+
+    ORG = (0, 0)                # v4: rx, ry ya son relativos al actor (v3 los guarda con el origen en (72, 100))
+
+    def __init__(self, data):
+        self.b = data
+        self.num_anim = data[6]
+        self.format = data[7] & 0x7F
+        self.mirror = bool(data[7] & 0x80)
+        if self.format not in (0x58, 0x59):
+            raise ValueError('formato %02X sin soporte' % self.format)
+        nc = 16 if self.format == 0x58 else 32
+        self.pal16 = list(data[8:8 + nc])
+        self.pal0 = None
+        p = 8 + nc
+        self.cmds = C2.u16(data, p)
+        self.limb_tab = [C2.u16(data, p + 2 + 2 * i) for i in range(16)]
+        self.anim_tab = [C2.u16(data, p + 34 + 2 * i) for i in range(self.num_anim + 1)]
+
+    def anim_limbs(self, anim):
+        """Como v3, pero con el inicio de cada miembro en 16 bits (0xFFFF = sin miembro; ScummVM LoadedCostume::... costumeDecodeData v4)."""
+        b = self.b
+        if anim > self.num_anim:
+            return {}
+        r = self.anim_tab[anim]
+        if r == 0:
+            return {}
+        mask = C2.u16(b, r)
+        r += 2
+        out = {}
+        i = 0
+        while mask:
+            if mask & 0x8000:
+                j = C2.u16(b, r)
+                r += 2
+                if j == 0xFFFF:
+                    out[i] = None
+                else:
+                    extra = b[r]
+                    r += 1
+                    out[i] = (j, j + (extra & 0x7F), bool(extra & 0x80))
+            mask = (mask << 1) & 0xFFFF
+            i += 1
+        return out
+
+
+C2.Costume.pal16 = None
+C2.Costume.ORG = (72, 100)                  # el origen de v2 y v3 (Costume4 lo deja en 0)
+
+
+def load_costume(data):
+    return Costume4(data) if D.GAME == 'monkey' else C2.Costume(data)
 
 
 def try_blob(cost, emap, cls, special, walk, talk_two, steps, link=False):
@@ -597,11 +696,58 @@ def split_blobs(cost, emap, info):
         main = (full[0], full[1], dict(walk=4, boca2=True, special=list(ex), steps=2))
         return chain_only(cost, emap, main, set(cls) | set(ex), amb)
     main = None
+    cls0 = dict(cls)
     for walk, two in ((4, True), (3, True), (2, True), (2, False), (1, False)):
         r = try_blob(cost, emap, cls, [], walk, two, 1)
         if r:
             main = (r[0], r[1], dict(walk=walk, boca2=two, special=[], steps=1))
             break
+    if main is not None and main[2]['walk'] < 2 and D.GAME == 'monkey':
+        # V4: con un solo paso de andar el actor parece deslizarse. El principal se queda con andar y quieto y los pasos que quepan (2 como minimo); el inicio, las
+        # bocas y los demas fotogramas pasan al extra y la cadena (el Z80 busca la animacion por numero en el principal, el extra y la cadena)
+        wall = {f: k for f, k in cls.items() if k in ('walk', 'stand')}
+        wmin = {f: k for f, k in cls.items() if f in (STAND, WALK)}       # (los otros fotogramas de andar los fijan actorOps: al extra)
+        done = False
+        for wcls in (wall, wmin):
+            for walk in (4, 3, 2):
+                r = try_blob(cost, emap, wcls, [], walk, False, 1)
+                if r:
+                    main = (r[0], r[1], dict(walk=walk, boca2=False, special=[], steps=1))
+                    moved = [f for f in sorted(cls) if f not in wcls]
+                    cls = wcls
+                    ex = moved + [f for f in ex if f not in moved]
+                    done = True
+                    break
+            if done:
+                break
+    if main is None:
+        # Loom (trajes 19, 73, 78 y 110): con los fotogramas que fijan los actorOps 4/5/6/14 el principal no cabe ni con lo minimo. Esos fotogramas
+        # pasan al extra (por delante de los especiales: el Z80 busca la animacion en el principal y despues en el extra y la cadena) y el
+        # principal se queda con los cinco de siempre. En Indy3 no pasa nunca (todos sus trajes caben).
+        core = {STAND, WALK, INIT, TALK_START, TALK_STOP}
+        moved = [f for f in sorted(cls) if f not in core]
+        if moved:
+            cls = {f: k for f, k in cls.items() if f in core}
+            ex = moved + [f for f in ex if f not in moved]
+            for walk, two in ((4, True), (3, True), (2, True), (2, False), (1, False)):
+                r = try_blob(cost, emap, cls, [], walk, two, 1)
+                if r:
+                    main = (r[0], r[1], dict(walk=walk, boca2=two, special=[], steps=1))
+                    break
+    if main is None:
+        # V4 (Monkey, traje 23: 6.192 B con lo minimo): el fotograma de inicio (INIT, una sola vez al poner el traje) pasa al extra, que el Z80 busca igual
+        # (animacion por numero: principal, extra y cadena). Si aun asi no cabe, tampoco las bocas
+        for drop in ([INIT], [INIT, TALK_START, TALK_STOP]):
+            cls2 = {f: k for f, k in cls.items() if f not in drop}
+            for walk, two in ((4, True), (3, True), (2, True), (2, False), (1, False)):
+                r = try_blob(cost, emap, cls2, [], walk, two, 1)
+                if r:
+                    main = (r[0], r[1], dict(walk=walk, boca2=two, special=[], steps=1))
+                    cls = cls2
+                    ex = [f for f in drop if f in set(cls0)] + [f for f in ex if f not in drop]
+                    break
+            if main:
+                break
     fits = main is not None
     if main is None:                                           # ni lo basico cabe: se guarda lo mas pequeno sin comprobar el tamano
         poses = costume_poses(cost, cls, [], 1, False, 1)
@@ -627,7 +773,8 @@ def split_blobs(cost, emap, info):
     used = set(cls) | set(ex)
     rest = list(lost) + [f for f in all_frames(cost) if f not in used]
     chain = []
-    while rest and len(chain) < CHAIN_MAX:
+    chain_max = CHAIN2_MAX if D.GAME == 'monkey' else CHAIN_MAX      # Monkey: hasta Y, Z y W (traje 95: un fotograma se perdia con dos)
+    while rest and len(chain) < chain_max:
         got = fit_prefix(cost, emap, rest)
         if got is None:
             break
@@ -777,16 +924,20 @@ def cmd_convert(ix, a):
         if not data or (only and cid not in only):
             continue
         try:
-            cost = C2.Costume(data)
+            cost = load_costume(data)
+            cost.cid = cid
             r = split_blobs(cost, emap, by.get(cid, {}))
         except Exception as e:
             print('traje %3d: ERROR %s: %s' % (cid, type(e).__name__, e))
             rows.append(dict(id=cid, orig=len(data), error=str(e)))
             continue
         for tag, key in (('', 'main'), ('X', 'extra')):
-            if r[key]:
-                with open(os.path.join(a.outdir, 'cost', 'COST%03d%s.bin' % (cid, tag)), 'wb') as f:
+            pth = os.path.join(a.outdir, 'cost', 'COST%03d%s.bin' % (cid, tag))
+            if r[key] and r[key][0]:                                   # un blob vacio (traje 116 de Monkey: una imagen de 118 x 106 que no cabe en las celdas) no se escribe: sin datos
+                with open(pth, 'wb') as f:
                     f.write(r[key][0])
+            elif os.path.exists(pth):
+                os.remove(pth)
         for k, tag in enumerate(CHAIN_TAGS):                           # 10l: la cadena (Y, Z, W); se borra la que sobre de una conversion anterior
             pth = os.path.join(a.outdir, 'cost', 'COST%03d%s.bin' % (cid, tag))
             if k < len(r['chain']):
@@ -841,7 +992,7 @@ def write_summary(outdir, rows, scan):
 
 def cmd_png(ix, a):
     cid = a.n
-    cost = C2.Costume(ix.resource('costume', cid))
+    cost = load_costume(ix.resource('costume', cid))
     by = frames_by_costume(scan_frames(ix))
     emap = L.default_map({})
     r = split_blobs(cost, emap, by.get(cid, {}))

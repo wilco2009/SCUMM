@@ -110,7 +110,7 @@ class Blobs:
         return pix, mask, col
 
 
-def mask_grid(mask_blob, rows, toff, dlist):
+def mask_grid(mask_blob, rows, toff, dlist, literal=False):
     """10g-3: la mascara de la sala ([fila][tira]) con las de los objetos que se dibujan (dlist, en el orden de HR_DLIST) encima: cada una sustituye, ceros
     incluidos, a lo que habia en sus tiras y filas (Gdi::decodeMask de ScummVM; ENGINE/ovd_act.asm mk_objs). toff: desplazamiento de la tabla de objetos."""
     strips = mask_blob[0]
@@ -122,6 +122,15 @@ def mask_grid(mask_blob, rows, toff, dlist):
             ln = mask_blob[p]
             if not ln:
                 break
+            if literal and not ln & 0x80:                 # V4: tirada literal de ln bytes
+                for k in range(ln):
+                    if row + k < rows:
+                        g[row + k][sx] = mask_blob[p + 1 + k]
+                row += ln
+                p += 1 + ln
+                continue
+            if literal:
+                ln &= 0x7F
             for y in range(row, min(rows, row + ln)):
                 g[y][sx] = mask_blob[p + 1]
             row += ln

@@ -76,7 +76,7 @@ SL_SNDV         equ sd_qr+1-snd_mt      ; las variables del reproductor (SV+154.
 ; la tabla de descriptores (el orden es el del fichero; lo nuevo, al final y con SLV + 1)
 sl_desc:        defw VARS, 512
                 defw OBJST, NOBJ
-                defw OBJOWN, NOBJ
+                defw OBJOWN, OWNSZ
                 defw WINDOW, T_CLS+3*NOBJ       ; OBJCLS (pagina fria CLS_PG)
                 defw SENTN, 1+NSENT*SSZ         ; la cola de frases
                 defw RESMAP, 128
@@ -132,6 +132,12 @@ sl_desc:        defw VARS, 512
                 defw MSGBUF, MSG_MAX
                 defw RBLOB, T_ROOM              ; las cajas y los objetos de la sala (RBLOB+1 y OBJP)
                 defw ACTPAL, 8*NACT             ; 10n (SLV 2): la paleta de los actores (en una partida anterior queda a 0 = identidad)
+                IF DEFINED V4
+                defw BITS2, BITS+80-BITS2       ; V4: los bits (con el hueco de entre medias)
+                defw EXT, 208                   ; V4: las variables 256-359
+                defw SCSLOT, 200                ; V4: las ranuras de escala
+                defw BXSC, 128                  ; V4: la escala de cada caja
+                ENDIF
 sl_desc_end:
 NF              equ (sl_desc_end-sl_desc)/4
 sl_magic:       defb "SCV3"
@@ -612,7 +618,7 @@ svb_g:          ld a,h
                 ld a,(hl)
                 inc a
                 jr nz,svb_rd
-                inc hl                  ; grande: la direccion es su indice en BIGDIR
+svb_gb:         inc hl                  ; grande: la direccion es su indice en BIGDIR
                 ld a,(hl)
                 inc a
                 ld (sv_big),a
@@ -644,6 +650,11 @@ svbl_l:         ld a,(hl)
 svb_no:         xor a
                 ret
 svb_rd1:        inc hl
+                IF DEFINED V4
+                ld a,(hl)               ; V4: un local grande lleva pagina 255 y su indice en BIGDIR (pack_data3, ovb_rslocal)
+                inc a
+                jr z,svb_gb
+                ENDIF
 svb_rd:         ld a,(hl)               ; HL -> pagina, direccion
                 inc hl
 svb_ad:         ld e,(hl)

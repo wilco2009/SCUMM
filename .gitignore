@@ -12,8 +12,12 @@
 /V2/45/
 /V3/Indy*/
 /V3/Monkey*/
+/V3/Loom/
 /V3/preview*
 /V3/SDOUT/
+/V4/Monkey*/
+/V4/preview*
+/V4/SDOUT/
 
 # Salidas de montaje y de pruebas
 *.bin
@@ -28,3 +32,8 @@ __pycache__/
 /AGI/V3/*/
 /SCI/SQ3/
 V2/ENGINE/savestamp.inc
+
+# Monkey (V4): la fuente generada del juego, la salida de las pruebas y el fuente local de ScummVM
+/V3/ENGINE/font4.bin
+/V3/ENGINE/test/build4/
+/SCUMMVM source code/

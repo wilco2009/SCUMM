@@ -136,7 +136,14 @@ adjust_actor_pos:                       ; IX = actor
                 ld (ix+A_Y),e
                 ld (ix+A_Y+1),d
                 ld (ix+A_DBOX),a
+                IF DEFINED V4
+                ld c,a                  ; v4: setBox + setupActorScale (overlay D)
+                ld hl,OVD_SETBOX
+                call call_ovd
+                ld a,(ix+A_WBOX)
+                ELSE
                 ld (ix+A_WBOX),a
+                ENDIF
                 ld (ix+A_DESTX),$FF
                 ld (ix+A_DESTX+1),$FF
                 ld (ix+A_MOVING),0
@@ -340,9 +347,14 @@ gx_obj:         call wio
                 ex de,hl                ; HL = x, DE = y
                 or a
                 ret
-gx_inv:         ld hl,OBJOWN
+gx_inv:
+                IF DEFINED V4
+                call own_get
+                ELSE
+                ld hl,OBJOWN
                 add hl,bc
                 ld a,(hl)
+                ENDIF
                 cp NACT
                 jr nc,gx_none
                 call actor_ix
@@ -380,9 +392,14 @@ gw_o:           call wio
                 add hl,hl
                 add hl,hl
                 ret
-gw_i:           ld hl,OBJOWN
+gw_i:
+                IF DEFINED V4
+                call own_get
+                ELSE
+                ld hl,OBJOWN
                 add hl,bc
                 ld a,(hl)
+                ENDIF
                 cp NACT
                 jr nc,gw_0
                 call actor_ix
@@ -438,9 +455,14 @@ b_getObjectOwner:
                 ld h,b
                 ld l,c
                 call chk_obj_hl
+                IF DEFINED V4
+                call own_get
+                ld c,a
+                ELSE
                 ld hl,OBJOWN
                 add hl,bc
                 ld c,(hl)
+                ENDIF
                 ld b,0
                 jp set_res
 
@@ -451,9 +473,13 @@ clear_owner_of: push hl
                 call chk_obj_hl
                 ld b,h
                 ld c,l
+                IF DEFINED V4
+                call own_get
+                ELSE
                 ld de,OBJOWN
                 add hl,de
                 ld a,(hl)
+                ENDIF
                 cp OWNER_ROOM
                 ret z
                 call inv_find
@@ -519,9 +545,17 @@ so_put:         pop hl                  ; objeto
                 ld a,b                  ; putOwner: 0..255
                 or a
                 jp nz,err_range
+
+                IF DEFINED V4
+                ld a,c
+                ld b,h
+                ld c,l
+                call own_put
+                ELSE
                 ld de,OBJOWN
                 add hl,de
                 ld (hl),c
+                ENDIF
                 call run_inv0
                 pop hl                  ; el estado se lee despues del script de inventario
                 ld (EVARGS),hl
@@ -797,7 +831,11 @@ b_getActorX:    ld a,A_X
 b_getActorY:    ld a,A_Y
 gxy:            ld (SC+0),a
                 call rd_res
+                IF DEFINED V4
+                call rd_vw1             ; v4: el actor es una palabra (o5_getActorX)
+                ELSE
                 call rd_vb1
+                ENDIF
                 ld (SPTR),de
                 ld a,b
                 or c

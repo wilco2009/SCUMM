@@ -212,7 +212,33 @@ def decode_obim_mask(b, src, w, h):
     return m
 
 
-def mask_blob_objs(m, objs):
+def _literal_runs(col):
+    """Tramos de una tira de la mascara de la sala con tiradas literales (V4): 1xxxxxxx v repite v xxxxxxx veces (1..127) y 0nnnnnnn b1..bn copia n bytes (1..127).
+    Una repeticion cuesta 2 bytes: solo se usa si el valor se repite 3 o mas veces (si no, va en la tirada literal, a 1 byte por fila)."""
+    out = bytearray()
+    lit = bytearray()
+
+    def flush():
+        while lit:
+            out.append(min(len(lit), 127))
+            out.extend(lit[:127])
+            del lit[:127]
+    i, h = 0, len(col)
+    while i < h:
+        j = i
+        while j < h and col[j] == col[i] and j - i < 127:
+            j += 1
+        if j - i >= 3:
+            flush()
+            out += bytes([0x80 | (j - i), col[i]])
+        else:
+            lit.extend(col[i:j])
+        i = j
+    flush()
+    return bytes(out)
+
+
+def mask_blob_objs(m, objs, literal=False):
     """Como mask_blob (la mascara de la sala) con las de los objetos detras (ENGINE/mask_px.inc, mk_objs): u16 con el desplazamiento de la tabla
     de objetos desde el principio de la mascara de la sala (la que lleva u8 tiras...), la mascara de la sala (siempre, aunque este vacia), las
     mascaras de los objetos (por tira, tramos (longitud, valor) hasta sumar el alto) y la tabla: u8 numero de objetos de la sala y, por objeto,
@@ -227,13 +253,16 @@ def mask_blob_objs(m, objs):
         if not any(col):
             continue
         struct.pack_into('<H', out, 1 + 2 * sx, len(out))
-        i = 0
-        while i < h:
-            j = i
-            while j < h and col[j] == col[i] and j - i < 127:
-                j += 1
-            out += bytes([j - i, col[i]])
-            i = j
+        if literal:
+            out += _literal_runs(col)
+        else:
+            i = 0
+            while i < h:
+                j = i
+                while j < h and col[j] == col[i] and j - i < 127:
+                    j += 1
+                out += bytes([j - i, col[i]])
+                i = j
         out.append(0)
     tab = bytearray([len(objs)])
     for o in objs:

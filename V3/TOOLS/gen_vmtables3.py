@@ -64,7 +64,18 @@ NATIVE = {name: 'h3_ovb' if name in OVB else 'h3_ovc' if name in OVC else 'h3_' 
 SPEC_HANDLERS = {}
 
 
+def ovc_list():
+    """Los manejadores del overlay C de este juego: Loom y Monkey llevan ademas `wait` con subopcodes (ovc6.asm, b_wait: el de Indy3 es h3_wait del residente)."""
+    return OVC + (['wait'] if DIS.GAME != 'indy3' and 'wait' in vmmodel3.CORE_OPS else []) + (['matrixOps'] if DIS.GAME == 'monkey' else [])
+
+
 def handler_for(name):
+    if name == 'invalid':                        # v4 (Monkey): 0x3B/0xBB/0x4C no existen (ScummEngine_v4::setupOpcodes)
+        return 'err_badop'
+    if name == 'wait' and DIS.GAME != 'indy3':
+        return 'h3_ovc'
+    if name == 'matrixOps':                      # v4: b_matrixOps (ovc6.asm) entra en el overlay E
+        return 'h3_ovc'
     if name in NATIVE:
         return NATIVE[name]
     if name in SPEC_HANDLERS:
@@ -141,21 +152,20 @@ def write_vars():
            % ', '.join(str(x) for x in C.VARS_INDY3_TIMERS), '']
     for v, k in names:
         out.append('%-26s equ VARS+%d        ; %d' % (k, 2 * v, v))
-    with open(os.path.join(HERE, '..', 'ENGINE', 'vars_v3.inc'), 'w') as f:
-        f.write('\n'.join(out) + '\n')
+    OUT['vars_v3.inc'] = '\n'.join(out) + '\n'
 
 
 def write_ovctab():
     """ovctab.inc: ovc_lo / ovc_hi (alineadas a 256, dentro del overlay C): por opcode, la direccion de su manejador b_<nombre>."""
     out = ['; GENERADO por SCUMM/V3/TOOLS/gen_vmtables3.py (OVC_HANDLERS): no editar a mano', '                defs (256 - ($ & 255)) & 255', 'ovc_lo:']
-    lab = ['b_' + DIS.NAMES[op] if DIS.NAMES[op] in OVC else '0' for op in range(256)]
+    ovc = ovc_list()
+    lab = ['b_' + DIS.NAMES[op] if DIS.NAMES[op] in ovc else '0' for op in range(256)]
     for op in range(256):
         out.append('        defb %s & 255   ; %02X %s' % (lab[op], op, DIS.NAMES[op]))
     out.append('ovc_hi:')
     for op in range(256):
         out.append('        defb %s / 256' % lab[op])
-    with open(os.path.join(HERE, '..', 'ENGINE', 'ovctab.inc'), 'w') as f:
-        f.write(chr(10).join(out) + chr(10))
+    OUT['ovctab.inc'] = chr(10).join(out) + chr(10)
 
 
 def write_ovbtab():
@@ -171,17 +181,43 @@ def write_ovbtab():
     out.append('ovb_hi:')
     for op in range(256):
         out.append('        defb %s / 256' % lab[op])
-    with open(os.path.join(HERE, '..', 'ENGINE', 'ovbtab.inc'), 'w') as f:
-        f.write(chr(10).join(out) + chr(10))
+    OUT['ovbtab.inc'] = chr(10).join(out) + chr(10)
+
+
+OUT = {}
 
 
 def main():
+    """Genera las tablas de cada juego (scumm3dis.set_game) y escribe cada fichero una vez: si un juego las tiene distintas, el fichero lleva
+    `IF DEFINED LOOM` (el montaje de Loom pasa --equ LOOM=1) y en el ELSE las de Indy3, que asi salen como siempre."""
+    per = {}
+    for g in ('indy3', 'loom', 'monkey'):
+        DIS.set_game(g)
+        OUT.clear()
+        msg = gen()
+        per[g] = dict(OUT)
+    DIS.set_game('indy3')
+    for name, txt in per['indy3'].items():
+        lt, mt = per['loom'][name], per['monkey'][name]
+        if lt != txt:
+            txt = '                IF DEFINED LOOM\n' + lt + '                ELSE\n' + txt + '                ENDIF\n'
+        if mt != per['indy3'][name]:
+            txt = '                IF DEFINED V4\n' + mt + '                ELSE\n' + txt + '                ENDIF\n'
+        if txt != per['indy3'][name]:
+            txt = ('; GENERADO por SCUMM/V3/TOOLS/gen_vmtables3.py: no editar a mano. Una version por juego: Monkey (--equ V4=1), Loom '
+                   '(--equ LOOM=1) e Indy3\n' + txt)
+        with open(os.path.join(HERE, '..', 'ENGINE', name), 'w') as f:
+            f.write(txt)
+    print(msg)
+
+
+def gen():
     em = Emitter()
     entries = []
     for op in range(256):
         name = DIS.NAMES[op]
         h = handler_for(name)
-        sp = '0' if name in NATIVE and name not in OVB_DECODE else em.spec(DIS.spec_tokens(DIS.SPEC[name]), True)
+        sp = '0' if name == 'invalid' or (name in NATIVE and name not in OVB_DECODE) else em.spec(DIS.spec_tokens(DIS.SPEC[name]), True)
         entries.append((op, name, h, sp))
     out = ['; GENERADO por SCUMM/V3/TOOLS/gen_vmtables3.py: no editar a mano', '']
     out.append('; ---- tabla de despacho (alineada a 256): manejador de cada opcode, bytes bajo y alto')
@@ -202,16 +238,13 @@ def main():
     out.append('; ---- especificaciones')
     out += em.lines
     out.append('sp3_empty:      defb 0')
-    path = os.path.join(HERE, '..', 'ENGINE', 'tables3.inc')
-    with open(path, 'w') as f:
-        f.write('\n'.join(out) + '\n')
+    OUT['tables3.inc'] = '\n'.join(out) + '\n'
     write_vars()
     write_ovbtab()
     write_ovctab()
     hs = sorted({e[2] for e in entries})
-    print('%d opcodes, %d manejadores distintos (%d nativos), %d especificaciones' % (
-        256, len(hs), len([h for h in hs if h.startswith('h3_')]), em.n))
-    print('manejadores:', ' '.join(hs))
+    return '%d opcodes, %d manejadores distintos (%d nativos), %d especificaciones\nmanejadores: %s' % (
+        256, len(hs), len([h for h in hs if h.startswith('h3_')]), em.n, ' '.join(hs))
 
 
 if __name__ == '__main__':

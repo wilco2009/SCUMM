@@ -145,7 +145,8 @@ class Decoder:
             elif k == 4:
                 pass
             elif k == 6:
-                self.vw(o, P1)                     # version 3: altura
+                if GAME != 'monkey':
+                    self.vw(o, P1)                 # version 3: altura (v4: SO_LEFT sin parametro)
             elif k == 7:
                 pass
             elif k == 8:
@@ -180,7 +181,16 @@ class Decoder:
     def o_endCutscene(self, op, s): pass
     def o_stopMusic(self, op, s): pass
     def o_waitForSentence(self, op, s): pass
-    def o_wait(self, op, s): pass                          # Indy3: sin subopcode
+    def o_wait(self, op, s):                               # o5_wait: Indy3 (no Mac) sin subopcode; los demas leen uno
+        if GAME == 'indy3':
+            return
+        o = self.byte()
+        k = o & 0x1F
+        s.append('s%d' % k)
+        if k == 1:
+            self.vb(o, P1)
+        elif k not in (2, 3, 4):
+            raise Bad('wait %d' % k)
 
     def o_putActor(self, op, s):
         self.vb(op, P1); self.vw(op, P2); self.vw(op, P3)
@@ -193,7 +203,14 @@ class Decoder:
         self.result(); self.vb(op, P1)
     o_getActorRoom = o_getActorElevation = o_getActorMoving = o_getActorFacing = _res_b
     o_getActorCostume = o_getActorWidth = o_getActorWalkBox = o_getAnimCounter = _res_b
-    o_getActorX = o_getActorY = _res_b                     # Indy3: byte
+
+    def o_getActorX(self, op, s):                          # Indy3 (no Mac): byte; los demas, palabra
+        self.result()
+        if GAME == 'indy3':
+            self.vb(op, P1)
+        else:
+            self.vw(op, P1)
+    o_getActorY = o_getActorX
     o_getRandomNr = o_isScriptRunning = o_getInventoryCount = o_isSoundRunning = _res_b
     o_getStringWidth = _res_b
 
@@ -291,8 +308,10 @@ class Decoder:
                 self.vw(o, P1)
             elif k == 13:
                 self.string()
-            elif k == 17:                                  # version 3: dos parametros
-                self.vb(o, P1); self.vb(o, P2)
+            elif k == 17:                                  # version 3: dos parametros; version 4: uno
+                self.vb(o, P1)
+                if GAME != 'monkey':
+                    self.vb(o, P2)
             else:
                 raise Bad('actorOps %d' % k)
 
@@ -370,7 +389,7 @@ class Decoder:
             self.vb(o, P1); self.vb(o, P2); self.vb(o, P3)
         elif k in (12, 13):
             self.vb(o, P1)
-        elif k == 14:                                      # version 3
+        elif k == 14 and GAME != 'monkey':                 # version 3 (en v4 no lee nada)
             self.vb(o, P1); self.vb(o, P2)
 
     def o_putActorInRoom(self, op, s):
@@ -382,12 +401,24 @@ class Decoder:
     def o_setBoxFlags(self, op, s):                        # o3_setBoxFlags
         self.vb(op, P1); self.byte()
 
+    def o_matrixOps(self, op, s):                          # o5_matrixOps (v4: 0x30/0xB0)
+        o = self.byte()
+        k = o & 0x1F
+        s.append('x%d' % k)
+        if k in (1, 2, 3):
+            self.vb(o, P1); self.vb(o, P2)
+        elif k != 4:
+            raise Bad('matrixOps %d' % k)
+
     def o_roomOps(self, op, s):
-        self.vw(op, P1); self.vw(op, P2)                   # version 3: parametros antes del subopcode
+        if GAME != 'monkey':
+            self.vw(op, P1); self.vw(op, P2)               # version 3: parametros antes del subopcode
         o = self.byte()
         k = o & 0x1F
         s.append('m%d' % k)
-        if k in (1, 2, 3, 4, 5, 6):
+        if k in (1, 2, 3, 4) and GAME == 'monkey':         # version 4: detras, con las banderas del subopcode
+            self.vw(o, P1); self.vw(o, P2)
+        elif k in (1, 2, 3, 4, 5, 6):
             pass
         elif k == 7:
             self.vb(o, P1); self.vb(o, P2)
@@ -413,7 +444,9 @@ class Decoder:
         else:
             raise Bad('roomOps %d' % k)
 
-    def o_waitForActor(self, op, s): self.vb(op, P1)       # o3_waitForActor
+    def o_waitForActor(self, op, s):                       # o3_waitForActor: solo Indy3 lee el actor; en Loom es un NOP sin operandos
+        if GAME == 'indy3':
+            self.vb(op, P1)
 
     def o_drawBox(self, op, s):
         self.vw(op, P1); self.vw(op, P2)
@@ -571,7 +604,8 @@ def stats(ix):
 def descumm_offsets(descumm, code, starts, tmp):
     with open(tmp, 'wb') as f:
         f.write(bytes(4) + code[min(starts):])    # descumm -3 -u se salta 4 bytes de cabecera igualmente
-    res = subprocess.run([descumm, '-3', '-u', '-o', '-i', '-e', '-f', '-w', '-b', tmp], capture_output=True, text=True)
+    ver = '-4' if GAME == 'monkey' else '-3'
+    res = subprocess.run([descumm, ver, '-u', '-o', '-i', '-e', '-f', '-w', '-b', tmp], capture_output=True, text=True)
     offs = []
     for ln in res.stdout.splitlines():
         m = re.match(r'^\[([0-9A-F]{4})\]', ln)
@@ -688,6 +722,54 @@ _VERB.update({k: 'B1' for k in (3, 4, 16, 18, 23)})
 _VERB.update({k: () for k in (6, 7, 8, 9, 17, 19)})
 SPEC['verbOps'] = ['B1', ('LOOP', 0xFF, 0x1F, None, _VERB, SUB_BAD)]
 SPEC['saveLoadVars'] = ['b', ('LOOP', 0x00, 0x1F, None, {1: 'R R', 2: 'B1 B2', 3: 'S', 4: 'X', 31: 'X'}, ())]
+
+# ---- lo que cambia segun el juego (ScummVM: _game.id == GID_INDY3 en o5_wait, o5_getActorX/Y y o3_waitForActor).
+# scumm3res.Index llama a set_game al leer el indice; gen_vmtables3.py genera las tablas de los dos juegos. En el Z80 estos tres
+# manejadores leen sus operandos ellos mismos (no hay especificacion en tables3.inc): la diferencia va en su codigo (IF DEFINED LOOM).
+GAME = 'indy3'
+_SPEC_GAME = {
+    'indy3': {'wait': '', 'getActorX': _RES_B, 'getActorY': _RES_B, 'waitForActor': 'B1'},
+    'loom': {'wait': [('SW', 0x1F, {1: 'B1', 2: (), 3: (), 4: ()}, SUB_BAD)], 'getActorX': _RES_W, 'getActorY': _RES_W,
+             'waitForActor': ''},
+}
+# Monkey Island 1 EGA (version 4, GF_SMALL_HEADER): lo de Loom y ademas lo que script_v5.cpp hace distinto en la version 3 (roomOps, print 6,
+# cursorCommand 14, actorOps 17) y la tabla de ScummEngine_v4::setupOpcodes (sin los cambios de ScummEngine_v3::setupOpcodes)
+_SPEC_GAME['monkey'] = dict(_SPEC_GAME['loom'])
+_SPEC_GAME['monkey']['matrixOps'] = [('SW', 0x1F, {1: 'B1 B2', 2: 'B1 B2', 3: 'B1 B2', 4: ()}, SUB_BAD)]
+_ROOM4 = dict(_ROOM)
+_ROOM4.update({k: 'W1 W2' for k in (1, 2, 3, 4)})
+_SPEC_GAME['monkey']['roomOps'] = [('SW', 0x1F, _ROOM4, SUB_BAD)]
+_SPEC_GAME['indy3']['roomOps'] = _SPEC_GAME['loom']['roomOps'] = SPEC['roomOps']
+_PARSE4 = dict(_PARSE)
+_PARSE4[6] = ()
+_SPEC_GAME['monkey']['print'] = ['B1', ('LOOP', 0xFF, 0x0F, None, _PARSE4, SUB_BAD)]
+_SPEC_GAME['monkey']['printEgo'] = [('LOOP', 0xFF, 0x0F, None, _PARSE4, SUB_BAD)]
+_SPEC_GAME['indy3']['print'] = _SPEC_GAME['loom']['print'] = SPEC['print']
+_SPEC_GAME['indy3']['printEgo'] = _SPEC_GAME['loom']['printEgo'] = SPEC['printEgo']
+_CUR4 = {10: 'B1 B2', 11: 'B1 B2 B3', 12: 'B1', 13: 'B1', 14: 'L'}      # 14: getWordVararg en v4 (en v3 dos bytes); Monkey no lo usa
+_SPEC_GAME['monkey']['cursorCommand'] = [('SW', 0x1F, _CUR4, ())]
+_SPEC_GAME['indy3']['cursorCommand'] = _SPEC_GAME['loom']['cursorCommand'] = SPEC['cursorCommand']
+_ACT4 = dict(_ACT)
+_ACT4[17] = 'B1'
+_SPEC_GAME['monkey']['actorOps'] = ['B1', ('LOOP', 0xFF, 0x1F, 'actor', _ACT4, SUB_BAD)]
+_SPEC_GAME['indy3']['actorOps'] = _SPEC_GAME['loom']['actorOps'] = SPEC['actorOps']
+# opcodes: v4 no tiene los de ScummEngine_v3::setupOpcodes (0x30/0xB0 setBoxFlags -> matrixOps; 0x3B/0xBB/0x4C no existen)
+_NAMES_V3 = {0x30: 'setBoxFlags', 0xB0: 'setBoxFlags', 0x3B: 'waitForActor', 0xBB: 'waitForActor', 0x4C: 'waitForSentence'}
+_NAMES_V4 = {0x30: 'matrixOps', 0xB0: 'matrixOps', 0x3B: 'invalid', 0xBB: 'invalid', 0x4C: 'invalid'}
+SPEC['matrixOps'] = _SPEC_GAME['monkey']['matrixOps']
+SPEC['invalid'] = None
+
+
+def set_game(g):
+    global GAME
+    if g not in _SPEC_GAME:
+        raise ValueError('juego %s desconocido' % g)
+    GAME = g
+    SPEC.update(_SPEC_GAME[g])
+    NAMES.update(_NAMES_V4 if g == 'monkey' else _NAMES_V3)
+
+
+R.ON_GAME.append(set_game)
 
 
 def spec_tokens(t):

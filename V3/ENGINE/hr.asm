@@ -19,7 +19,15 @@
 ;  Invariante: el bufer de la izquierda tiene la columna hv_cam - 1 y el de la derecha la hv_cam + 32.
 ; =====================================================================
 HR_BM           equ $A000
+                IF DEFINED V4           ; M3-4 etapa 1: Monkey (SetScreen(0,144)) pone la sala entera, de 144 lineas, desde la linea 0: la banda de mensajes de Indy3 no existe
+HR_TOP          equ 0
+HR_W0           equ 144                 ; las lineas de la ventana de la sala en la disposicion CLASICA
+HR_WMAX         equ 192                 ; las de la COMPLETA (salas de 200 lineas): toda la pantalla
+                ELSE
 HR_TOP          equ 16                  ; D3: linea de pantalla de la primera linea de la sala (las 16 de arriba son de los mensajes)
+HR_W0           equ 128
+HR_WMAX         equ 176
+                ENDIF
 HR_RBM          equ HR_BM+$1800         ; entrada derecha (bitmap): un byte por linea de pantalla (la sala empieza en HR_TOP)
 HR_LBM          equ HR_BM+$1C00         ; entrada izquierda
 HR_ATT          equ $C000
@@ -633,9 +641,9 @@ hr_init:        call hr_pal16           ; fase 8: la paleta de 16 con los colore
                 ld (hv_nobg),a
                 ld (hv_ytop),a          ; 10k-2: la disposicion CLASICA hasta la primera sala (hr_layout, ovcgf.asm)
                 ld (hv_lay),a
-                ld a,128
+                ld a,HR_W0
                 ld (hv_wh),a
-                ld a,HR_TOP+128
+                ld a,HR_TOP+HR_W0
                 ld (hv_ymax),a
                 ld a,8
                 ld (hu_rows),a

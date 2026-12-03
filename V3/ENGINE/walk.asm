@@ -127,6 +127,8 @@ wsd_1:          ld (ix+A_FACING),l
                 set 0,(ix+A_FLAGS)
                 ret
 
+                IF DEFINED V4
+                ELSE
 pos16:          ld a,h                  ; A = 1 si HL > 0 (con signo)
                 rla
                 jr c,p16_0
@@ -158,6 +160,8 @@ p3y_addr:       call actor_num          ; -> HL = direccion de walkdata.point3.y
                 add hl,de
                 ret
 
+                ENDIF
+
 ; ---------------------------------------------------------------- remapDirection + updateActorDirection
 ; upd_dir: A = is_walking -> HL = la direccion siguiente. _targetFacing tiene que estar en 0..359 (lo esta siempre: E_RANGE si no)
 upd_dir:        ld (UDW),a
@@ -181,6 +185,14 @@ upd_dir:        ld (UDW),a
 ud_f:           ld (UDF),a
                 call actor_cls
                 ld (UDC),a
+                IF DEFINED V4
+                ld a,A_DXF4             ; v4: deltaXFactor y deltaYFactor son de 32 bits
+                call ud_p4
+                ld (UDFX),a
+                ld a,A_DYF4
+                call ud_p4
+                ld (UDFY),a
+                ELSE
                 ld l,(ix+A_DXF)
                 ld h,(ix+A_DXF+1)
                 call pos16
@@ -189,6 +201,7 @@ ud_f:           ld (UDF),a
                 ld h,(ix+A_DYF+1)
                 call pos16
                 ld (UDFY),a
+                ENDIF
                 ld a,(UDF)
                 and 8
                 jr nz,ud_x
@@ -285,6 +298,9 @@ ud_90:          ld hl,90
 ud_0:           ld hl,0
                 ret
 
+                IF DEFINED V4
+                include "walk4.asm"
+                ELSE
 ; ---------------------------------------------------------------- Actor_v3::actorWalkStep
 ; walk_step: -> A = 1 si el actor sigue en el tramo, 0 si ha llegado al punto siguiente
 walk_step:      set 0,(ix+A_FLAGS)
@@ -703,6 +719,8 @@ wa_last:        set MF_LAST_LEG,(ix+A_MOVING)
                 ld (CMY),hl
                 jp cmf
 
+                ENDIF
+
 ; ScummEngine::walkActors: los actores 1..NACT-1 que estan en la sala
 ovd_walk:       ld a,1
 ow_l:           push af
@@ -815,8 +833,11 @@ sw_go:          ld hl,(WKX)
                 ld hl,(WKDIR)
                 ld (ix+A_DESTDIR),l
                 ld (ix+A_DESTDIR+1),h
+                IF DEFINED V4
+                ELSE
                 ld (ix+A_P3X),$00       ; 32000
                 ld (ix+A_P3X+1),$7D
+                ENDIF
                 ld a,(ix+A_WBOX)
                 ld (ix+A_CBOX),a
                 ld a,(ix+A_MOVING)

@@ -14,13 +14,27 @@
                 jp actors_run           ; OVD_ACTORS (+12): los sprites de los actores (fase 8; solo en el programa)
                 jp ovd_uitext           ; OVD_UITEXT (+15): 10g-3: print en la zona de los verbos (ovd_ui.asm; solo en el programa)
                 jp ovd_uibox            ; OVD_UIBOX (+18): 10g-3: drawBox en la zona de los verbos
+                IF DEFINED V4
+                jp ovd_setbox           ; OVD_SETBOX (+21): V4: setBox con setupActorScale (C = caja)
+                ENDIF
 
                 include "geom.asm"
                 include "walk.asm"
+                IF DEFINED V4
+ovd_setbox:     ld a,c
+                jp set_box4
+                ENDIF
                 IF PROGRAM
                 include "ovd_pal.asm"   ; 10n: la paleta de los actores al dibujar
                 include "ovd_act.asm"
+                IF DEFINED V4
+ovd_uitext:     ld hl,OVE_UITEXT        ; V4: drawBox y print de la zona de los verbos van en el overlay E (D no cabe)
+                jp call_ove
+ovd_uibox:      ld hl,OVE_UIBOX
+                jp call_ove
+                ELSE
                 include "ovd_ui.asm"
+                ENDIF
                 ELSE
 actors_run:
 ovd_uitext:

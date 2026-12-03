@@ -282,10 +282,19 @@ is_l:           ld e,(hl)
                 jr z,is_n
                 push hl
                 push bc
+
+                IF DEFINED V4
+                ld b,d
+                ld c,e
+                call own_get
+                ld hl,SC+6
+                cp (hl)
+                ELSE
                 ld hl,OBJOWN
                 add hl,de
                 ld a,(SC+6)
                 cp (hl)
+                ENDIF
                 jr nz,is_p
                 ld hl,(SC+0)
                 inc hl
@@ -916,6 +925,20 @@ vd_draw:        ld a,(ix+V_ID)
                 bit 1,(ix+V_FLG)
                 ret nz                  ; con imagen: sin rectangulo
                 push de
+                IF DEFINED V4
+                call ovb_vname          ; v4: V_LEN = la anchura en pixeles con la fuente del juego (el rectangulo es [left, left + V_LEN); verbs.cpp drawVerb)
+                ld b,l                  ; (HL = bytes del nombre en UIBUF)
+                ld hl,OVE_VWIDTH
+                call call_ove
+                ld (ix+V_LEN),l
+                push ix                 ; ovb_vname deja la ventana de datos en la pagina del nombre (vd_conv con la ranura falsa): vuelve a la del script en curso
+                ld ix,(CURSLOT)
+                ld a,(ix+SL_PAGE)
+                call map_page
+                pop ix
+                pop de
+                ret
+                ELSE
                 ld a,1                  ; modo 1: solo cuenta
                 call vd_conv
                 ld hl,(CM_LEN)
@@ -930,6 +953,7 @@ vd_draw:        ld a,(ix+V_ID)
 vd_s:           ld (ix+V_LEN),a
                 pop de
                 ret
+                ENDIF
 
 ; vd_conv: IX = verbo, A = modo (1 solo cuenta, 2 a UIBUF): convierte su nombre (CM_LEN = bytes). Conserva IX
 vd_conv:        push ix
@@ -1142,7 +1166,11 @@ vn_have:        ld (SC+1),a
                 ld a,(SC+0)
                 ld (ix+V_ID),a
                 ld (ix+V_COL),2
+                IF DEFINED V4
+                ld (ix+V_HI),0          ; script_v5.cpp: hicolor = (version == 3) ? 14 : 0
+                ELSE
                 ld (ix+V_HI),14
+                ENDIF
                 ld (ix+V_DIM),8
                 xor a
                 ld (ix+V_MODE),a
@@ -1298,7 +1326,12 @@ ao_tab:         defw ao_k0,ao_k1,ao_k2,ao_b3,ao_b4,ao_k5,ao_b6,ao_k7,ao_k8,ao_k9
 ao_k0:          call rd_vb1             ; (se lee y se descarta)
                 jp ao_l
 ao_k17:         call rd_vb1
+                IF DEFINED V4
+                ld hl,OVE_SETSC         ; V4: una sola escala (setScale): _scalex = _scaley = C (overlay E)
+                call call_ove
+                ELSE
                 call rd_vb2
+                ENDIF
                 jp ao_l
 ao_k7:          call rd_vb1
                 call rd_vb2
@@ -1378,7 +1411,13 @@ k2_ch:          ld (ix+A_SPEEDX),l
                 pop de
                 jp ao_l
 
-ao_k8:          xor a                   ; initActor(0)
+ao_k8:
+                IF DEFINED V4
+                ld hl,OVE_INITACT       ; V4: initActor(0) en el overlay E (pone ademas la escala a 255)
+                call call_ove
+                jp ao_l
+                ELSE
+                xor a                   ; initActor(0)
                 ld (ix+A_ELEV),a
                 ld (ix+A_ELEV+1),a
                 ld (ix+A_LVX),a
@@ -1423,7 +1462,7 @@ ao_k8:          xor a                   ; initActor(0)
                 ld (hl),a
                 call cls_close
                 jp ao_l
-
+                ENDIF
 ao_k9:          call rd_vw1             ; elevacion
                 ld a,(ix+A_ELEV)
                 cp c

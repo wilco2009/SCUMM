@@ -72,6 +72,18 @@ static std::vector<uint8_t> data;
 static int d_first = 0, d_npages = 0, d_tables = 0;
 static int OFF_SCRDIR = 16, OFF_OBJOWN = 616, OFF_OBJST = 1616, OFF_OBJCLS = 2616, OFF_OBJROOM = 5616, OFF_ROOMDIR = 6616,
            OFF_ODIR = 9816, OFF_COSTDIR = 12816, OFF_COSTDIR2 = 13203, OFF_BIGDIR = 13590;   // pack_data3.OFFSETS
+static int OWNSZ = 1000, BIG_N = 4, EXT = 0, BITS2 = 0, BITS = 0;       // V4 (Monkey): dueno en nibbles (OWNSZ 500), 9 entradas en BIGDIR, variables altas y bits
+static bool v4() { return OWNSZ == 500; }
+static int own_rd(int obj, int base) { return v4() ? (rd(base + (obj >> 1)) >> (4 * (obj & 1))) & 15 : rd(base + obj); }       // dueno del objeto
+static void own_wr(int obj, int base, int val) {
+  if (!v4()) { wr(base + obj, val); return; }
+  int b = rd(base + (obj >> 1)), sh = 4 * (obj & 1);
+  wr(base + (obj >> 1), (b & ~(15 << sh)) | ((val & 15) << sh));
+}
+static void fix_offsets() {                      // los desplazamientos de pack_data3.OFFSETS cambian con OWNSZ (500 en V4)
+  int d = 1000 - OWNSZ;
+  OFF_OBJST -= d; OFF_OBJCLS -= d; OFF_OBJROOM -= d; OFF_ROOMDIR -= d; OFF_ODIR -= d; OFF_COSTDIR -= d; OFF_COSTDIR2 -= d; OFF_BIGDIR -= d;
+}
 static int d8(int o) { return data[o]; }
 static int d16(int o) { return data[o] | (data[o + 1] << 8); }
 struct Loc { int page, addr; };
@@ -88,7 +100,7 @@ static bool load_data(const char* path) {
   int psz = d16(8);
   for (int i = 0; i < d_npages; i++) {
     int pg = 128 + d_first + i;
-    if (pg > 255) { printf("demasiadas paginas%c", 10); return false; }
+    if (pg > 255) break;                              // (V4: Monkey tiene mas paginas de las que caben: las de scripts y salas van primero)
     memset(ram[pg], 0, 8192);
     memcpy(ram[pg], &data[d_tables + i * psz], psz);
   }
@@ -105,10 +117,12 @@ static bool load_data(const char* path) {
 }
 static void init_world() {
   for (int i = 0; i < 600; i++) wr(SCRDIR + i, data[OFF_SCRDIR + i]);
-  for (int i = 0; i < 1000; i++) { wr(OBJOWN + i, data[OFF_OBJOWN + i]); wr(OBJST + i, data[OFF_OBJST + i]); }
+  if (v4()) for (int i = 0; i < 500; i++) wr(OBJOWN + i, data[OFF_OBJOWN + i]);
+  else for (int i = 0; i < 1000; i++) wr(OBJOWN + i, data[OFF_OBJOWN + i]);
+  for (int i = 0; i < 1000; i++) wr(OBJST + i, data[OFF_OBJST + i]);
   memset(ram[CLS_PG], 0, 8192);                                       // fase 5: OBJCLS en la pagina fria CLS_PG
   for (int i = 0; i < 3000; i++) ram[CLS_PG][i] = data[OFF_OBJCLS + i];
-  for (int i = 0; i < 32; i++) wr(BIGDIR + i, data[OFF_BIGDIR + i]);
+  for (int i = 0; i < 8 * BIG_N; i++) wr(BIGDIR + i, data[OFF_BIGDIR + i]);
   uint8_t* c = ram[TABPG];
   memset(c, 0, 8192);
   memcpy(c + COLD_ROOMDIR, &data[OFF_ROOMDIR], 3200);
@@ -227,6 +241,7 @@ static bool tv_trace = false;
 static long tv_pc = 0;
 static bool tv_ring = false;
 static int ring[40], VM_ERR = 0;
+static int SPTR_ADDR();
 static long ringn = 0;
 static long long ts_big = 0;                  // TS_BIG=n: una linea por instruccion de script de mas de n T (escenario, opcode)
 static char cur_scn[64] = "";
@@ -259,7 +274,7 @@ static bool z80_call(int addr) {
     if (pc == ES_GO) { vm_insns++; if (tv_trace) fprintf(stderr, "  op %02X ptr %04X cur=%d pg=%d a1: room %d cost %d frame %d%c", rd(rd16(SPTR)), rd16(SPTR), rd(CUR), blk[1], rd(ACTORS+ASIZE), rd16(ACTORS+ASIZE+5), rd(ACTORS+ASIZE+11), 10); }
     if (tv_ring) {                                  // TV_RING=1: los ultimos 40 PC antes de cada vm_err
       ring[ringn++ % 40] = pc;
-      if (pc == VM_ERR) { fprintf(stderr, "vm_err desde:"); for (int k = 0; k < 40; k++) fprintf(stderr, " %04X", ring[(ringn + k) % 40]); fprintf(stderr, "%c", 10); }
+      if (pc == VM_ERR) { fprintf(stderr, "vm_err OPC=%02X TOPOP=%02X SPTR=%04X cur=%d:", rd(S("OPC")), rd(S("TOPOP")), rd16(SPTR_ADDR()), rd(S("CUR"))); { int sp = rd16(SPTR_ADDR()); fprintf(stderr, " BYTES@%04X-8:", sp); for (int q = -8; q < 8; q++) fprintf(stderr, " %02X", rd(sp + q)); fprintf(stderr, " |"); } for (int k = 0; k < 40; k++) fprintf(stderr, " %04X", ring[(ringn + k) % 40]); fprintf(stderr, "%c", 10); }
     }
     if (n < tv_pc) fprintf(stderr, "pc %04X sp %04X a=%02X de=%04X hl=%04X%c", pc, z80.sp.w, z80.af.b.h, z80.de.w, z80.hl.w, 10);
     tstates = 0;
@@ -289,7 +304,10 @@ static int slot_base_off(int st_where, int num, int page, int ptr) {
     int n = rd(CURRD + 9), tp = rd(CURRD + 18), ta = rd16(CURRD + 19);
     for (int k = 0; k < n; k++) {
       const uint8_t* e = ram[128 + tp] + (ta - 0x2000) + 4 * k;
-      if (e[0] == num) return ptr - (e[2] | (e[3] << 8));
+      if (e[0] == num) {
+        if (e[1] == 255) { int en = OFF_BIGDIR + 8 * (e[2] | (e[3] << 8)); return (page - d8(en + 2)) * 4096 + ptr - 0x2000; }     // V4: un local de mas de una pagina (como los globales grandes)
+        return ptr - (e[2] | (e[3] << 8));
+      }
     }
     return ptr;
   }
@@ -360,19 +378,28 @@ static std::string walk_trace() {               // CoreVM.walk_trace (fase 6): n
   }
   return t.empty() ? "-" : t;
 }
+static int SPTR_ADDR() { return S("SPTR"); }
 static std::string digest() {
+  if (getenv("TV_ACTS")) { fprintf(stderr, "ACTS:"); for (int n = 0; n < NACT; n++) { for (int i = 0; i < ASIZE; i++) fprintf(stderr, "%02x", rd(ACTORS + ASIZE * n + i)); fputc(n + 1 < NACT ? 32 : 10, stderr); } }
   std::vector<uint8_t> pal(32);                         // fase 8: _roomPalette y _shadowPalette
   for (int i = 0; i < 32; i++) pal[i] = rd(S("ROOMPAL") + i);
   for (int i = 0; i < 8 * NACT; i++) pal.push_back(rd(S("ACTPAL") + i));   // 10n: y la paleta de cada actor
   std::vector<uint8_t> v(512), l(NSLOT * NLOCAL * 2), k;
   for (int i = 0; i < 512; i++) v[i] = rd(VARS + i);
+  if (v4()) {                                          // el modelo de Monkey tiene 800 variables y los bits de _bitVars (los 78 bytes que guarda el Z80)
+    v.resize(1600, 0);
+    for (int n = 256; n <= 359; n++) { v[2 * n] = rd(EXT + 2 * (n - 256)); v[2 * n + 1] = rd(EXT + 2 * (n - 256) + 1); }
+    for (int i = 0; i < 512; i++) v.push_back(i < 80 ? rd(BITS + i) : (i >= 482 && i < 498) ? rd(BITS2 + i - 482) : 0);
+  }
+  if (getenv("DUMPV")) { fprintf(stderr, "VARS:"); for (size_t i = 0; i + 1 < v.size() && i < 1600; i += 2) if (v[i] | v[i + 1]) fprintf(stderr, " %d=%d", (int)i / 2, v[i] | (v[i + 1] << 8)); fprintf(stderr, " BITS:"); for (size_t i = 1600; i < v.size(); i++) if (v[i]) fprintf(stderr, " %d=%02X", (int)(i - 1600), v[i]); fprintf(stderr, "%c", 10); }
   for (size_t i = 0; i < l.size(); i++) l[i] = rd(LOCALS + (int)i);
+  if (getenv("DUMPL")) { fprintf(stderr, "LOC:"); for (size_t i = 0; i + 1 < l.size(); i += 2) if (l[i] | l[i + 1]) fprintf(stderr, " %d:%d=%d", (int)(i / 32), (int)(i % 32) / 2, l[i] | (l[i + 1] << 8)); fprintf(stderr, "%c", 10); }
   for (int i = 0; i < 10; i++) k.push_back(rd(CUTDATA + i));
   for (int i = 0; i < 5; i++) k.push_back(rd(CUTSCR + i));
   std::vector<uint8_t> a(NACT * ASIZE), o, inv(NINV * 2), nn(NNAMES * 2);        // fase 4a: actores, objetos, inventario, nombres
   for (size_t i = 0; i < a.size(); i++) a[i] = rd(ACTORS + (int)i);
   for (int i = 0; i < 1000; i++) o.push_back(rd(OBJST + i));
-  for (int i = 0; i < 1000; i++) o.push_back(rd(OBJOWN + i));
+  for (int i = 0; i < 1000; i++) o.push_back(own_rd(i, OBJOWN));
   for (int i = 0; i < 1000; i++) { o.push_back(ram[CLS_PG][3 * i]); o.push_back(ram[CLS_PG][3 * i + 1]); o.push_back(ram[CLS_PG][3 * i + 2]); o.push_back(0); }
   for (size_t i = 0; i < inv.size(); i++) inv[i] = rd(INVSL + (int)i);
   for (size_t i = 0; i < nn.size(); i++) nn[i] = rd(NEWNAMES + (int)i);
@@ -446,6 +473,8 @@ int main(int argc, char** argv) {
   OVC_PAGE = S("OVC_PAGE");
   APIFL = S("APIFL"); CLS_PG = S("CLS_PG"); RBLOB = S("RBLOB"); SENTN = S("SENTN"); SENTQ = S("SENTQ"); RESMAP = S("RESMAP"); OBJP = S("OBJP"); NROBJ = S("NROBJ");
   NBOXES = S("NBOXES"); CURRD = S("CURRD");
+  OWNSZ = S("OWNSZ"); BIG_N = S("BIG_N"); if (v4()) { EXT = S("EXT"); BITS2 = S("BITS2"); BITS = S("BITS"); }
+  fix_offsets();
   NSLOT = S("NSLOT"); NLOCAL = S("NLOCAL"); TABPG = S("TABPG"); OVB_PAGE = S("OVB_PAGE");
   COLD_ROOMDIR = S("COLD_ROOMDIR"); COLD_ODIR = S("COLD_ODIR"); COLD_OBJROOM = S("COLD_OBJROOM"); COLD_COSTDIR = S("COLD_COSTDIR");
   COLD_COSTDIR2 = S("COLD_COSTDIR2");
@@ -484,6 +513,12 @@ int main(int argc, char** argv) {
       size_t szd = fread(ram[S("OVD_PAGE")], 1, 8192, f); fclose(f);
       printf("ovld.bin: %zu bytes en la pagina %d%c", szd, S("OVD_PAGE"), 10);
     } else if (argc > 8) { printf("no encuentro %s%c", argv[8], 10); return 2; }
+    if (argc > 9) {                                  // overlay E (solo V4): 9.o argumento
+      f = fopen(argv[9], "rb");
+      if (!f) { printf("no encuentro %s%c", argv[9], 10); return 2; }
+      size_t sze = fread(ram[S("OVE_PAGE")], 1, 8192, f); fclose(f);
+      printf("ovle.bin: %zu bytes en la pagina %d%c", sze, S("OVE_PAGE"), 10);
+    }
   }
   if (!load_data(argv[4])) { printf("no puedo leer %s\n", argv[4]); return 2; }
   z80_init(); z80_reset();
@@ -518,20 +553,28 @@ int main(int argc, char** argv) {
       memset(synth_scr, 0, sizeof synth_scr);
       for (int i = 0; i < 8; i++) blk[i] = i;
       init_world();
+      if (v4()) for (int i = 0; i < 203; i++) wr(S("SCSLOT") + i, 0);       // V4: las ranuras de escala (las limpia OVE_INIT en el programa)
       if (!run_call(API_INIT, out)) { aborted = true; continue; }
       wr(HOSTSTUB, 0xD3); wr(HOSTSTUB + 1, 0xF1); wr(HOSTSTUB + 2, 0xC9);      // OUT ($F1),A / RET
       wr16(HOSTVEC, HOSTSTUB);
       wr(HOSTSTUB + 3, 0xD3); wr(HOSTSTUB + 4, 0xF2); wr(HOSTSTUB + 5, 0xC9);      // OUT ($F2),A / RET: sucesos del back-end
       wr16(EVVEC, HOSTSTUB + 3);
     } else if (!strcmp(cmd, "OPT")) {
+      { char on[32] = ""; int ov = 1; sscanf(line, "%*s %31s %d", on, &ov); if (v4() && !strcmp(on, "proteccion")) wr(S("PROTON"), ov ? 0 : 1); }   // V4: OPT proteccion 0 = saltarla (PROTON)
     } else if (!strcmp(cmd, "SETVAR")) {
-      wr16(VARS + 2 * p[0], (uint16_t)p[1]);
+      if (p[0] < 256) wr16(VARS + 2 * p[0], (uint16_t)p[1]);
+      else if (p[0] >= 256 && p[0] <= 359) wr16(EXT + 2 * (p[0] - 256), (uint16_t)p[1]);       // V4: variables altas (vm_core.asm: ext_addr)
     } else if (!strcmp(cmd, "OWNER")) {
-      wr(OBJOWN + p[0], p[1]);
+      own_wr(p[0], OBJOWN, p[1]);
     } else if (!strcmp(cmd, "STATE")) {
       wr(OBJST + p[0], p[1]);
     } else if (!strcmp(cmd, "INV")) {
       wr16(INVSL + 2 * p[0], (uint16_t)p[1]);
+    } else if (!strcmp(cmd, "MATRIX")) {                          // (v4) el crc de la matriz de cajas de la sala en uso (la de los datos o la que dejo createBoxMatrix en la pagina W)
+      int pg = rd(S("MATPG")), ad = rd16(S("MATP"));
+      const uint8_t* base = (pg == 255 ? ram[S("OVW_PAGE")] : ram[128 + pg]) + (ad - 0x2000);
+      int n = base[0] | (base[1] << 8);
+      char bf[32]; snprintf(bf, sizeof bf, "X %04X", crc16(base + 2, n)); trace.push_back(bf);
     } else if (!strcmp(cmd, "ACTORSET")) {                      // ACTORSET n sala x y traje visible: campos a mano, sin efectos
       int a = ACTORS + ASIZE * p[0];
       wr(a + 0, p[1]); wr16(a + 1, (uint16_t)p[2]); wr16(a + 3, (uint16_t)p[3]); wr16(a + 5, (uint16_t)p[4]); wr(a + 10, p[5] ? 1 : 0);
@@ -614,9 +657,11 @@ int main(int argc, char** argv) {
         wr(DELTA, p[0]);
         if (!pend_ev.empty()) {                                  // un suceso de entrada por fotograma (el modelo: vm.pending.pop(0))
           std::array<int, 3> e = pend_ev.front(); pend_ev.erase(pend_ev.begin());
+          if (v4() && e[0] == 2) { e[0] = 3; e[1] = 0x4000; }   // v4: el clic derecho llega como una tecla $4000 (ip_rc de ui3.asm; vi_kmk lo deja en MKSTAT)
           wr(INEV, e[0]);
           if (e[0] == 3) wr16(INEV + 5, (uint16_t)e[1]); else if (e[0] == 1 || e[0] == 5) { wr16(INEV + 1, (uint16_t)e[1]); wr16(INEV + 3, (uint16_t)e[2]); }
         }
+        if (v4()) { z80.hl.w = S("OVE_PROT"); if (!z80_call(S("call_ove"))) { aborted = true; break; } }       // el gancho de la proteccion (ml_nv del programa), como protection_hook del modelo
         int hm0 = rd(HAVEMSG), td0 = rd16(TALKDLY);
         long long t0 = tnow;
         if (!run_call(API_FRAME, out)) { aborted = true; break; }
@@ -629,6 +674,7 @@ int main(int argc, char** argv) {
       trace.push_back("ERR 98"); flush_trace(out); aborted = true;
     }
     if (dig) { flush_trace(out); fprintf(out, "%s\n", digest().c_str()); }
+    if (dig && getenv("TV_BXSC") && v4()) { fprintf(stderr, "BXSC:"); for (int i = 0; i < 20; i++) fprintf(stderr, " %04x", rd16(S("BXSC") + 2 * i)); fprintf(stderr, " | SL1:"); for (int i = 0; i < 10; i++) fprintf(stderr, " %02x", rd(S("SCSLOT") + i)); fputc(10, stderr); }
     if (dig && getenv("TV_ACT")) { int n = atoi(getenv("TV_ACT")); fprintf(stderr, "ACT%d:", n); for (int i = 0; i < ASIZE; i++) fprintf(stderr, "%02x", rd(ACTORS + ASIZE * n + i)); fputc(10, stderr); }
   }
   fclose(out); fclose(sc);

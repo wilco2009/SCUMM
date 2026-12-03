@@ -4,6 +4,7 @@ Es el equivalente de SCUMM/V2/TOOLS/vmcommon.py, con los numeros de ScummEngine:
 ScummEngine_v3old) y las magnitudes de ScummEngine::readMAXS para "old bundle". Las funciones crc16, mock_hash y
 str_value son las mismas que las de v2: el arnes de C++ las repite igual.
 """
+import os
 import binascii
 
 # --- magnitudes (ScummVM: resource.cpp readMAXS de v3old)
@@ -31,6 +32,29 @@ NUM_GLOBAL_SCRIPTS = 200     # los scripts locales de sala llevan numero >= 200
 SCREEN_WIDTH = 320
 MAX_INSN = 200000
 
+# --- limites por juego. Los de arriba son los del Z80 de v3 (Indy3 y Loom). Monkey Island (v4) los pasa de sobra: el modelo usa los de ScummVM
+# (readMAXS: 800 variables, 4096 bits, 80 ranuras, 100 verbos, 100 cadenas) y mide lo que el juego necesita de verdad (ESTUDIO_V4.md, M2);
+# los del Z80 de Monkey se deciden en M3. Los modulos que hicieron `from vmcommon3 import *` tienen su copia: se actualizan tambien.
+LIMIT_NAMES = ('NUM_VARS', 'NUM_LOCAL', 'NUM_SLOT', 'NUM_VERBS', 'NUM_STRINGS', 'STR_HEAP', 'MSG_MAX', 'MAX_ESTACK', 'MAX_INSN')
+SCUMMVM_V4_LIMITS = dict(NUM_VARS=800, NUM_LOCAL=25, NUM_SLOT=80, NUM_VERBS=100, NUM_STRINGS=100, STR_HEAP=65535, MSG_MAX=2048, MAX_ESTACK=150,
+                         MAX_INSN=10 ** 8)
+_Z80_LIMITS = {n: globals()[n] for n in LIMIT_NAMES}
+
+
+def apply_limits(game):
+    """Pone los limites de `game` ('monkey': los de ScummVM; los demas: los del Z80 de v3) en este modulo y en los que los copiaron."""
+    import sys
+    vals = SCUMMVM_V4_LIMITS if game == 'monkey' else _Z80_LIMITS
+    if game == 'monkey' and os.environ.get('SCUMM_Z80'):        # arnes del Z80 de V4 (test/build_test.sh con V4=1): los limites del programa, con las 800 variables y los ids de cadena hasta el 40
+        vals = dict(_Z80_LIMITS, NUM_VARS=800, NUM_STRINGS=41, NUM_SLOT=20, STR_HEAP=992)
+    for name in ('vmcommon3', 'vmgame3', 'vmmodel3', '__main__'):
+        m = sys.modules.get(name)
+        if m is not None:
+            for k, v in vals.items():
+                if hasattr(m, k):
+                    setattr(m, k, v)
+
+
 # --- WhereIsObject / estados de ranura
 WIO_NOT_FOUND, WIO_INVENTORY, WIO_ROOM, WIO_GLOBAL, WIO_LOCAL, WIO_FLOBJECT = -1, 0, 1, 2, 3, 4
 SS_DEAD, SS_PAUSED, SS_RUNNING = 0, 1, 2
@@ -49,6 +73,7 @@ VAR_VERB_SCRIPT, VAR_SENTENCE_SCRIPT, VAR_INVENTORY_SCRIPT = 32, 33, 34
 VAR_CUTSCENE_START_SCRIPT, VAR_CUTSCENE_END_SCRIPT, VAR_CHARINC, VAR_WALKTO_OBJ = 35, 36, 37, 38
 VAR_HEAPSPACE, VAR_RESTART_KEY, VAR_PAUSE_KEY = 40, 42, 43
 VAR_MOUSE_X, VAR_MOUSE_Y, VAR_TIMER, VAR_TIMER_TOTAL, VAR_SOUNDCARD, VAR_VIDEOMODE = 44, 45, 46, 47, 48, 49
+VAR_CURSORSTATE, VAR_USERPUT = 52, 53        # v4 (ScummEngine_v4::setupScummVars; descumm var_names4)
 VARS_INDY3_TIMERS = (39, 40, 41)          # Indy3 PC: tres temporizadores mas (scummLoop)
 
 # --- clases de objeto (ScummVM: kObjectClass*) y su traduccion en GF_SMALL_HEADER

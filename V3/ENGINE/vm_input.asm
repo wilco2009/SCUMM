@@ -58,7 +58,8 @@ vm_input:       ld hl,0
                 ld hl,MBS_LEFT
                 ld (MKSTAT),hl
                 jr vi_mv
-vi_nc:          cp 5
+vi_nc:
+                cp 5
                 jr nz,vi_clip
 vi_mv:          ld hl,(INEV+1)
                 ld (MOUSEX),hl
@@ -107,8 +108,11 @@ vi_xs:          ld de,(MOUSEX)
                 ld (VMOUSEX),hl
                 pop bc
                 ld a,c
+                IF DEFINED V4
+                ELSE
                 cp 2                    ; clic derecho y ESC: la tecla de salir de la escena cortada
                 jr z,vi_esc
+                ENDIF
                 cp 4
                 jr z,vi_esc
                 cp 3
@@ -230,11 +234,22 @@ cev_gen:        ld hl,(MKSTAT)
 cev_mouse:      ld a,h
                 and $C0
                 ret z                   ; ni clic izquierdo ni derecho
+                IF DEFINED V4
+                ld de,2                 ; v4 (verbs.cpp): el codigo del clic: 1 izquierdo, 2 derecho
+                bit 7,h
+                jr z,cev_c
+                dec e
+cev_c:          push de
+                ENDIF
                 call find_verb
                 jr nc,cev_scene
                 ld l,(ix+V_ID)
                 ld h,0
+                IF DEFINED V4
+                pop de
+                ELSE
                 ld de,0
+                ENDIF
                 ld a,1
                 jp rin
 cev_scene:      ld hl,(MOUSEY)          ; en la pantalla principal (main_top <= y < main_h): zona 2; fuera: zona 1
@@ -249,7 +264,11 @@ cev_scene:      ld hl,(MOUSEY)          ; en la pantalla principal (main_top <= 
                 jr cev_r
 cev_v:          ld a,1
 cev_r:          ld hl,0
+                IF DEFINED V4
+                pop de
+                ELSE
                 ld de,0
+                ENDIF
                 jp rin
 
 ; findVerbAtPos con el rectangulo [left, left + 8 * V_LEN) x [top, top + 8) del ultimo dibujo (verb_draw, overlay B): carry si hay, IX = el verbo
@@ -277,9 +296,12 @@ fv_l:           ld a,(ix+V_MODE)
                 jr nc,fv_n              ; y >= top + 8
                 ld l,(ix+V_LEN)
                 ld h,0
+                IF DEFINED V4
+                ELSE
                 add hl,hl
                 add hl,hl
                 add hl,hl
+                ENDIF
                 ld e,(ix+V_LEFT)
                 ld d,(ix+V_LEFT+1)
                 add hl,de               ; HL = right

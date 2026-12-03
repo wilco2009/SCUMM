@@ -1002,6 +1002,9 @@ aq_mkdec:       xor a
                 ld a,(hl)               ; mascara de la caja
                 or a
                 ret z
+                IF DEFINED V4
+                call mk_plane           ; v4: la mascara de la caja es el plano (1-3) que tapa al actor (Actor::drawCostume: _zbuf = getMaskFromBox, recortada a los planos de la sala)
+                ENDIF
 mk_box:         ld a,(iy+2)             ; ancho en celdas: con el desplazamiento caben 8 tiras
                 cp 7
                 ret nc
@@ -1097,7 +1100,36 @@ mk_z:
                 ld l,a
                 inc hl
                 ld (aq_dr),hl
+                IF DEFINED V4
+                xor a
+                ld (aq_dv),a            ; V4: ninguna tirada literal en curso
+                ENDIF
 mk_run:         ld hl,(aq_dp)
+                IF DEFINED V4
+; V4 (V4/ESTUDIO_V4.md, mascaras de las salas de 200 filas): tramos como los de ScummVM, 1xxxxxxx v = repetir v xxxxxxx veces; 0nnnnnnn b1..bn = n bytes literales
+; (lfl2gfx.mask_blob_objs literal=True). Cada byte literal se trata como un tramo de 1 fila; aq_dv cuenta los que faltan
+                ld a,(aq_dv)
+                or a
+                jr z,mk_hd
+                dec a
+                ld (aq_dv),a
+                ld a,1                  ; un byte literal = un tramo de 1 fila
+                jr mk_val
+mk_hd:          ld a,(hl)
+                or a
+                jp z,mk_next
+                inc hl
+                bit 7,a
+                jr nz,mk_rep
+                ld (aq_dv),a
+                ld (aq_dp),hl
+                jr mk_run
+mk_rep:         and $7F
+mk_val:         ld c,(hl)               ; valor
+                inc hl
+                ld (aq_dp),hl
+                ld e,a
+                ELSE
                 ld a,(hl)
                 or a
                 jp z,mk_next
@@ -1106,6 +1138,7 @@ mk_run:         ld hl,(aq_dp)
                 inc hl
                 ld (aq_dp),hl
                 ld e,a
+                ENDIF
                 ld d,0                  ; DE = longitud
                 ld hl,(aq_dr)           ; HL = inicio del tramo; el siguiente empieza donde acaba este
                 push hl
@@ -1293,6 +1326,9 @@ mo_sk:          add a,(hl)
                 ld (aq_mt+3),hl
                 jr mo_ns
 
+                IF DEFINED V4
+; (V4: mo_fill esta en el residente, mofill.inc)
+                ELSE
 ; HL = fila de la ventana del primer byte (con signo), DE = tira en MKBUF, B = longitud, C = valor: lo escribe recortado a la ventana (aq_rh filas)
 mo_fill:        bit 7,h
                 jr z,mf_p
@@ -1324,6 +1360,7 @@ mf_l:           add hl,de
                 inc de
                 ldir
                 ret
+                ENDIF
 
 ; AND NOT de la mascara de la sala sobre las 8 filas de aq_mt para la celda aq_pos: columna cx y fila cy del fotograma (la ventana empieza en el fotograma)
 aq_mask_px:     push hl
@@ -1576,3 +1613,24 @@ sl_xok:         ld c,a                  ; j. 10d: la entrada es $0000 + 32 * j y
                 ld (aq_sm),hl           ; +20
                 or a
                 ret
+                IF DEFINED V4
+; A = mascara de la caja: el plano 2 (ROOMDIR +22: pagina y direccion) o el 3 (+25: direccion, en la misma pagina) si la sala los tiene; si no, el 1 (CURRD+15), que ya esta puesto
+mk_plane:       cp 2
+                ret c
+                ld c,a
+                ld a,(CURRD+22)
+                or a
+                ret z                   ; la sala no tiene mas planos
+                ld (aq_mpg),a
+                ld hl,(CURRD+23)
+                ld a,c
+                cp 3
+                jr c,mp_s
+                ld de,(CURRD+25)
+                ld a,d
+                or e
+                jr z,mp_s               ; no hay plano 3: el 2
+                ex de,hl
+mp_s:           ld (aq_mbl),hl
+                ret
+                ENDIF

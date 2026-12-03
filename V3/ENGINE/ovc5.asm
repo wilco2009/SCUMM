@@ -107,6 +107,8 @@ siu_y:          pop de
 
 ; waitForSentence: espera mientras haya una frase en cola (no congelada) o el script de frases este en uso
 b_waitForSentence:
+                IF DEFINED V4
+                ELSE
                 ld a,(SENTN)
                 or a
                 jr z,ws_e
@@ -134,6 +136,7 @@ ws_wait:        dec de
                 jp break_here
 ws_go:          ld (SPTR),de
                 ret
+                ENDIF
 
 ; checkAndRunSentenceScript (cada fotograma con frases en cola)
 ovc_sent:       ld hl,(VAR_SENTENCE_SCRIPT)
@@ -864,6 +867,11 @@ po_f:           ld a,(hl)
 po_set:         ld (hl),b
                 dec hl
                 ld (hl),c
+                IF DEFINED V4
+                ld de,(VAR_EGO)         ; putOwner(obj, VAR_EGO): el dueno es un actor (own_put se queda con 4 bits)
+                ld hl,OVB_OWNPUT
+                call call_ovb
+                ELSE
                 ld hl,(VAR_EGO)         ; putOwner(obj, VAR_EGO): 0..255
                 ld a,h
                 or a
@@ -872,6 +880,7 @@ po_set:         ld (hl),b
                 ld hl,OBJOWN
                 add hl,bc
                 ld (hl),a
+                ENDIF
                 ld h,b                  ; putClass(obj, UNTOUCHABLE): clase 32 = bit 23
                 ld l,c
                 call cls_ptr
@@ -1080,12 +1089,19 @@ lr_e:           pop bc
                 add hl,de               ; 18 * n
                 ld bc,RBLOB+1
                 add hl,bc
+                IF DEFINED V4
+                ld a,(CURRD+28)         ; V4: la matriz va aparte (pack_data3.matrix_blob): pagina y direccion en la ventana
+                ld (MATPG),a
+                ld de,(CURRD+29)
+                ld (MATP),de
+                ELSE
                 ld (MATP),hl            ; u16 con el tamano de la matriz, y la matriz
                 ld c,(hl)
                 inc hl
                 ld b,(hl)
                 inc hl
                 add hl,bc
+                ENDIF
                 ld a,(hl)               ; numero de objetos
                 inc hl
                 ld (NROBJ),a
@@ -1110,6 +1126,10 @@ lr_e:           pop bc
                 ret z
                 ld a,(RBLOB)
                 ld (NBOXES),a
+                IF DEFINED V4
+                ld hl,OVE_RSCALE        ; BXSC y las ranuras de escala de la sala (overlay E)
+                call call_ove
+                ENDIF
                 jp gt_load
 
 ; gt_load (fase 10d): la tabla de puertas de la sala (ROOMDIR +22 en CURRD: pagina, direccion y bytes; pack_data3.gate_table) a GT_OFF + 1 en
@@ -1123,7 +1143,11 @@ gt_load:        ld a,(WINPG)
                 ld (GT_OFF+WINDOW),a
                 xor a
                 ld (GT_OFF+WINDOW+1),a
+                IF DEFINED V4
+                ld bc,0                 ; v4: sin puertas (ROOMDIR +22 y +25 son los planos 2 y 3 de la mascara: aq_mkdec)
+                ELSE
                 ld bc,(CURRD+25)
+                ENDIF
                 ld hl,(CURRD+23)
                 ld de,GT_OFF+WINDOW+1
 lg_l:           ld a,b
@@ -1247,6 +1271,12 @@ ks_nm:          ld c,(hl)
                 or c
                 jr z,ks_nn
                 push hl
+                IF DEFINED V4
+                ld h,b
+                ld l,c
+                call chk_obj_hl
+                call own_get            ; (conserva DE)
+                ELSE
                 push de
                 ld h,b
                 ld l,c
@@ -1255,6 +1285,7 @@ ks_nm:          ld c,(hl)
                 add hl,de
                 ld a,(hl)
                 pop de
+                ENDIF
                 pop hl
                 or a
                 jr z,ks_c

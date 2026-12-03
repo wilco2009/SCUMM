@@ -11,7 +11,11 @@
 ;
 ; Registros: DE = puntero del script mientras se leen operandos. Los lectores devuelven el valor en BC y usan A y HL.
 
+                IF DEFINED V4
+NSLOT           equ 20          ; V4 (Monkey): el maximo medido hasta la sala 49 es 15; las 4 ranuras menos dejan sitio a las variables altas y a los bits (ver abajo)
+                ELSE
 NSLOT           equ 24          ; ranuras (ScummVM 80; maximo medido en Indy3: 17). El modelo usa las mismas (vmcommon3.NUM_SLOT)
+                ENDIF
 NLOCAL          equ 16          ; locales por ranura (vmcommon3.NUM_LOCAL)
 MAXNEST         equ 15
 MAXCUT          equ 5
@@ -68,6 +72,10 @@ BIGHI           equ $10         ; D5: en una pagina de un script grande que no e
 OVB_PAGE        equ 49          ; overlay B (D4): manejadores con subopcodes, expression, stringOps y la frase
 OVC_PAGE        equ 48          ; overlay C (fase 4b-2: B se llena): sala, recursos y sistema, y lo de la fase 5
 OVD_PAGE        equ 46          ; overlay D (fase 6): geometria de las cajas y caminata
+                IF DEFINED V4
+OVW_PAGE        equ 44          ; V4: pagina de trabajo W (RAM, de la cache): createBoxMatrix (y mas adelante el escalado). Como bloque 1 mientras se usa
+OVE_PAGE        equ 45          ; V4: overlay E (M3: displayDialog con la camara, escalado, matrices de cajas...). Sale de la cache (DP_SKIP0 de dp_cache.inc)
+                ENDIF
 TABPG           equ 15          ; pagina fisica con las tablas frias de DATA.BIN (ROOMDIR, ODIR, OBJROOM, COSTDIR, COSTDIR2)
 HOSTPORT        equ $F1
 MAP_PORT        equ $E7
@@ -99,12 +107,20 @@ NEWNAMES        equ $8E40       ; setObjectName: NNAMES palabras (objeto) y NNAM
 ; ---- estado de la VM: bloque 7, siempre mapeado (FASE3.md, "Mapa de memoria")
 VARS            equ $E000       ; 256 x u16. Tiene que estar en $E000: rd_var hace ld h,$70 / add hl,hl
 OBJST           equ $E200       ; 1000: estado de cada objeto
+                IF DEFINED V4
+OBJOWN          equ $E5E8       ; V4: 500 B, el dueno de cada objeto en un nibble (el de un objeto par en el bajo): el dueno es 0-12 o 15 (OWNER_ROOM). Ver own_get / own_put
+RBLOB           equ $E7DC       ; V4: la sala 39 (blob de 1.992 B) necesita los 500 B que libera OBJOWN
+RB_MAX          equ 2036
+OWNSZ           equ 500         ; bytes de OBJOWN (en DATA.BIN y en las partidas)
+                ELSE
 OBJOWN          equ $E5E8       ; 1000: dueno
+RBLOB           equ $E9D0       ; copia del blob de la sala (hasta RB_MAX bytes); la fase 5 lo pone con load_room_state (C)
+RB_MAX          equ 1536        ; el mayor de Indy3 mide 1.496
+OWNSZ           equ 1000
+                ENDIF
 ; (OBJCLS, 3.000 B, ya no esta en el bloque 7: desde la fase 5 vive en la pagina fria CLS_PG; ver abajo, "fase 5: objetos y clases")
 ; fase 5: el blob de la sala en uso (cajas, matriz y objetos, tal cual lo empaqueta pack_data3.room_blob), la cola de frases y el mapa de
 ; pseudosalas ocupan el sitio que dejo OBJCLS: $E9D0-$F07B; hasta SCRDIR ($F588) quedan 1.282 B libres ($F086-$F587)
-RBLOB           equ $E9D0       ; copia del blob de la sala (hasta RB_MAX bytes); la fase 5 lo pone con load_room_state (C)
-RB_MAX          equ 1536        ; el mayor de Indy3 mide 1.496
 SENTN           equ RBLOB+RB_MAX ; cola de frases: cuantas hay (0-6) y, desde SENTQ, NSENT x SSZ: verbo (1), a (2), b (2), preposicion (1), congelada (1)
 SENTQ           equ SENTN+1
 NSENT           equ 6           ; vmcommon3.NUM_SENTENCE
@@ -122,7 +138,12 @@ NROBJ           equ RMV+4       ; objetos de la sala (0-199)
 MATP            equ RMV+5       ; palabra: la matriz de cajas (su tamano u16 y los bytes), para la fase 6
 CLSSV           equ RMV+7       ; pagina que habia en la ventana mientras se mira OBJCLS
 ODTMP           equ RMV+8       ; 3 bytes: una entrada de ODIR
+                IF DEFINED V4
+MATPG           equ RMV+11      ; V4: pagina de la matriz de cajas (ROOMDIR +28; MATP apunta a ella dentro de la ventana, no a RBLOB)
+RMV_END         equ RMV+12
+                ELSE
 RMV_END         equ RMV+11
+                ENDIF
 ; fase 6 (caminata, overlay D): argumentos de sus entradas, el recurso de la sala cargada, walkdata.point3.y de cada actor (no cabe en su
 ; registro) y las variables de trabajo de geom.asm y walk.asm (GW; ninguna sobrevive a otra entrada en D)
 WKX             equ RMV_END+0   ; palabra con signo: x (adjust_xy y start_walk: entrada y salida)
@@ -158,9 +179,27 @@ OB_WY           equ 10
 OB_DIR          equ 12
 OB_FL           equ 13
 SCRDIR          equ $F588       ; 200 x 3: pagina (0 = no hay; 255 = grande: la direccion es el indice en BIGDIR), direccion
+                IF DEFINED V4
+BIG_N           equ 9           ; V4 (Monkey): 4 globales y hasta 5 locales de mas de una pagina (pack_data3: page 255 en la tabla de locales). BIGDIR pasa al hueco $F540-$F587
+BIGDIR          equ $F540       ; (72 B libres entre SHADOWPAL y SCRDIR)
+                ELSE
+BIG_N           equ 4
 BIGDIR          equ $F7E0       ; 4 x 8: id, paginas, primera pagina, 0, direccion, longitud
+                ENDIF
+                IF DEFINED V4
+; V4 (Monkey): variables de bit (v4 las tiene aparte; el v3 usaba bits de las palabras de VARS). Los scripts usan las palabras 0-38 y un vector que empieza en el bit 3860
+; (palabra 241): BITS (palabras 0-39) y BITS2 (palabras 241-248) en los sitios que dejan las 4 ranuras menos. Las variables 256-359 (EXT) van al final del bloque 4
+BITS2           equ $F7E0       ; 16 B: los bits 3856-3983 (palabras 241-248; SCRDIR acaba en $F7DF)
+BITS            equ $F800       ; 80 B: los bits 0-639 (palabras 0-39). Alineado a 512: bit_addr hace ld h,BITS/512 / add hl,hl
+SLOTS           equ $F850       ; NSLOT x 16
+LOCALS          equ SLOTS+NSLOT*16      ; NSLOT x 32 (NLOCAL 16 x 2: la direccion es ranura x 32); hasta $FBD0 (despues, hasta NEST, 176 B libres)
+VCLR            equ BITS2               ; vm_init pone a 0 desde aqui hasta VMV_END
+EXT             equ $9F00               ; 104 palabras: las variables 256-359 (hasta $9FCF; en el bloque 4, tras STRHEAP: STRMAX 992 en V4)
+                ELSE
 SLOTS           equ $F800       ; NSLOT x 16
 LOCALS          equ $F980       ; NSLOT x NLOCAL x 2
+VCLR            equ SLOTS
+                ENDIF
 NEST            equ $FC80       ; MAXNEST x 4: numero (2), donde, ranura
 CUTDATA         equ $FCC0       ; MAXCUT x 2
 CUTPTR          equ $FCCA       ; MAXCUT x 2: direccion de beginOverride (0 = no hay)
@@ -232,12 +271,28 @@ NBOXES          equ VMV+131     ; cajas cargadas de la sala en uso (load_room_st
 INVSL           equ VMV+132     ; NINV palabras: el objeto de cada ranura de inventario (0: libre)
 VMV_END         equ INVSL+2*NINV ; $FF04
 SC              equ VMV_END     ; 24 B de variables temporales de los manejadores de B (no sobreviven a un script anidado)
+                IF DEFINED V4
+NSTR            equ 41          ; V4 (Monkey): ids de cadena 1-40
+                ELSE
 NSTR            equ 40          ; ids de cadena (vmcommon3.NUM_STRINGS). Fase 9: el dialogo de guardar llega a la 33
+                ENDIF
+                IF DEFINED V4
+STRMAX          equ 992         ; V4: el pico medido de Monkey es 788 B (hasta la sala 49); EXT ocupa $9F00-$9FCF
+                ELSE
 STRMAX          equ 1248        ; bytes del monton (vmcommon3.STR_HEAP): fase 9, el dialogo de guardar y cargar de Indy3 (sala 14) pide ~1.155 B (15 nombres de 51 B...); el monton se fue de $93C9 a $9B20-$9FFF
+                ENDIF
 NVERB           equ 52          ; ranuras de verbo, la 0 incluida (vmcommon3.NUM_VERBS). Fase 9: la escena del vestuario (sala 73) llega a 38 verbos vivos; antes 36
 ; fase 4b-1: cursor, pantalla principal y cadenas (bloque 7; vm_init los pone a 0 menos MAINTOP/MAINH)
+                IF DEFINED V4
+USERPUT         equ VAR_USERPUT         ; V4: _userPut y _cursor.state viven en las variables 53 y 52 (el modelo las copia a ellas tras cada cursorCommand)
+CURSTATE        equ VAR_CURSORSTATE
+CAMLAST         equ SC+24               ; palabra: camera._last (ove_dd: displayDialog espera a que la camara se pare; vm_init lo pone en 160)
+UCLR            equ SC+26               ; (SC+26 queda libre) vm_init pone a 0 desde aqui
+                ELSE
 USERPUT         equ SC+24       ; palabra con signo: _userPut (cursorCommand 3, 4, 7, 8)
 CURSTATE        equ SC+26       ; palabra con signo: _cursor.state (cursorCommand 1, 2, 5, 6)
+UCLR            equ USERPUT
+                ENDIF
 MAINTOP         equ SC+28       ; palabra: roomOps 3 (parte de arriba de la pantalla principal; vmgame3: main_top = 16)
 MAINH           equ SC+30       ; palabra: roomOps 3 (alto; main_h = 144)
 STRLEN          equ SC+32       ; NSTR bytes: longitud de la cadena (con su 0 final); 0 = no existe
@@ -317,11 +372,18 @@ vm_init:        ld (TOPSP),sp
                 ld bc,511
                 ld (hl),0
                 ldir
-                ld hl,SLOTS             ; ranuras, locales, pila de ranuras y de cutscenes, argumentos y variables del nucleo
-                ld de,SLOTS+1
-                ld bc,VMV_END-SLOTS-1
+                ld hl,VCLR              ; ranuras, locales, pila de ranuras y de cutscenes, argumentos y variables del nucleo
+                ld de,VCLR+1
+                ld bc,VMV_END-VCLR-1
                 ld (hl),0
                 ldir
+                IF DEFINED V4
+                ld hl,EXT               ; V4: las variables 256-359
+                ld de,EXT+1
+                ld bc,207
+                ld (hl),0
+                ldir
+                ENDIF
                 ld a,$FF
                 ld (CUR),a
                 ld (CUTIDX),a
@@ -340,6 +402,9 @@ vm_init:        ld (TOPSP),sp
                 ld hl,160               ; game_reset: camara en el centro, sin actores, sin clases de actor
                 ld (CAMCUR),hl
                 ld (CAMDEST),hl
+                IF DEFINED V4
+                ld (CAMLAST),hl
+                ENDIF
                 ld hl,ev_null
                 ld (EVVEC),hl
                 ld hl,ROOMPAL           ; fase 8: paletas de la sala y de la pantalla = identidad
@@ -377,9 +442,9 @@ vi_act:         ex de,hl
                 ld bc,NNAMES*5-1
                 ld (hl),0
                 ldir
-                ld hl,USERPUT           ; fase 4b-1: cursor, cadenas, nombres de actor y verbos a 0 (y la fase 4b-2: mensajes)
-                ld de,USERPUT+1
-                ld bc,TXT_END-USERPUT-1
+                ld hl,UCLR              ; fase 4b-1: cursor, cadenas, nombres de actor y verbos a 0 (y la fase 4b-2: mensajes)
+                ld de,UCLR+1
+                ld bc,TXT_END-UCLR-1
                 ld (hl),0
                 ldir
                 ld hl,ACTNAMES          ; (y, 10n, la paleta de los actores = identidad: ACTPAL va detras de los verbos)
@@ -529,12 +594,15 @@ vm_frame:       ld (TOPSP),sp           ; un fotograma de scummLoop (modo nucleo
                 call vf_add
                 ld hl,VAR_TMR_3
                 call vf_add
+                IF DEFINED V4
+                ELSE
                 ld hl,VARS+78           ; Indy3 PC: variables 39, 40 y 41
                 call vf_add
                 ld hl,VARS+80
                 call vf_add
                 ld hl,VARS+82
                 call vf_add
+                ENDIF
                 ld a,e
                 cp 16
                 jr c,vf_ok
@@ -562,9 +630,16 @@ vf_tk:
 vf_w:           call walk_frame
                 ld a,(CURROOM)          ; fase 5b: moveCamera (overlay C) tras walkActors, con la sala en uso
                 or a
+                IF DEFINED V4
+                jr z,tf_dd
+                ld hl,OVC_MOVECAM
+                call call_ovc
+                jr tf_dd
+                ELSE
                 ret z
                 ld hl,OVC_MOVECAM
                 jp call_ovc
+                ENDIF
 ; fase 6, cada fotograma: walkActors (overlay D) si algun actor de la sala en uso se esta moviendo (si no, ~1.000 T)
 walk_frame:     ld a,(CURROOM)
                 or a
@@ -601,7 +676,11 @@ talk_frame:     ld e,a
                 ld hl,(TALKDLY)
                 ld a,h
                 or l
+                IF DEFINED V4
+                ret z                   ; v4: displayDialog va despues de moveCamera (vm_frame -> tf_dd)
+                ELSE
                 jr z,tf_dd
+                ENDIF
                 bit 7,h
                 jr nz,tf_clr
                 or a
@@ -609,6 +688,13 @@ talk_frame:     ld e,a
                 jr nc,tf_set
 tf_clr:         ld hl,0
 tf_set:         ld (TALKDLY),hl
+                IF DEFINED V4
+                ret                     ; v4: displayDialog va despues de moveCamera (scumm.cpp scummLoop): tf_dd, desde vm_frame
+                ENDIF
+                IF DEFINED V4
+tf_dd:          ld hl,OVE_DD            ; v4: el overlay E mira HAVEMSG, la camara y TALKDLY, llama a displayDialog (B) y actualiza CAMLAST
+                jp call_ove
+                ELSE
 tf_dd:          ld a,(HAVEMSG)
                 or a
                 ret z
@@ -618,6 +704,7 @@ tf_dd:          ld a,(HAVEMSG)
                 ret nz
                 ld hl,OVB_DD
                 jp call_ovb
+                ENDIF
 vf_add:         ld a,(hl)
                 add a,e
                 ld (hl),a
@@ -668,6 +755,19 @@ A_DXF           equ 51
 A_DYF           equ 53
 A_STHR          equ 55
 A_P3X           equ 57
+                IF DEFINED V4           ; v4 (Actor::calcMovementFactor con factores 16.16): reutiliza los campos de la caminata de v3
+A_CURY          equ 31          ; walkdata.cur.y (palabra; en v3 facing y stepx)
+A_DXF4          equ 47          ; walkdata.xDelta (32 bits: deltaXFactor)
+A_DYF4          equ 51          ; deltaYFactor (32 bits)
+A_SCX           equ 55          ; _scalex, _scaley (bytes)
+A_SCY           equ 56
+A_CURX          equ 57          ; walkdata.cur.x (palabra; en v3 el punto 3)
+SCSLOT          equ $8530       ; 20 ranuras de escala (_scaleSlots[1..20]) de 10 B: x1, y1, x2, y2 (palabras), s1, s2 (bytes); $8530-$85F7 (el programa: tras tables_end)
+MKIN            equ SCSLOT+200  ; Dial-A-Pirate (ove_prot): fotogramas en la sala 90 (satura en 255)
+MKDG            equ SCSLOT+201  ; digitos del codigo ya tecleados
+PROTON          equ SCSLOT+202  ; 1 = saltar la proteccion (PROF+255; lo copia ove_init)
+BXSC            equ $8640       ; escala de cada caja (hasta 64 palabras; el bit 15 = ranura), tras ARECT ($8600 + 52)
+                ENDIF
 A_LVX           equ 59          ; ultimas coordenadas validas (v3: adjustXYToBeInBox las reutiliza)
 A_LVY           equ 61
 A_FLAGS         equ 63          ; bit 0 needRedraw, bit 1 costumeNeedsInit, bit 2 ignoreTurns, bit 3 forceClip (clase 21), bit 4 espejo de la clase 20 (NeverClip)
@@ -680,9 +780,18 @@ actor_tmpl:     defb 0                  ; room
                 defw 0                  ; elevation
                 defb 24,8,2,0           ; width, speedx, speedy, ignoreBoxes
                 defb 1,2,3,4,5          ; init, walk, stand, talkStart, talkStop
+                IF DEFINED V4
+                defb 0,0,0              ; animSpeed, destbox, curbox
+                defw 0                  ; walkdata.cur.y
+                defw 0,0,0,0,0,0,0     ; dest x/y, destdir, next x/y, xfrac, yfrac
+                defw 0,0,0,0           ; deltaXFactor, deltaYFactor (32 bits)
+                defb 255,255            ; _scalex, _scaley
+                defw 0,0,0              ; walkdata.cur.x, lastValid x/y
+                ELSE
                 defb 0,0,0,0,1          ; animSpeed, destbox, curbox, wd facing, stepx
                 defw 0,0,0,0,0,0,0,0,0,0,0,0   ; dest x/y, destdir, next x/y, xfrac, yfrac, xadd, yadd, dxf, dyf, step_threshold
                 defw 32000,0,0          ; point3.x, lastValid x/y
+                ENDIF
                 defb 0                  ; flags
 
 ; sucesos para el back-end: EVID = A y los operandos en EVARGS; el que los atiende es EVVEC (en el arnes de PC, un OUT ($F2),A
@@ -924,7 +1033,11 @@ var_wr:         ld a,h
 vw_x:           bit 7,h
                 jr nz,vw_bit
                 bit 6,h
+                IF DEFINED V4
+                jp z,vw_ext
+                ELSE
                 jp z,err_range
+                ENDIF
                 call loc_addr
                 ret c                   ; sin ranura en curso: no se escribe
                 ld (hl),c
@@ -961,7 +1074,11 @@ var_rd:         ld a,h
 vr_x:           bit 7,h
                 jr nz,vr_bit
                 bit 6,h
+                IF DEFINED V4
+                jp z,vr_ext
+                ELSE
                 jp z,err_range          ; variable >= 256, o 0x1000
+                ENDIF
                 call loc_addr
                 jr c,vr_zero
                 ld c,(hl)
@@ -1001,6 +1118,30 @@ loc_addr:       ld a,h                  ; (fase 10d: sin push/pop de; 115 T en v
                 or a
                 ret
 
+                IF DEFINED V4
+; V4: variables 256-359 (EXT). HL = numero (0x0100-0x3FFF sin los bits 0x4000 y 0x8000) -> HL = su palabra; error si no esta
+ext_addr:       ld a,h
+                dec a
+                jp nz,err_range
+                ld a,l
+                cp 104
+                jp nc,err_range
+                add a,a
+                ld l,a
+                ld h,EXT/256
+                ret
+vr_ext:         call ext_addr
+                ld c,(hl)
+                inc hl
+                ld b,(hl)
+                ret
+vw_ext:         call ext_addr
+                ld (hl),c
+                inc hl
+                ld (hl),b
+                ret
+                ENDIF
+
 ; HL = 0x8000 | (v << 4) | bit -> HL = byte de VARS[v] con ese bit, A = mascara (version <= 3: el bit de una variable). Usa DE
 bit_addr:       ld a,l
                 and $0F
@@ -1010,8 +1151,25 @@ bit_addr:       ld a,l
                 add hl,hl
                 add hl,hl
                 ld l,h                  ; v = (palabra >> 4) & 0xFF
+                IF DEFINED V4
+                ld a,l                  ; V4: los bits estan en BITS (palabras 0-39) y BITS2 (241-248), no en las palabras de VARS
+                cp 40
+                jr c,ba_n
+                sub 241
+                cp 8
+                jp nc,err_range
+                add a,a
+                add a,BITS2 mod 256
+                ld l,a
+                ld h,BITS2/256
+                jr ba_m
+ba_n:           ld h,BITS/512
+                add hl,hl
+ba_m:
+                ELSE
                 ld h,VARS/512
                 add hl,hl
+                ENDIF
                 ld a,d
                 cp 8
                 jr c,ba_lo
@@ -1137,6 +1295,31 @@ map_blk0:       push bc                 ; A = pagina fisica -> bloque 0 (solo le
                 pop bc
                 ret
 
+                IF DEFINED V4
+; V4: cuatro overlays (B, C, D, E) con una cola comun (call_ovx). Cada entrada guarda el overlay en uso y deja en A su pagina. Llaman a HL en el
+; overlay, se pueden anidar y vuelven a dejar en el bloque 0 lo que hubiera; conservan DE (y BC a la vuelta). Los flags de salida no valen (pop af)
+call_ovb:       ld a,(OVLCUR)
+                push af
+                ld a,OVB_PAGE
+                jr call_ovx
+call_ovc:       ld a,(OVLCUR)
+                push af
+                ld a,OVC_PAGE
+                jr call_ovx
+call_ovd:       ld a,(OVLCUR)
+                push af
+                ld a,OVD_PAGE
+                jr call_ovx
+call_ove:       ld a,(OVLCUR)
+                push af
+                ld a,OVE_PAGE
+call_ovx:       call map_blk0
+                call jp_hl
+                pop af
+                jp map_blk0
+jp_hl:          jp (hl)
+                include "mofill.inc"
+                ELSE
 ; llama a HL en el overlay B y vuelve a dejar en el bloque 0 lo que hubiera; conserva DE (y BC a la vuelta)
 call_ovb:       ld a,(OVLCUR)
                 push af
@@ -1164,6 +1347,8 @@ call_ovd:       ld a,(OVLCUR)
                 call jp_hl
                 pop af
                 jp map_blk0
+
+                ENDIF
 
 ; box_addr: BC = caja -> C si no hay cajas o la caja es $FF; si no NC y HL = su registro (RBLOB + 1 + 18 * caja). Una caja igual al numero de
 ; cajas cuenta como la ultima; mas alla (o >= 256): E_RANGE. Destruye A, DE (lo usan los overlays B, C y D; antes estaba en C)
@@ -1285,9 +1470,13 @@ wio:            ld h,b
                 ld a,b
                 or c
                 jr z,wio_nf
+                IF DEFINED V4
+                call own_get            ; V4: el dueno en un nibble de OBJOWN
+                ELSE
                 ld hl,OBJOWN
                 add hl,bc
                 ld a,(hl)
+                ENDIF
                 cp OWNER_ROOM
                 jr z,wio_room
                 call inv_find
@@ -1300,6 +1489,28 @@ wio_room:       call obj_index
                 ret
 wio_nf:         ld a,$FF
                 ret
+                IF DEFINED V4
+; V4: el dueno de cada objeto va en un nibble de OBJOWN (el del objeto par en el bajo): el dueno es 0-12 o 15 (OWNER_ROOM). own_get: BC = objeto -> A = dueno.
+; Conserva BC y DE; usa HL. (own_put, el que escribe, esta en el overlay B: ovlb.asm)
+own_get:        ld h,b
+                ld l,c
+                srl h
+                rr l
+                push de
+                ld de,OBJOWN
+                add hl,de
+                pop de
+                ld a,c
+                rra
+                ld a,(hl)
+                jr nc,og_lo
+                rrca
+                rrca
+                rrca
+                rrca
+og_lo:          and $0F
+                ret
+                ENDIF
 
 ; odir: BC = objeto (0..NOBJ-1) -> A = pagina de datos de su OBCD (0: no tiene) y HL = su direccion en la ventana. Conserva BC y DE
 odir:           push bc
@@ -1802,6 +2013,11 @@ rs_big:         ld a,e                  ; grande: la direccion es su indice en B
                 ld d,(hl)
                 ld (APIA),de
                 jr rs_g
+                IF DEFINED V4
+rs_local:       ld hl,OVB_RSLOCAL       ; V4: la busqueda en la tabla de locales (con los locales grandes) esta en el overlay B (ovlb.asm, ovb_rslocal): aqui no cabe
+                call call_ovb
+                jp start_slot_new
+                ELSE
 rs_local:       ld a,(CURRD+9)          ; scripts locales de la sala en uso: n x (id, pagina, direccion)
                 or a
                 jp z,err_noscript
@@ -1835,6 +2051,7 @@ rl_f:           inc hl
                 ld a,WIO_LOCAL
                 ld (APIW),a
                 jp start_slot_new
+                ENDIF
 
 ; stopObjectCode
 stop_object_code:

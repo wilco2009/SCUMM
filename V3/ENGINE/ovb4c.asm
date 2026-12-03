@@ -82,13 +82,23 @@ pm_k4:          ld a,1                  ; center = 1, overhead = 0
                 xor a
                 ld (WRK+W_OVH),a
                 jr pm_l
-pm_k6:          call rd_vw1
+pm_k6:
+                IF DEFINED V4
+                xor a                   ; V4: SO_LEFT, sin parametro: center = overhead = 0
+                ld (WRK+W_CEN),a
+                ld (WRK+W_OVH),a
+                ELSE
+                call rd_vw1
                 ld (WRK+W_H),bc
+                ENDIF
                 jr pm_l
 pm_k7:          ld a,1
                 ld (WRK+W_OVH),a
                 jr pm_l
 pm_ff:          ld (SPTR),de            ; por omision = la copia de trabajo
+                IF DEFINED V4
+                ret                     ; V4 (script_v5.cpp: solo version <= 3): los valores por omision no se guardan
+                ENDIF
                 call slot_def
                 ex de,hl
                 ld hl,WRK
@@ -107,7 +117,11 @@ pm_k15:         ld (PR_STR),de          ; la cadena (con su 0 final y sus codigo
                 call print_free         ; ranura 1: texto suelto
                 jr pm_dflt
 pm_talk:        call actor_talk         ; ranura 0: voz del actor
-pm_dflt:        call slot_def           ; por omision: xpos, ypos, height y color (no right, center ni overhead)
+pm_dflt:
+                IF DEFINED V4
+                ret
+                ENDIF
+                call slot_def           ; por omision: xpos, ypos, height y color (no right, center ni overhead)
                 ex de,hl
                 ld hl,WRK
                 ld bc,4
@@ -397,9 +411,14 @@ cn_n:           inc hl
                 jr z,cn_e
                 call inv_find
                 jr z,cn_have
+
+                IF DEFINED V4
+                call own_get
+                ELSE
                 ld hl,OBJOWN
                 add hl,bc
                 ld a,(hl)
+                ENDIF
                 cp OWNER_ROOM
                 jr nz,cn_e
                 call obj_index
@@ -601,6 +620,10 @@ at_cs:          ld (CHARCOL),a
                 ld (HAVEMSG),a
                 ld l,a
                 ld (VAR_HAVE_MSG),hl
+                IF DEFINED V4
+                ld hl,OVE_CHK           ; v4: actorTalk llama a displayDialog con la espera de la camara (overlay E; no toca CAMLAST)
+                jp call_ove
+                ENDIF
                 ; sigue en displayDialog
 
 ; ---------------------------------------------------------------- displayDialog (cada fotograma, desde talk_frame)

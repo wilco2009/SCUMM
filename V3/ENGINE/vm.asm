@@ -15,6 +15,11 @@ OVB_SHOWACT     equ 15
 OVB_FOLLOW      equ 18
 OVB_PUTACT      equ 21
 OVB_VNAME       equ 24                  ; fase 7
+                IF DEFINED V4
+OVB_RSLOCAL     equ 27                  ; V4: rs_local (ovb_rslocal)
+OVB_OWNPUT      equ 30                  ; V4: BC = objeto, E = dueno
+OVB_RESTART     equ 33                  ; V4: restart (solo en el programa)
+                ENDIF
 OVC_OP          equ 0                   ; entradas del overlay C (ovlc.asm)
 OVC_SENT        equ 3                   ; checkAndRunSentenceScript
 OVC_START       equ 6                   ; startScene (C = sala)
@@ -23,6 +28,23 @@ OVC_SENTADD     equ 12                  ; doSentence desde fuera (APIVERB, APIN,
 OVC_MOVECAM     equ 15                  ; moveCamera (fase 5b)
 OVC_SETPAL      equ 30                  ; 10n: actorOps 11 (ovcpal.asm)
 OVC_PALRST      equ 33                  ; 10n: la paleta del actor IX a la identidad (actorOps 1)
+                IF DEFINED V4
+OVE_CHK         equ 3                   ; displayDialog con la espera de la camara, sin actualizar CAMLAST (lo llama actorTalk, overlay B)
+OVE_INIT        equ 6                   ; borra las ranuras de escala (SCSLOT)
+OVE_RSCALE      equ 9                   ; escala de las cajas y ranuras de la sala (al cargarla) desde el bloque de la matriz
+OVE_INITACT     equ 12                  ; initActor(0) (actorOps 8)
+OVE_UITEXT      equ 24                  ; 10g-3: print en la zona de los verbos (ovd_ui.asm, en el overlay E de V4)
+OVE_SLOTSC      equ 30                  ; getScaleFromSlot (C = ranura, IX = actor) -> HL = escala
+OVE_UIBOX       equ 27                  ; drawBox en la zona de los verbos
+OVE_VWIDTH       equ 39                  ; la anchura en pixeles de un nombre de verbo (ui4w.asm)
+OVE_UIREDRAW    equ 36                  ; la interfaz de Monkey: verbos, frase e inventario en pixeles (ui4.asm)
+OVE_PROT        equ 33                  ; el gancho de la proteccion anticopia de Monkey (Dial-A-Pirate, sala 90)
+OVE_WTADIST     equ 21                  ; walkActorToActor con escala: IX = el otro, IY = el que anda -> HL = distancia
+OVE_MATRIX      equ 18                  ; matrixOps (b_matrixOps del overlay C entra aqui con DE = el puntero del script)
+OVE_SETSC       equ 15                  ; actorOps 17: C = escala
+OVD_SETBOX      equ 21                  ; setBox con setupActorScale: IX = actor, C = caja
+OVE_DD          equ 0                   ; V4: entradas del overlay E (ovle.asm): displayDialog con la espera de la camara
+                ENDIF
 OVD_WALK        equ 0                   ; entradas del overlay D (ovld.asm; fase 6): walkActors
 OVD_ADJUST      equ 3                   ; adjustXYToBeInBox(IX; WKX, WKY) -> WKX, WKY, WKBOX
 OVD_STARTWALK   equ 6                   ; startWalkActor(IX; WKX, WKY, WKDIR)

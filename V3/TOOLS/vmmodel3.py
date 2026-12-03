@@ -81,6 +81,7 @@ class World:
     def __init__(self, directory):
         self.dir = directory
         ix = R.Index(directory)
+        apply_limits(DIS.GAME)                 # Monkey: los limites de ScummVM; Indy3 y Loom: los del Z80 (vmcommon3.py)
         self.index = ix
         self.classes = list(ix.classes)
         self.owner = list(ix.owner)
@@ -163,6 +164,7 @@ class VM(GameMixin):
 
     def reset(self):
         self.vars = [0] * NUM_VARS
+        self.bitvars = bytearray(512)               # v4+: _bitVars (4096 bits, ScummEngine::readVar con 0x8000); en v3 los bits son los de las palabras de vars
         self.slots = [Slot() for _ in range(NUM_SLOT)]
         self.locals = [[0] * NUM_LOCAL for _ in range(NUM_SLOT)]
         self.nest = []
@@ -177,6 +179,7 @@ class VM(GameMixin):
         self.max_slots = 0
         self.resource_mapper = {}
         self.in92 = 0
+        self.mk_dig = 0                                         # Monkey: digitos del codigo de Dial-A-Pirate ya tecleados
         self.pan_on = False
         self.pan_px = 0
         self.vlines, self.vlay, self.wh, self.ytop = 0, 0, 128, 0      # 10k-2: la disposicion de la pantalla del programa (layout)
@@ -218,6 +221,11 @@ class VM(GameMixin):
                 raise VMError(E_RANGE, 'variable %d' % var)
             return self.vars[var]
         if var & 0x8000:
+            if DIS.GAME == 'monkey':
+                var &= 0x7FFF
+                if var >= 4096:
+                    raise VMError(E_RANGE, 'bit %d' % var)
+                return 1 if self.bitvars[var >> 3] & (1 << (var & 7)) else 0
             bit = var & 0xF
             v = (var >> 4) & 0xFF
             return 1 if (self.vars[v] & 0xFFFF) & (1 << bit) else 0
@@ -236,6 +244,15 @@ class VM(GameMixin):
             self.vars[var] = value
             return
         if var & 0x8000:
+            if DIS.GAME == 'monkey':
+                var &= 0x7FFF
+                if var >= 4096:
+                    raise VMError(E_RANGE, 'bit %d' % var)
+                if value:
+                    self.bitvars[var >> 3] |= 1 << (var & 7)
+                else:
+                    self.bitvars[var >> 3] &= ~(1 << (var & 7))
+                return
             bit = var & 0xF
             v = (var >> 4) & 0xFF
             cur = self.vars[v] & 0xFFFF
@@ -614,14 +631,42 @@ class VM(GameMixin):
         else:                                       # endOverride
             self.cut_ptr[self.cut_sp] = 0
             self.cut_script[self.cut_sp] = 0
+            if DIS.GAME == 'monkey':                # script.cpp: if (version >= 4) VAR(VAR_OVERRIDE) = 0
+                self.vars[VAR_OVERRIDE] = 0
 
-    def o_wait(self):                               # Indy3: SO_WAIT_FOR_MESSAGE sin subopcode
+    def o_wait(self):                               # o5_wait. Indy3 (no Mac): SO_WAIT_FOR_MESSAGE sin subopcode
         old = self.ptr - 1
-        if self.vars[VAR_HAVE_MSG]:
-            self.ptr = old
-            self.break_here()
+        if DIS.GAME == 'indy3':
+            if self.vars[VAR_HAVE_MSG]:
+                self.ptr = old
+                self.break_here()
+            return
+        self.opcode = self.fetch_byte()
+        k = self.opcode & 0x1F
+        if k == 1:                                  # SO_WAIT_FOR_ACTOR
+            a = self.deref_actor_safe(self.vb(P1))
+            if a is None or not a.moving:
+                return
+        elif k == 2:                                # SO_WAIT_FOR_MESSAGE
+            if not self.vars[VAR_HAVE_MSG]:
+                return
+        elif k == 3:                                # SO_WAIT_FOR_CAMERA
+            if self.cam['cur'] // 8 == self.cam['dest'] // 8:
+                return
+        elif k == 4:                                # SO_WAIT_FOR_SENTENCE (como o3_waitForSentence)
+            if self.sentence:
+                if self.sentence[-1]['freeze'] and not self.is_script_in_use(self.vars[VAR_SENTENCE_SCRIPT]):
+                    return
+            elif not self.is_script_in_use(self.vars[VAR_SENTENCE_SCRIPT]):
+                return
+        else:
+            raise VMError(E_BADSUB, 'wait %d' % k)
+        self.ptr = old
+        self.break_here()
 
     def o_waitForActor(self):
+        if DIS.GAME != 'indy3':                     # o3_waitForActor: NOP en Loom (no lee operando)
+            return
         old = self.ptr - 1
         a = self.deref_actor(self.vb(P1))
         if a.moving:
@@ -664,7 +709,19 @@ class VM(GameMixin):
         b = s16(self.vw(P1))
         self.jump_relative(f(a, b))
 
-    def o_isEqual(self): self._cmp(lambda a, b: b == a)
+    def o_isEqual(self):
+        if DIS.GAME != 'monkey':
+            return self._cmp(lambda a, b: b == a)
+        var = self.fetch_word()
+        a = s16(self.read_var(var))
+        b = s16(self.vw(P1))
+        # Parches de ScummVM para Monkey EGA (o5_isEqual, kEnhGameBreakingBugFixes y kEnhMinorBugFixes): el script 120 comprueba que la sala sea la 29
+        # y no la 37 (casa de Meathook: sin el parche, mirar el mapa en vez de usar un verbo con el loro da un error fatal) ni la 48 (la orilla de la
+        # isla del Gancho, solo en EGA: animaciones raras)
+        if (self.cur != 0xFF and self.slots[self.cur].number == 120 and var == VAR_ROOM and b == 29
+                and a in (37, 48)):
+            b = a
+        self.jump_relative(b == a)
     def o_isNotEqual(self): self._cmp(lambda a, b: b != a)
     def o_isGreater(self): self._cmp(lambda a, b: b > a)
     def o_isGreaterEqual(self): self._cmp(lambda a, b: b >= a)
@@ -757,6 +814,9 @@ class VM(GameMixin):
         op = self.opcode
         script = self.vb(P1)
         data = self.vararg()
+        # Loom DOS: sin proteccion anticopia el script 201 de la sala 69 pasa a ser el 205 (o5_startScript, !_copyProtection)
+        if DIS.GAME == 'loom' and not self.protection and self.cur_room == 69 and script == 201:
+            script = 205
         self.run_script(script, bool(op & 0x20), bool(op & 0x40), data)
 
     def o_chainScript(self):
@@ -966,13 +1026,13 @@ class VM(GameMixin):
                 break
         self.set_result(closest_obj)
 
-    def o_getActorX(self):
+    def o_getActorX(self):                          # Indy3 (no Mac): byte; los demas, palabra
         self.get_result_pos()
-        self.set_result(self.get_obj_x(self.vb(P1)))
+        self.set_result(self.get_obj_x(self.vb(P1) if DIS.GAME == 'indy3' else self.vw(P1)))
 
     def o_getActorY(self):
         self.get_result_pos()
-        self.set_result(self.get_obj_y(self.vb(P1)))
+        self.set_result(self.get_obj_y(self.vb(P1) if DIS.GAME == 'indy3' else self.vw(P1)))
 
     def o_actorFromPos(self):
         self.get_result_pos()
@@ -1073,16 +1133,37 @@ class VM(GameMixin):
         if not to.in_room():
             return
         if dist == 0xFF:
-            dist = a.width + to.width // 2                 # _scalex = 0xFF
+            if DIS.GAME == 'monkey':                       # v4: con la escala de cada actor (ScummEngine_v5::walkActorToActor)
+                dist = a.scalex * a.width // 0xFF
+                dist += (to.scalex * to.width // 0xFF) // 2
+            else:
+                dist = a.width + to.width // 2             # _scalex = 0xFF
         x, y = to.x, to.y
         x = x + dist if x < a.x else x - dist
-        x, y, _ = self.adjust_xy_to_be_in_box(a, x, y)
+        if DIS.GAME != 'monkey':                           # solo en v3 (version <= 3)
+            x, y, _ = self.adjust_xy_to_be_in_box(a, x, y)
         self.start_walk_actor(a, x, y, -1)
 
     def o_isActorInBox(self):
         a = self.deref_actor(self.vb(P1))
         box = self.vb(P2)
         self.jump_relative(self.check_xy_in_box_bounds(box, a.x, a.y))
+
+    def o_matrixOps(self):
+        """o5_matrixOps (v4): 1 setBoxFlags, 2 setBoxScale, 3 escala por ranura, 4 createBoxMatrix."""
+        self.opcode = self.fetch_byte()
+        k = self.opcode & 0x1F
+        if k in (1, 2, 3):
+            a = self.vb(P1)
+            b = self.vb(P2)
+            if k == 1:
+                self.set_box_flags(a, b)
+            elif k == 2:
+                self.set_box_scale(a, b)
+            else:
+                self.set_box_scale(a, (b - 1) | 0x8000)
+        elif k == 4:
+            self.create_box_matrix()
 
     def o_setBoxFlags(self):
         box = self.vb(P1)
@@ -1146,7 +1227,13 @@ class VM(GameMixin):
             elif k == 16:
                 a.width = self.vb(P1) & 0xFF
             elif k == 17:
-                self.vb(P1); self.vb(P2)
+                i = self.vb(P1)
+                if DIS.GAME == 'monkey':                 # v4 (script_v5.cpp): una sola escala (scalex = scaley); v3: dos y no se usan
+                    a.boxscale = i & 0xFFFF
+                    a.scalex = a.scaley = i & 0xFF
+                    a.need_redraw = True
+                else:
+                    self.vb(P2)
             elif k == 18:
                 pass
             elif k == 19:
@@ -1207,11 +1294,21 @@ class VM(GameMixin):
 
     def o_roomOps(self):
         op = self.op_byte
-        a = self.vw(P1)
-        b = self.vw(P2)
-        self.opcode = self.fetch_byte()
-        k = self.opcode & 0x1F
+        if DIS.GAME == 'monkey':                                # v4 (script_v5.cpp): el subopcode va primero y a, b detras (los bits P1 y P2 son los suyos)
+            self.opcode = self.fetch_byte()
+            k = self.opcode & 0x1F
+            a = b = 0
+            if 1 <= k <= 4:
+                a = self.vw(P1)
+                b = self.vw(P2)
+        else:
+            a = self.vw(P1)
+            b = self.vw(P2)
+            self.opcode = self.fetch_byte()
+            k = self.opcode & 0x1F
         args = [k, a, b]
+        if DIS.GAME == 'monkey' and k in (5, 6):                  # v4: sin a ni b (la traza es [k])
+            args = [k]
         if k == 1:
             half = SCREEN_WIDTH // 2
             width = self.room.width if self.room else SCREEN_WIDTH
@@ -1236,6 +1333,8 @@ class VM(GameMixin):
             args += [self.vb(P1), self.vb(P2)]
             self.opcode = self.fetch_byte()
             args += [self.vb(P2)]
+            if DIS.GAME == 'monkey':                                # setScaleSlot(e - 1, 0, b, a, 0, d, c)
+                self.set_scale_slot(args[5] - 1, 0, args[2], args[1], 0, args[4], args[3])
         elif k == 8:
             args = [k, self.vb(P1), self.vb(P2), self.vb(P3)]
         elif k == 9:
@@ -1332,7 +1431,13 @@ class VM(GameMixin):
         elif k == 13:
             args.append(self.vb(P1))
         elif k == 14:
-            args += [self.vb(P1), self.vb(P2)]
+            if DIS.GAME == 'monkey':                                 # v4: una lista (getWordVararg) de 16 colores del juego de caracteres (script_v5.cpp)
+                args += self.vararg()
+            else:
+                args += [self.vb(P1), self.vb(P2)]
+        if DIS.GAME == 'monkey':                                     # v4+: el estado del cursor y userPut se copian a variables
+            self.vars[VAR_CURSORSTATE] = self.cursor_state & 0xFFFF
+            self.vars[VAR_USERPUT] = self.user_put & 0xFFFF
         self.host(args, op)
 
     # sonido
@@ -1366,9 +1471,10 @@ class VM(GameMixin):
         while True:
             self.opcode = self.fetch_byte()
             if self.opcode == 0xFF:
-                d = st['default']
-                for k in d:
-                    d[k] = st[k]
+                if DIS.GAME != 'monkey':                            # los valores por omision solo se guardan en v3 (script_v5.cpp: _game.version <= 3)
+                    d = st['default']
+                    for k in d:
+                        d[k] = st[k]
                 return
             k = self.opcode & 0xF
             if k == 0:
@@ -1383,14 +1489,19 @@ class VM(GameMixin):
                 st['center'] = True
                 st['overhead'] = False
             elif k == 6:
-                st['height'] = self.vw(P1)
+                if DIS.GAME == 'monkey':                            # SO_LEFT en v4: sin parametro
+                    st['center'] = False
+                    st['overhead'] = False
+                else:
+                    st['height'] = self.vw(P1)
             elif k == 7:
                 st['overhead'] = True
             elif k == 15:
                 raw = self.read_raw_string()
                 self.print_string(slot, raw)
-                d = st['default']
-                d['xpos'], d['ypos'], d['height'], d['color'] = st['xpos'], st['ypos'], st['height'], st['color']
+                if DIS.GAME != 'monkey':
+                    d = st['default']
+                    d['xpos'], d['ypos'], d['height'], d['color'] = st['xpos'], st['ypos'], st['height'], st['color']
                 return
             else:
                 raise VMError(E_BADSUB, 'decodeParseString %d' % k)
@@ -1558,7 +1669,7 @@ class VM(GameMixin):
                         raise VMError(E_RANGE, 'demasiados verbos')
                 vs = self.verbs[slot]
                 vs.verbid = verb
-                vs.color, vs.hicolor, vs.dimcolor = 2, 14, 8
+                vs.color, vs.hicolor, vs.dimcolor = 2, (0 if DIS.GAME == 'monkey' else 14), 8      # script_v5.cpp: hicolor = (version == 3) ? 14 : 0
                 vs.type, vs.curmode, vs.saveid, vs.key, vs.center, vs.imgindex = 0, 0, 0, 0, 0, 0
                 vs.name = b''
             elif k == 16:
@@ -1718,7 +1829,7 @@ class VM(GameMixin):
 
     SAVE_SKIP = frozenset(['pan_on', 'pan_px', 'vlines', 'vlay', 'wh', 'ytop', 'cur_py', 'w', 'seed', 'protection', 'soundcard', 'sound_mode', 'trace', 'snd_log', 'at_events', 'saves', 'real_saves',
                            'frame', 'insn', 'max_slots', 'pending', 'mouse', 'vmouse', 'res', 'op_byte', 'opcode', 'room', 'stack',
-                           'code', 'ptr', 'in92'])
+                           'code', 'ptr', 'in92', 'mk_dig'])
     # 10m: formato logico y versionado (ovc9.asm, como saveload.cpp de ScummVM): la cabecera lleva la version; la instantanea es logica (scripts
     # por numero, donde y desplazamiento: vm.slot[].offs; sin direcciones ni caches). Un campo anadido en una version posterior va aqui con su valor
     # por omision (el Z80 lo pone a 0 al cargar una partida anterior); una partida de otro formato no se carga (5)
@@ -1829,7 +1940,7 @@ class VM(GameMixin):
         v = self.vars
         v[VAR_TIMER] = delta
         v[VAR_TIMER_TOTAL] = s16(v[VAR_TIMER_TOTAL] + delta)
-        for i in (VAR_TMR_1, VAR_TMR_2, VAR_TMR_3) + VARS_INDY3_TIMERS:
+        for i in (VAR_TMR_1, VAR_TMR_2, VAR_TMR_3) + (() if DIS.GAME == 'monkey' else VARS_INDY3_TIMERS):   # 39-41 son del Indy3 (en v4 la 39 es VAR_DEBUGMODE: tiene que quedarse a 0)
             v[i] = s16(v[i] + delta)
         real = delta
         if delta > 15:
@@ -1939,6 +2050,10 @@ def run_scenario(world, lines, protection=True, soundcard=0):
                 raise ValueError(ln)
         except VMError as e:
             vm.trace.append('ERR %d' % e.code)
+            if os.environ.get('SCUMM_ERRMSG'):
+                print('ERRMSG', getattr(vm, 'scn', ''), e, file=sys.stderr)
+                if os.environ.get('SCUMM_ERRMSG') == '2':
+                    import traceback; traceback.print_exc(limit=-6, file=sys.stderr)
             out += vm.trace
             return out, vm
         except Halt:
@@ -1955,6 +2070,15 @@ def run_scenario(world, lines, protection=True, soundcard=0):
 def protection_hook(vm):
     """Proteccion anticopia (sala 92): sin ella (protection = False), Var[57] = 1 a los 30 fotogramas, que es lo que
     pone el script local 204 al acertar los cuatro simbolos."""
+    if DIS.GAME == 'monkey':                                    # Dial-A-Pirate (sala 90, script 152): sin proteccion se teclean los 4 digitos del codigo (Var[266]) por Var[105]
+        if vm.cur_room == 90 and not vm.protection:
+            vm.in92 += 1
+            if vm.in92 > 30 and s16(vm.vars[105]) == -1 and vm.vars[266] and vm.mk_dig < 4:
+                vm.vars[105] = (vm.vars[266] // 10 ** (3 - vm.mk_dig)) % 10
+                vm.mk_dig += 1
+        else:
+            vm.in92 = vm.mk_dig = 0
+        return
     if vm.cur_room == 92:
         vm.in92 += 1
         if not vm.protection and vm.in92 > 30:
@@ -1969,6 +2093,13 @@ NO_RANDOM_VARS = set(range(24, 39)) | {VAR_ROOM, VAR_EGO, VAR_TIMER, VAR_TIMER_T
                                        VAR_CAMERA_MAX_X, VAR_MUSIC_TIMER, VAR_ACTOR_RANGE_MIN, VAR_ACTOR_RANGE_MAX}
 
 
+def z80_var_ok(v):
+    """Las variables que guarda el Z80 de V4 (vm_core.asm): 0-359 (las que usa Monkey)."""
+    if DIS.GAME == 'monkey' and v in (VAR_CURSORSTATE, VAR_USERPUT):             # en el Z80 son el estado del cursor y userPut: no se ponen a mano
+        return False
+    return v < 256 or DIS.GAME != 'monkey' or v <= 359
+
+
 def boot_snapshot(world):
     """Ordenes de escenario (SETVAR, PSEUDO, STRING, OWNER, STATE, CLASS, ACTOR) que dejan el estado que tiene el juego
     justo despues de arrancar y llegar al pasillo (sala 1): sin ese estado, los scripts de sala fallan porque faltan
@@ -1976,12 +2107,13 @@ def boot_snapshot(world):
     key = id(world)
     if key in _SNAPSHOTS:
         return _SNAPSHOTS[key]
-    vm, first = run_boot(world, 1500, 1)
-    if 1 not in first:
-        raise RuntimeError('el arranque no llega a la sala 1')
+    vm, first = run_boot(world, 3000 if DIS.GAME == 'monkey' else 1500, 1)
+    boot_room = 33 if DIS.GAME == 'monkey' else 1            # Monkey: tras Dial-A-Pirate (sala 90) llega a la sala 33
+    if boot_room not in first:
+        raise RuntimeError('el arranque no llega a la sala %d' % boot_room)
     lines = []
     for v, val in enumerate(vm.vars):
-        if val and v not in (VAR_ROOM, VAR_ROOM_RESOURCE, VAR_HAVE_MSG, VAR_TIMER, VAR_TIMER_TOTAL, VAR_CAMERA_POS_X,
+        if val and z80_var_ok(v) and v not in (VAR_ROOM, VAR_ROOM_RESOURCE, VAR_HAVE_MSG, VAR_TIMER, VAR_TIMER_TOTAL, VAR_CAMERA_POS_X,
                              VAR_VIRT_MOUSE_X, VAR_VIRT_MOUSE_Y, VAR_MOUSE_X, VAR_MOUSE_Y, VAR_TALK_ACTOR, VAR_LAST_SOUND,
                              VAR_OVERRIDE, VAR_MUSIC_TIMER, VAR_TIMER_NEXT):
             lines.append('SETVAR %d %d' % (v, val))
@@ -2097,6 +2229,7 @@ CORE_OPS = {
     # fase 5: salas, objetos y frases
     'loadRoom', 'loadRoomWithEgo', 'pseudoRoom', 'startObject', 'getVerbEntrypoint', 'drawObject', 'pickupObject', 'findObject',
     'isActorInBox', 'setBoxFlags', 'doSentence', 'waitForSentence',
+    'matrixOps',                                        # v4 (Monkey): subopcodes 1-3 en el overlay E del Z80 (ove_matrix); el 4 (createBoxMatrix) esta pendiente
     # fase 6: caminata
     'walkActorTo', 'walkActorToObject', 'walkActorToActor', 'waitForActor',
 }
@@ -2146,6 +2279,8 @@ class CoreVM(VM):
     def execute(self, op):
         self.op_byte = op
         name = DIS.NAMES[op]
+        if name == 'invalid':                                   # v4: 0x3B / 0xBB / 0x4C no existen (el Z80: err_badop)
+            raise VMError(E_BADOP, 'opcode %02X' % op)
         if name in CORE_OPS:
             return VM.execute(self, op)
         self.opcode = op
@@ -2344,14 +2479,15 @@ class CoreVM(VM):
         v = self.vars
         v[VAR_TIMER] = delta
         v[VAR_TIMER_TOTAL] = s16(v[VAR_TIMER_TOTAL] + delta)
-        for i in (VAR_TMR_1, VAR_TMR_2, VAR_TMR_3) + VARS_INDY3_TIMERS:
+        for i in (VAR_TMR_1, VAR_TMR_2, VAR_TMR_3) + (() if DIS.GAME == 'monkey' else VARS_INDY3_TIMERS):   # 39-41 son del Indy3 (en v4 la 39 es VAR_DEBUGMODE: tiene que quedarse a 0)
             v[i] = s16(v[i] + delta)
         real = delta
         if delta > 15:
             delta = 15
         self.decrease_script_delay(delta)
         self.talk_delay = max(0, self.talk_delay - delta)       # fase 4b-2: mensajes (como VM.step_frame)
-        self.display_dialog()
+        if DIS.GAME != 'monkey':                                # v1-v3: displayDialog va aqui; en v4 despues de moveCamera (scumm.cpp scummLoop)
+            self.display_dialog()
         self.process_input()                                    # fase 7: un suceso de entrada por fotograma (INEV del Z80)
         self.vars[VAR_CAMERA_POS_X] = s16(self.cam['cur'])      # (update_scumm_vars: de lo demas, solo estas y el raton)
         self.vars[VAR_HAVE_MSG] = self.have_msg
@@ -2366,10 +2502,16 @@ class CoreVM(VM):
         if self.cur_room != 0:                                  # fase 6: walkActors; fase 5b: moveCamera (updateObjectStates no esta en el nucleo: el Z80 mira OBJST vivo)
             self.walk_actors()
             self.move_camera()
+        if DIS.GAME == 'monkey':
+            self.display_dialog()
+            self.cam['last'] = self.cam['cur']                  # camera._last: el overlay E del Z80 (ove_dd) lo actualiza tras displayDialog
         self.update_pan_px()                                    # fase 9: la ventana movil (cam_update del programa)
 
     def digest(self):
-        v = crc16(b''.join(struct.pack('<H', x & 0xFFFF) for x in self.vars))
+        vb = b''.join(struct.pack('<H', x & 0xFFFF) for x in self.vars)
+        if DIS.GAME == 'monkey':                                # el Z80 guarda las variables altas y los bits aparte (vm_core.asm: EXT1, EXT2, BITS); el arnes los pone en este orden
+            vb = vb.ljust(1600, b'\0') + bytes(self.bitvars)
+        v = crc16(vb)
         lc = crc16(b''.join(struct.pack('<H', x & 0xFFFF) for loc in self.locals for x in loc))
         k = crc16(b''.join(struct.pack('<H', x & 0xFFFF) for x in self.cut_data) + bytes(x & 0xFF for x in self.cut_script))
         sl = []
@@ -2386,6 +2528,8 @@ class CoreVM(VM):
         # estado de la capa de juego que ya tiene el Z80 (fase 4a): A actores, O estados+duenos+clases, I inventario, N nombres
         # nuevos de objeto, M mensaje (haveMsg, talkDelay, keepText, sala, ultimo sonido), C camara (los mismos campos que game_digest)
         a = crc16(b''.join(x.pack() for x in self.actors))
+        if os.environ.get('SCUMM_DUMPACT'):
+            print('ACTM:' + ' '.join(x.pack().hex() for x in self.actors), file=sys.stderr)
         o = crc16(bytes(x & 0xFF for x in self.gstate) + bytes(self.owner)
                   + b''.join(struct.pack('<I', c & 0xFFFFFF) for c in self.classes))
         inv = crc16(b''.join(struct.pack('<H', x) for x in self.inventory))
@@ -2422,7 +2566,7 @@ class CoreVM(VM):
             b += struct.pack('<HBBBBBBhhB', o.obj_nr, o.x // 8, o.y // 8, o.width // 8, o.height // 8, o.parent, o.parentstate,
                              o.walk_x, o.walk_y, o.actordir)
         for bx in self.boxes:
-            b += struct.pack('<8hBB', *bx)
+            b += struct.pack('<8hBB', *bx[:10])         # (la escala de v4, bx[10], aun no va en el blob del Z80: M3-3)
         return crc16(b)
 
     def resmap_crc(self):
@@ -2586,6 +2730,8 @@ def run_scenario_core(world, lines):
                 vm.classes[int(p[1])] = int(p[2], 16)
             elif cmd == 'INV':                          # inventory[k] = obj (el arnes del Z80 escribe en la misma tabla)
                 vm.inventory[int(p[1])] = int(p[2])
+            elif cmd == 'MATRIX':                       # (v4) el crc de la matriz de cajas de la sala en uso
+                vm.trace.append('X %04X' % crc16(vm.matrix))
             elif cmd == 'ACTORSET':                     # ACTORSET n sala x y traje visible: campos a mano, sin efectos
                 a = vm.actors[int(p[1])]
                 a.room, a.x, a.y, a.costume, a.visible = int(p[2]) & 0xFF, s16(int(p[3])), s16(int(p[4])), int(p[5]), bool(int(p[6]))
@@ -2608,6 +2754,9 @@ def run_scenario_core(world, lines):
                 vm.abort_cutscene()
             elif cmd == 'USERPUT':                      # USERPUT u c: _userPut y _cursor.state a mano (fase 7)
                 vm.user_put, vm.cursor_state = int(p[1]), int(p[2])
+                if DIS.GAME == 'monkey':                # en el Z80 de V4 son las variables 53 y 52
+                    vm.vars[VAR_USERPUT] = vm.user_put & 0xFFFF
+                    vm.vars[VAR_CURSORSTATE] = vm.cursor_state & 0xFFFF
             elif cmd == 'INPUT':                        # INPUT area valor modo: runInputScript tal cual (fase 7)
                 vm.cur = 0xFF
                 vm.run_input_script(int(p[1]), s16(int(p[2])), int(p[3]) if len(p) > 3 else 0)
@@ -2628,12 +2777,18 @@ def run_scenario_core(world, lines):
                 delta, n = int(p[1]), int(p[2])
                 for _ in range(n):
                     vm.frame += 1
+                    if DIS.GAME == 'monkey':                           # el gancho de la proteccion (ml_nv del programa; en el arnes lo llama el Z80: OVE_PROT)
+                        protection_hook(vm)
                     vm.step_frame(delta)
                     vm.trace.append(vm.digest())
             else:
                 raise ValueError(ln)
         except VMError as e:
             vm.trace.append('ERR %d' % e.code)
+            if os.environ.get('SCUMM_ERRMSG'):
+                print('ERRMSG', getattr(vm, 'scn', ''), e, file=sys.stderr)
+                if os.environ.get('SCUMM_ERRMSG') == '2':
+                    import traceback; traceback.print_exc(limit=-6, file=sys.stderr)
             out += vm.trace
             return out, vm
         out += vm.trace
@@ -2659,6 +2814,18 @@ def set_room_core(vm, rn, boxes):
             bx, mat = r.boxes()
             vm.boxes = [list(b) for b in bx]
             vm.matrix = bytes(mat)
+            if DIS.GAME == 'monkey':                              # como load_room (vmgame3): la escala de cada caja
+                ex = vm.w.index.extra.get(rn, {})
+                for k, sc in enumerate(ex.get('box_scale', [])):
+                    vm.boxes[k].append(sc)
+                for b in vm.boxes:
+                    if len(b) < 11:
+                        b.append(255)
+                sa = ex.get('scale_slots', b'')                   # y las ranuras 1-4 del bloque SA
+                for i in range(min(4, len(sa) // 8)):
+                    s1, y1, s2, y2 = struct.unpack_from('<4H', sa, 8 * i)
+                    if s1 or y1 or s2 or y2:
+                        vm.set_scale_slot(i + 1, 0, y1, s1, 0, y2, s2)
         vm.reset_room_objects()
 
 
@@ -2693,7 +2860,7 @@ def init_lines_core(rng, world, room=None, ign=None):
     unos duenos de objeto (OWNER) y el inventario (INV) con esos objetos."""
     lines = ['INIT'] + [ln for ln in boot_snapshot(world) if ln.startswith(('SETVAR ', 'PSEUDO '))]
     for v in range(NUM_VARS):
-        if v not in NO_RANDOM_VARS and rng.random() < 0.02:
+        if v not in NO_RANDOM_VARS and z80_var_ok(v) and rng.random() < 0.02:
             lines.append('SETVAR %d %d' % (v, rng.choice([0, 1, 1, 2, 3, 4, 5, 8, 10, 15, 255])))
     rooms = [room, room, room, 0, 5] if room else [0, 0, 1, 5]
     for n in range(NUM_ACTORS):
@@ -2727,6 +2894,9 @@ def make_scenarios_core(world, seeds=1, rooms=None, scripts=True, objects=True):
         rng = random.Random(5000 + seed)
         for rn in rlist:
             r = world.rooms[rn]
+            if DIS.GAME == 'monkey' and rn == 90:              # Dial-A-Pirate: la proteccion saltada teclea sola el codigo (OPT proteccion 0)
+                sc.append(('cprot90.s%d' % seed, ['INIT', 'OPT proteccion 0', 'SETVAR 266 3057', 'SETVAR 105 -1', 'ROOM 90', 'FRAMES 1 20', 'FRAMES 1 15'] +
+                           ['FRAMES 1 3', 'SETVAR 105 -1'] * 5 + ['FRAMES 1 3', 'SETVAR 266 9021', 'SETVAR 105 -1', 'FRAMES 1 4']))
             rb = lambda: 'ROOM %d%s' % (rn, ' 1' if rng.random() < 0.5 else '')      # con cajas o sin ellas
             sc.append(('croom%02d.s%d' % (rn, seed), init_lines_core(rng, world, rn) + [
                 rb(), 'ENTRY %d' % rn, 'FRAMES 4 30', 'FRAMES 40 2', 'ABORT', 'FRAMES 4 10', 'EXIT %d' % rn, 'FRAMES 4 10']))
@@ -2798,6 +2968,19 @@ def make_scenarios_core(world, seeds=1, rooms=None, scripts=True, objects=True):
                                       'FRAMES %d %d' % (wr_.choice([1, 4, 6, 15]), wr_.choice([1, 3, 10, 25, 60]))]
                         lines.append('FRAMES 4 100')
                     sc.append(('cwlk%02d.%d.s%d' % (rn, t, seed), lines))
+                if DIS.GAME == 'monkey' and nbx > 1:               # M3-3: createBoxMatrix (matrixOps 4) tras cambiar banderas de caja (invisibles...), y luego clics
+                    wm_ = random.Random(9000 + 100 * seed + rn)
+                    for t in range(3 if rn in WALK_ROOMS else 1):
+                        lines = init_lines_core(wm_, world, rn, False) + ['SETVAR %d %d' % (VAR_EGO, ego), 'ROOM %d 1' % rn]
+                        mx = ''.join('3001%02x%02x' % (wm_.randrange(nbx), wm_.choice([0x80, 0, 0x40, 0x80])) for _ in range(wm_.randrange(0, 4)))
+                        lines.append('CODE ' + mx + '30040000'[:6])
+                        lines.append('MATRIX')
+                        x0, y0 = VS.walk_point(wm_, bxs, r.width, wild=0)
+                        lines.append('CODE ' + VS.make_walk_code(wm_, ctx, 0, [(ego, 1, x0, y0)]).hex())
+                        for c in range(wm_.randrange(3, 6)):
+                            lines += ['CODE ' + VS.click_code(wm_, ctx, ego).hex(), 'FRAMES %d %d' % (wm_.choice([1, 4, 6]), wm_.choice([5, 20, 80]))]
+                        lines.append('FRAMES 4 150')
+                        sc.append(('ccbm%02d.%d.s%d' % (rn, t, seed), lines))
             if nbx:                                                # fase 7: la entrada (clics, teclas, ESC, boton derecho) con los verbos de Indy3 puestos (script 96)
                 wi_ = random.Random(8000 + 100 * seed + rn)        # (generador aparte)
                 for t in range(6 if rn in WALK_ROOMS else 2):
@@ -3000,10 +3183,12 @@ def main():
     if cmd == 'scenarios-core':
         seeds = int(args[3]) if len(args) > 3 else 1
         rooms = [int(x) for x in args[4].split(',')] if len(args) > 4 else None
-        sc = make_scenarios_core(world, seeds, rooms) + make_synth_scenarios(world, seeds)
+        sc = make_scenarios_core(world, seeds, rooms) + ([] if DIS.GAME == 'monkey' else make_synth_scenarios(world, seeds))   # (los sinteticos son bytecode de v3: el generador no conoce el de v4)
         errs = skipped = 0
         with open(os.path.join(out, 'scenarios.txt'), 'w') as fs, open(os.path.join(out, 'expected.txt'), 'w') as fe:
             for name, lines in sc:
+                if os.environ.get('SCUMM_DUMPACT'):
+                    print('SCN ' + name, file=sys.stderr)
                 trace, vm = run_scenario_core(world, lines)
                 if trace and trace[-1].startswith('ERR'):
                     errs += 1

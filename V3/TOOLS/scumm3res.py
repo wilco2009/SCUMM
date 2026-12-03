@@ -43,11 +43,54 @@ def load(path):
 
 NUM_GLOBAL_SCRIPTS = 200          # ScummEngine_v4::readMAXS: _numGlobalScripts
 
+# Juego de los datos: 'indy3' o 'loom' (los dos son ScummEngine_v3old). Lo detecta Index por el tamano de las tablas del indice (Indy3 EGA:
+# 129 trajes y 84 sonidos; Loom EGA: 200 y 80) o lo fija la variable de entorno SCUMM3_GAME. Al crear un Index se avisa a los modulos que
+# leen bytecode (scumm3dis.set_game), porque ScummVM decodifica distinto algunos opcodes segun el juego (_game.id == GID_INDY3).
+GAMES = ('indy3', 'loom', 'monkey')
+ON_GAME = []
+
+
+def detect_game(n_costumes, n_sounds):
+    g = os.environ.get('SCUMM3_GAME')
+    if g:
+        if g not in GAMES:
+            raise ValueError('SCUMM3_GAME=%s: no es %s' % (g, '/'.join(GAMES)))
+        return g
+    return 'loom' if (n_costumes, n_sounds) == (200, 80) else 'indy3'
+
+
+def detect_game_v4():
+    g = os.environ.get('SCUMM3_GAME')
+    return g if g else 'monkey'
+
+
+_scumm4v3 = None
+
+
+def _v4_tools():
+    """Carga V4/TOOLS/scumm4v3.py (el formato v4 visto como v3) la primera vez."""
+    global _scumm4v3
+    if _scumm4v3 is None:
+        d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'V4', 'TOOLS')
+        if d not in sys.path:
+            sys.path.insert(0, d)
+        import scumm4v3
+        _scumm4v3 = scumm4v3
+    return True
+
 
 class Index:
-    """00.LFL de v3old (ScummEngine_v3old::readIndexFile y ScummEngine_v4::readGlobalObjects)."""
+    """00.LFL de v3old (ScummEngine_v3old::readIndexFile y ScummEngine_v4::readGlobalObjects).
+
+    Con una carpeta de SCUMM v4 (000.LFL y DISKnn.LEC: Monkey Island 1 EGA) devuelve en su lugar V4/TOOLS/scumm4v3.V3View, que da lo mismo con
+    las salas y los recursos traducidos al formato de v3 (juego 'monkey')."""
 
     TYPES = ('room', 'costume', 'script', 'sound')
+
+    def __new__(cls, directory):
+        if _v4_tools() and _scumm4v3.is_v4(directory):
+            return _scumm4v3.V3View(directory, detect_game_v4(), ON_GAME)
+        return super().__new__(cls)
 
     def __init__(self, directory):
         self.dir = directory
@@ -78,6 +121,9 @@ class Index:
             p += 2 * k
             self.res[t] = [(f, None if o == 0xFFFF else o) for f, o in zip(files, offs)]
         self.end = p
+        self.game = detect_game(len(self.res['costume']), len(self.res['sound']))
+        for f in ON_GAME:
+            f(self.game)
         self._files = {}
 
     def file(self, num):
@@ -202,12 +248,14 @@ def decode_strips(b, smap, nstrips, height):
     return img, smap_len
 
 
-def decode_mask(b, zp, nstrips, height):
-    """Plano de mascara (zplane 1): mask[y][strip] = byte (bit 7 = el pixel de la izquierda). Devuelve (mask, bytes)."""
+def decode_mask(b, zp, nstrips, height, tbl=0):
+    """Plano de mascara (zplane 1): mask[y][strip] = byte (bit 7 = el pixel de la izquierda). Devuelve (mask, bytes).
+    tbl = donde empieza la tabla de desplazamientos de las tiras: 0 en v3 (Gdi::decodeMask, GF_OLD_BUNDLE) y 2 en v4 (GF_SMALL_HEADER sin
+    GF_OLD_BUNDLE: el plano empieza con un u16, el desplazamiento al plano siguiente; sin saltarlo la mascara de Monkey salia una tira (8 px) corrida)."""
     mask = [[0] * nstrips for _ in range(height)]
-    end = zp + 2 * nstrips
+    end = zp + tbl + 2 * nstrips
     for s in range(nstrips):
-        off = u16(b, zp + 2 * s)
+        off = u16(b, zp + tbl + 2 * s)
         if off == 0:
             continue
         src = zp + off
@@ -246,6 +294,7 @@ class Room:
         if self.width == 1793:                       # WORKAROUND de ScummVM: sala 64 de Indy3 DOS/EGA 1.0
             self.width = 320
         self.image_off = u16(b, 0x0A)
+        self.mtbl = 2 if getattr(ix, 'game', '') == 'monkey' else 0     # tabla de las tiras de la mascara (decode_mask)
         self.num_objects = b[20]
         self.box_off = u16(b, 0x15)
         self.num_sounds = b[23]
@@ -348,8 +397,49 @@ class Room:
         ns = self.width // 8
         img, n_img = decode_strips(b, self.image_off, ns, self.height)
         zp = self.image_off + u16(b, self.image_off)
-        mask, n_mask = decode_mask(b, zp, ns, self.height)
+        mask, n_mask = decode_mask(b, zp, ns, self.height, self.mtbl)
         return img, n_img, mask, n_mask
+
+    def plane_offsets(self, base):
+        """Desplazamientos (absolutos en el fichero) de los planos de mascara de la imagen que empieza en `base` (la sala o un objeto): en v3 uno solo; en v4
+        (Gdi::getZPlanes, GF_SMALL_HEADER) el primero esta en base + u16(base) y cada plano empieza con un u16: el desplazamiento al siguiente (0 en el ultimo)."""
+        b = self.file
+        zp = base + u16(b, base)
+        out = [zp]
+        if self.mtbl:
+            while len(out) < 3 and zp + 2 <= len(b):
+                off = u16(b, zp)
+                if not off or zp + off + 2 > len(b):
+                    break
+                zp += off
+                out.append(zp)
+        return out
+
+    def mask_planes(self):
+        """Numero de planos de mascara de la sala (1 si no hay mas)."""
+        return len(self.plane_offsets(self.image_off))
+
+    def room_mask(self, plane=1):
+        """Mascara del plano `plane` (1..) de la sala: mask[y][strip]; ceros si el plano no existe."""
+        offs = self.plane_offsets(self.image_off)
+        ns = self.width // 8
+        if plane > len(offs):
+            return [[0] * ns for _ in range(self.height)]
+        try:
+            return decode_mask(self.file, offs[plane - 1], ns, self.height, self.mtbl)[0]
+        except IndexError:
+            return [[0] * ns for _ in range(self.height)]
+
+    def object_mask(self, o, plane=1):
+        """Mascara del plano `plane` de un objeto con imagen (ver object_image); ceros si el plano no existe."""
+        ns = o.width // 8
+        offs = self.plane_offsets(o.obim)
+        if plane > len(offs):
+            return [[0] * ns for _ in range(o.height)]
+        try:
+            return decode_mask(self.file, offs[plane - 1], ns, o.height, self.mtbl)[0]
+        except IndexError:
+            return [[0] * ns for _ in range(o.height)]
 
     def object_image(self, o):
         """Imagen del objeto (o None si no tiene): (img, bytes, mask, bytes de mascara)."""
@@ -364,7 +454,7 @@ class Room:
             return None                              # (assertRange de drawStrip: ScummVM tampoco lo dibujaria)
         img, n_img = decode_strips(b, o.obim, ns, o.height)
         zp = o.obim + u16(b, o.obim)
-        mask, n_mask = decode_mask(b, zp, ns, o.height)
+        mask, n_mask = decode_mask(b, zp, ns, o.height, self.mtbl)
         return img, n_img, mask, n_mask
 
     def entry_script(self):

@@ -509,6 +509,9 @@ hbo_end:        xor a
                 ld hl,CUTSCR
                 add hl,bc
                 ld (hl),a
+                IF DEFINED V4
+                ld (VAR_OVERRIDE),a     ; v4 (script.cpp): endOverride pone VAR_OVERRIDE a 0 (solo el byte bajo: vale 0 o 1)
+                ENDIF
                 ret
 
 ; ---- expression: en el overlay B

@@ -25,8 +25,10 @@ Lo que el modelo no tiene (es del anfitrion, no cambia lo que ve un script):
   - sonido: ver "Sonido" mas abajo.
 """
 import math
+import os
 import struct
 
+import scumm3dis as DIS
 from vmcommon3 import *
 
 # fotogramas "redirigidos" del actor (CHORE_REDIRECT_*)
@@ -93,6 +95,7 @@ class Actor:
             self.facing = 180
         self.elevation = 0
         self.width = 24
+        self.boxscale = self.scalex = self.scaley = 0xFF          # v4 (Actor::initActor): _boxscale = _scaley = _scalex = 0xFF
         self.talk_color = 15
         self.target_facing = self.facing
         self.last_valid = (0, 0)
@@ -122,7 +125,17 @@ class Actor:
         w = lambda v: struct.pack('<H', v & 0xFFFF)
         b = lambda v: bytes([v & 255])
         flags = (1 if self.need_redraw else 0) | (2 if self.costume_needs_init else 0) | (4 if self.ignore_turns else 0)
-        flags |= (8 if self.force_clip else 0) | (16 if self.vm.classes[self.num] & (1 << (CLASS_NEVER_CLIP - 1)) else 0)  # 10k-3: el Z80 espeja la clase 20 en el bit 4
+        flags |= (8 if self.force_clip else 0) | (16 if self.num >= 1 and self.vm.classes[self.num] & (1 << (CLASS_NEVER_CLIP - 1)) else 0)  # 10k-3: el Z80 espeja la clase 20 en el bit 4
+        if DIS.GAME == 'monkey':                         # v4: wd_cur en lugar de facing/stepx y del punto 3; dxf y dyf de 32 bits (16.16) y las escalas en lugar de xadd, yadd, umbral
+            return (b(self.room) + w(self.x) + w(self.y) + w(self.costume) + w(self.facing)
+                    + b(self.moving) + b(1 if self.visible else 0) + b(self.frame) + b(self.talk_color)
+                    + w(self.target_facing) + b(self.sound0) + b(self.walkbox) + w(self.elevation) + b(self.width)
+                    + b(self.speedx) + b(self.speedy) + b(1 if self.ignore_boxes else 0) + b(self.init_frame)
+                    + b(self.walk_frame) + b(self.stand_frame) + b(self.talk_start) + b(self.talk_stop) + b(self.anim_speed)
+                    + b(self.wd_destbox) + b(self.wd_curbox) + w(self.wd_cur[1])
+                    + w(self.wd_dest[0]) + w(self.wd_dest[1]) + w(self.wd_destdir) + w(self.wd_next[0]) + w(self.wd_next[1])
+                    + w(self.wd_xfrac) + w(self.wd_yfrac) + struct.pack('<ii', wrap32(self.wd_dxf), wrap32(self.wd_dyf))
+                    + b(self.scalex) + b(self.scaley) + w(self.wd_cur[0]) + w(self.last_valid[0]) + w(self.last_valid[1]) + b(flags))
         return (b(self.room) + w(self.x) + w(self.y) + w(self.costume) + w(self.facing)
                 + b(self.moving) + b(1 if self.visible else 0) + b(self.frame) + b(self.talk_color)
                 + w(self.target_facing) + b(self.sound0) + b(self.walkbox) + w(self.elevation) + b(self.width)
@@ -146,6 +159,21 @@ class ObjData:
         self.actordir = 0
         self.state = 0
         self.code = b''
+
+
+_V4_CHARSET = {}
+
+
+def v4_charset(vm):
+    """El charset 1 (901.LFL) de la carpeta del juego: la fuente de la interfaz de Monkey (V4/TOOLS/charset4.py)."""
+    d = vm.w.dir
+    if d not in _V4_CHARSET:
+        import sys
+        here = os.path.dirname(os.path.abspath(__file__))
+        sys.path.insert(0, os.path.join(here, '..', '..', 'V4', 'TOOLS'))
+        import charset4
+        _V4_CHARSET[d] = charset4.load(d, 1)
+    return _V4_CHARSET[d]
 
 
 class Verb:
@@ -343,6 +371,7 @@ class GameMixin:
         self.new_name_str = [b''] * NUM_NEW_NAMES
         self.boxes = []                         # cajas de la sala (se pueden cambiar con setBoxFlags)
         self.matrix = b''
+        self.scale_slots = {}                   # v4: _scaleSlots[1..20] = (x1, y1, scale1, x2, y2, scale2); no se borran al cambiar de sala (scumm.cpp: memset solo al crear)
         self.excd = 0
         self.encd = 0
         self.sentence = []                      # _sentence[]: dicts verb, a, b, prep, freeze
@@ -514,7 +543,7 @@ class GameMixin:
         m = self.matrix
         p = 1 if m and m[0] == 0xFF else 0
         end = len(m)
-        if self.cur_room_resource() == 46 and frm == 1 and to == 0:   # WORKAROUND de ScummVM (Indy3, _roomResource 46)
+        if DIS.GAME != 'monkey' and self.cur_room_resource() == 46 and frm == 1 and to == 0:   # WORKAROUND de ScummVM (Indy3, _roomResource 46)
             return 0
         i = 0
         while i < frm and p < end:
@@ -558,6 +587,59 @@ class GameMixin:
 
     def set_box(self, a, box):
         a.walkbox = box
+        if DIS.GAME == 'monkey':                              # Actor::setBox (v4+): setupActorScale
+            self.setup_actor_scale(a)
+
+    # ------------------------------------------------------------------------------------------ escala (v4: boxes.cpp, actor.cpp)
+    def get_box_scale(self, box):
+        k = self.box_index(box)
+        return 255 if k is None else self.boxes[k][10]
+
+    def get_scale_from_slot(self, slot, x, y):
+        """ScummEngine::getScaleFromSlot."""
+        if not 1 <= slot <= 20:
+            raise VMError(E_RANGE, 'ranura de escala %d' % slot)
+        x1, y1, sc1, x2, y2, sc2 = self.scale_slots.get(slot, (0, 0, 0, 0, 0, 0))
+        if y1 == y2 and x1 == x2:
+            raise VMError(E_RANGE, 'Invalid scale slot %d' % slot)
+        scale_x = scale_y = 0
+        if y1 != y2:
+            if y < 0:
+                y = 0
+            scale_y = cdiv((sc2 - sc1) * (y - y1), (y2 - y1)) + sc1
+        if x1 == x2:
+            scale = scale_y
+        else:
+            scale_x = cdiv((sc2 - sc1) * (x - x1), (x2 - x1)) + sc1
+            scale = scale_x if y1 == y2 else cdiv(scale_x + scale_y, 2)
+        return max(1, min(255, scale))
+
+    def get_scale(self, box, x, y):
+        """ScummEngine::getScale (version 4): la escala de la caja o, con el bit 0x8000, la de su ranura (0x8000 + n -> ranura n + 1) en (x, y)."""
+        k = self.box_index(box)
+        if k is None:
+            return 255
+        scale = self.boxes[k][10]
+        if scale & 0x8000:
+            scale = self.get_scale_from_slot((scale & 0x7FFF) + 1, x, y)
+        return scale
+
+    def set_box_scale(self, box, scale):
+        k = self.box_index(box)
+        if k is not None:
+            self.boxes[k][10] = scale & 0xFFFF
+
+    def set_scale_slot(self, slot, x1, y1, sc1, x2, y2, sc2):
+        if not 1 <= slot <= 20:
+            raise VMError(E_RANGE, 'setScaleSlot %d' % slot)
+        self.scale_slots[slot] = (x1, y1, sc1, x2, y2, sc2)
+
+    def setup_actor_scale(self, a):
+        """Actor::setupActorScale."""
+        if a.ignore_boxes:
+            return
+        a.boxscale = self.get_box_scale(a.walkbox)
+        a.scalex = a.scaley = self.get_scale(a.walkbox, a.x, a.y) & 0xFF
 
     def start_anim_actor(self, a, f):
         """Actor::startAnimActor (version < 7, sin costumes nuevos): solo cambia el fotograma pedido."""
@@ -717,7 +799,7 @@ class GameMixin:
         a.wd_dest = (x, y)
         a.wd_destbox = box
         a.wd_destdir = d
-        a.wd_point3 = (32000, a.wd_point3[1])
+        a.wd_point3 = (32000, a.wd_point3[1])                 # (en v4 no se usa)
         a.wd_curbox = a.walkbox
         a.moving = (a.moving & MF_IN_LEG) | MF_NEW_LEG
 
@@ -770,6 +852,8 @@ class GameMixin:
 
     def calc_movement_factor(self, a, nxt):
         """Actor_v3::calcMovementFactor. Devuelve 0/1 como el original."""
+        if DIS.GAME == 'monkey':
+            return self.calc_movement_factor4(a, nxt)
         if (a.x, a.y) == nxt:
             return 0
         diff_x = nxt[0] - a.x
@@ -799,6 +883,8 @@ class GameMixin:
 
     def actor_walk_step(self, a):
         """Actor_v3::actorWalkStep."""
+        if DIS.GAME == 'monkey':
+            return self.actor_walk_step4(a)
         a.need_redraw = True
         next_facing = self.update_actor_direction(a, True)
         if not (a.moving & MF_IN_LEG) or a.facing != next_facing:
@@ -830,6 +916,8 @@ class GameMixin:
 
     def walk_actor(self, a):
         """Actor_v3::walkActor."""
+        if DIS.GAME == 'monkey':
+            return self.walk_actor4(a)
         if not a.moving:
             return
         if not (a.moving & MF_NEW_LEG):
@@ -880,6 +968,293 @@ class GameMixin:
             self.set_box(a, a.wd_curbox)
         a.moving |= MF_LAST_LEG
         self.calc_movement_factor(a, a.wd_dest)
+
+    # ---- v4 (la clase Actor base de ScummVM: la de v3 es Actor_v3, con otra caminata): actor.cpp y boxes.cpp
+    def calc_movement_factor4(self, a, nxt):
+        """Actor::calcMovementFactor (version 4-6): factores de 16.16 en deltaXFactor / deltaYFactor."""
+        if (a.x, a.y) == nxt:
+            return 0
+        diff_x = nxt[0] - a.x
+        diff_y = nxt[1] - a.y
+        dyf = a.speedy << 16
+        if diff_y < 0:
+            dyf = -dyf
+        dxf = wrap32(dyf * diff_x)
+        if diff_y != 0:
+            dxf = cdiv(dxf, diff_y)
+        else:
+            dyf = 0
+        if abs(cdiv(dxf, 0x10000)) > a.speedx:
+            dxf = a.speedx << 16
+            if diff_x < 0:
+                dxf = -dxf
+            dyf = wrap32(dxf * diff_y)
+            if diff_x != 0:
+                dyf = cdiv(dyf, diff_x)
+            else:
+                dxf = 0
+        a.wd_xfrac = a.wd_yfrac = 0
+        a.wd_cur = (a.x, a.y)
+        a.wd_next = nxt
+        a.wd_dxf, a.wd_dyf = dxf, dyf
+        a.target_facing = (180 if dyf > 0 else 0) if abs(diff_y) * 3 > abs(diff_x) else (90 if dxf > 0 else 270)
+        return self.actor_walk_step4(a)
+
+    def actor_walk_step4(self, a):
+        """Actor::actorWalkStep (version 4-6): el paso se multiplica por la escala del actor."""
+        a.need_redraw = True
+        next_facing = self.update_actor_direction(a, True)
+        if (a.walk_frame != a.frame and not (a.moving & MF_IN_LEG)) or a.facing != next_facing:
+            self.start_walk_anim(a, 1, next_facing)
+        a.moving |= MF_IN_LEG
+        if a.walkbox != a.wd_curbox and self.check_xy_in_box_bounds(a.wd_curbox, a.x, a.y):
+            self.set_box(a, a.wd_curbox)
+        dist_x = abs(a.wd_next[0] - a.wd_cur[0])
+        dist_y = abs(a.wd_next[1] - a.wd_cur[1])
+        if abs(a.x - a.wd_cur[0]) >= dist_x and abs(a.y - a.wd_cur[1]) >= dist_y:
+            a.moving &= ~MF_IN_LEG
+            return 0
+        tmp_x = wrap32(a.x * 0x10000 + a.wd_xfrac + (a.wd_dxf >> 8) * a.scalex)
+        a.wd_xfrac = tmp_x & 0xFFFF
+        a.x = s16(tmp_x >> 16)
+        tmp_y = wrap32(a.y * 0x10000 + a.wd_yfrac + (a.wd_dyf >> 8) * a.scaley)
+        a.wd_yfrac = tmp_y & 0xFFFF
+        a.y = s16(tmp_y >> 16)
+        if abs(a.x - a.wd_cur[0]) > dist_x:
+            a.x = a.wd_next[0]
+        if abs(a.y - a.wd_cur[1]) > dist_y:
+            a.y = a.wd_next[1]
+        if (a.x, a.y) == a.wd_next:
+            a.moving &= ~MF_IN_LEG
+            return 0
+        return 1
+
+    def walk_actor4(self, a):
+        """Actor::walkActor (version 4-6)."""
+        if not a.moving:
+            return
+        if not (a.moving & MF_NEW_LEG):
+            if (a.moving & MF_IN_LEG) and self.actor_walk_step4(a):
+                return
+            if a.moving & MF_LAST_LEG:
+                a.moving = 0
+                self.set_box(a, a.wd_destbox)
+                self.start_anim_actor(a, a.stand_frame)
+                if a.target_facing != a.wd_destdir:
+                    self.turn_to_direction(a, a.wd_destdir)
+                return
+            if a.moving & MF_TURN:
+                new_dir = self.update_actor_direction(a, False)
+                if a.facing != new_dir:
+                    self.set_direction(a, new_dir)
+                else:
+                    a.moving = 0
+                return
+            self.set_box(a, a.wd_curbox)
+            a.moving &= MF_IN_LEG
+        a.moving &= ~MF_NEW_LEG
+        found_path = (0, 0)
+        while True:
+            if a.walkbox == INVALID_BOX:
+                self.set_box(a, a.wd_destbox)
+                a.wd_curbox = a.wd_destbox
+                break
+            if a.walkbox == a.wd_destbox:
+                break
+            next_box = self.get_next_box(a.walkbox, a.wd_destbox)
+            if next_box < 0:
+                a.wd_destbox = a.walkbox
+                a.moving |= MF_LAST_LEG
+                return
+            a.wd_curbox = next_box
+            done, path = self.find_path_towards(a, a.walkbox, next_box, a.wd_destbox)
+            if path is not None:
+                found_path = path
+            if done:
+                break
+            if self.calc_movement_factor(a, found_path):
+                return
+            self.set_box(a, a.wd_curbox)
+        a.moving |= MF_LAST_LEG
+        self.calc_movement_factor(a, a.wd_dest)
+
+    def find_path_towards(self, a, box1nr, box2nr, box3nr):
+        """Actor::findPathTowards (boxes.cpp). Devuelve (True, None) si el actor puede ir recto, o (False, punto) hacia el que andar
+        (punto None: foundPath no cambia)."""
+        ul, ur, lr, ll = self.get_box_coordinates(box1nr)
+        box1 = [list(ul), list(ur), list(lr), list(ll)]               # ul, ur, lr, ll
+        ul, ur, lr, ll = self.get_box_coordinates(box2nr)
+        box2 = [list(ul), list(ur), list(lr), list(ll)]
+        px, py = a.x, a.y
+        for _i in range(4):
+            for _j in range(4):
+                if box1[0][0] == box1[1][0] and box1[0][0] == box2[0][0] and box1[0][0] == box2[1][0]:
+                    flag = 0
+                    if box1[0][1] > box1[1][1]:
+                        box1[0][1], box1[1][1] = box1[1][1], box1[0][1]
+                        flag |= 1
+                    if box2[0][1] > box2[1][1]:
+                        box2[0][1], box2[1][1] = box2[1][1], box2[0][1]
+                        flag |= 2
+                    if (box1[0][1] > box2[1][1] or box2[0][1] > box1[1][1]
+                            or ((box1[1][1] == box2[0][1] or box2[1][1] == box1[0][1])
+                                and box1[0][1] != box1[1][1] and box2[0][1] != box2[1][1])):
+                        if flag & 1:
+                            box1[0][1], box1[1][1] = box1[1][1], box1[0][1]
+                        if flag & 2:
+                            box2[0][1], box2[1][1] = box2[1][1], box2[0][1]
+                    else:
+                        pos = py
+                        if box2nr == box3nr:
+                            diff_x = a.wd_dest[0] - px
+                            diff_y = a.wd_dest[1] - py
+                            box_diff_x = box1[0][0] - px
+                            if diff_x != 0:
+                                diff_y *= box_diff_x
+                                t = cdiv(diff_y, diff_x)
+                                if t == 0 and (diff_y <= 0 or diff_x <= 0) and (diff_y >= 0 or diff_x >= 0):
+                                    t = -1
+                                pos = py + t
+                        q = pos
+                        if q < box2[0][1]:
+                            q = box2[0][1]
+                        if q > box2[1][1]:
+                            q = box2[1][1]
+                        if q < box1[0][1]:
+                            q = box1[0][1]
+                        if q > box1[1][1]:
+                            q = box1[1][1]
+                        if q == pos and box2nr == box3nr:
+                            return True, None
+                        return False, (box1[0][0], q)
+                if box1[0][1] == box1[1][1] and box1[0][1] == box2[0][1] and box1[0][1] == box2[1][1]:
+                    flag = 0
+                    if box1[0][0] > box1[1][0]:
+                        box1[0][0], box1[1][0] = box1[1][0], box1[0][0]
+                        flag |= 1
+                    if box2[0][0] > box2[1][0]:
+                        box2[0][0], box2[1][0] = box2[1][0], box2[0][0]
+                        flag |= 2
+                    if (box1[0][0] > box2[1][0] or box2[0][0] > box1[1][0]
+                            or ((box1[1][0] == box2[0][0] or box2[1][0] == box1[0][0])
+                                and box1[0][0] != box1[1][0] and box2[0][0] != box2[1][0])):
+                        if flag & 1:
+                            box1[0][0], box1[1][0] = box1[1][0], box1[0][0]
+                        if flag & 2:
+                            box2[0][0], box2[1][0] = box2[1][0], box2[0][0]
+                    else:
+                        if box2nr == box3nr:
+                            diff_x = a.wd_dest[0] - px
+                            diff_y = a.wd_dest[1] - py
+                            box_diff_y = box1[0][1] - py
+                            pos = px
+                            if diff_y != 0:
+                                pos += cdiv(diff_x * box_diff_y, diff_y)
+                        else:
+                            pos = px
+                        q = pos
+                        if q < box2[0][0]:
+                            q = box2[0][0]
+                        if q > box2[1][0]:
+                            q = box2[1][0]
+                        if q < box1[0][0]:
+                            q = box1[0][0]
+                        if q > box1[1][0]:
+                            q = box1[1][0]
+                        if q == pos and box2nr == box3nr:
+                            return True, None
+                        return False, (q, box1[0][1])
+                box1 = [box1[1], box1[2], box1[3], box1[0]]           # "rota" las esquinas
+            box2 = [box2[1], box2[2], box2[3], box2[0]]
+        return False, None
+
+    def are_boxes_neighbors(self, box1nr, box2nr):
+        """ScummEngine::areBoxesNeighbors (version >= 3)."""
+        if (self.get_box_flags(box1nr) & BOX_INVISIBLE) or (self.get_box_flags(box2nr) & BOX_INVISIBLE):
+            return False
+        ul, ur, lr, ll = self.get_box_coordinates(box1nr)
+        box2 = [list(ul), list(ur), list(lr), list(ll)]
+        ul, ur, lr, ll = self.get_box_coordinates(box2nr)
+        box = [list(ul), list(ur), list(lr), list(ll)]
+        for _j in range(4):
+            for _k in range(4):
+                if box2[1][0] == box2[0][0] and box[0][0] == box2[0][0] and box[1][0] == box2[0][0]:
+                    sw2 = sw1 = False
+                    if box2[1][1] < box2[0][1]:
+                        sw2 = True
+                        box2[1][1], box2[0][1] = box2[0][1], box2[1][1]
+                    if box[1][1] < box[0][1]:
+                        sw1 = True
+                        box[1][1], box[0][1] = box[0][1], box[1][1]
+                    if (box[1][1] < box2[0][1] or box[0][1] > box2[1][1]
+                            or ((box[0][1] == box2[1][1] or box[1][1] == box2[0][1])
+                                and box2[1][1] != box2[0][1] and box[0][1] != box[1][1])):
+                        pass
+                    else:
+                        return True
+                    if sw2:
+                        box2[1][1], box2[0][1] = box2[0][1], box2[1][1]
+                    if sw1:
+                        box[1][1], box[0][1] = box[0][1], box[1][1]
+                if box2[1][1] == box2[0][1] and box[0][1] == box2[0][1] and box[1][1] == box2[0][1]:
+                    sw2 = sw1 = False
+                    if box2[1][0] < box2[0][0]:
+                        sw2 = True
+                        box2[1][0], box2[0][0] = box2[0][0], box2[1][0]
+                    if box[1][0] < box[0][0]:
+                        sw1 = True
+                        box[1][0], box[0][0] = box[0][0], box[1][0]
+                    if (box[1][0] < box2[0][0] or box[0][0] > box2[1][0]
+                            or ((box[0][0] == box2[1][0] or box[1][0] == box2[0][0])
+                                and box2[1][0] != box2[0][0] and box[0][0] != box[1][0])):
+                        pass
+                    else:
+                        return True
+                    if sw2:
+                        box2[1][0], box2[0][0] = box2[0][0], box2[1][0]
+                    if sw1:
+                        box[1][0], box[0][0] = box[0][0], box[1][0]
+                box2 = [box2[1], box2[2], box2[3], box2[0]]
+            box = [box[1], box[2], box[3], box[0]]
+        return False
+
+    def create_box_matrix(self):
+        """ScummEngine::createBoxMatrix: calcItineraryMatrix (Kleene) y el formato comprimido de getNextBox."""
+        num = self.num_boxes()
+        adj = [[255] * num for _ in range(num)]
+        itin = [[INVALID_BOX] * num for _ in range(num)]
+        for i in range(num):
+            for j in range(num):
+                if i == j:
+                    adj[i][j] = 0
+                    itin[i][j] = j
+                elif self.are_boxes_neighbors(i, j):
+                    adj[i][j] = 1
+                    itin[i][j] = j
+        for k in range(num):
+            for i in range(num):
+                for j in range(num):
+                    if i == j:
+                        continue
+                    d = adj[i][k] + adj[k][j]
+                    if adj[i][j] > d:
+                        adj[i][j] = d
+                        itin[i][j] = itin[i][k]
+        out = bytearray()
+        for i in range(num):
+            out.append(0xFF)
+            j = 0
+            while j < num:
+                it = itin[i][j]
+                if it != INVALID_BOX:
+                    out.append(j)
+                    while j < num - 1 and it == itin[i][j + 1]:
+                        j += 1
+                    out.append(j)
+                    out.append(it)
+                j += 1
+        out.append(0xFF)
+        self.matrix = bytes(out)
 
     def walk_actors(self):
         for i in range(1, NUM_ACTORS):
@@ -1208,6 +1583,13 @@ class GameMixin:
             if self.inventory[i] == obj:
                 self.inventory[i] = 0                        # en v3 no se rellenan los huecos
                 self.inv_code[i] = b''
+                if DIS.GAME == 'monkey':                     # v4+ (object.cpp: version >= 4): se rellena el hueco que deja
+                    for j in range(NUM_INVENTORY - 1):
+                        if not self.inventory[j] and self.inventory[j + 1]:
+                            self.inventory[j] = self.inventory[j + 1]
+                            self.inv_code[j] = self.inv_code[j + 1]
+                            self.inventory[j + 1] = 0
+                            self.inv_code[j + 1] = b''
                 break
 
     def set_owner_of(self, obj, owner):
@@ -1245,7 +1627,21 @@ class GameMixin:
 
     def verb_text_len(self, vs):
         """Columnas (de 8 px de SCUMM = una celda de 6 px de la pantalla) que ocupa el nombre del verbo ya convertido (convertMessageToString:
-        los codigos $FF cuentan como sus bytes), con tope de 42 (el ancho de la pantalla de interfaz)."""
+        los codigos $FF cuentan como sus bytes), con tope de 42 (el ancho de la pantalla de interfaz). V4 (Monkey): su anchura en pixeles con la fuente
+        901.LFL (ove_vwidth del overlay E: suma de los avances de los 48 primeros bytes, sin los pares $FF + codigo; tope 255)."""
+        if DIS.GAME == 'monkey':
+            raw = bytes(self.convert_message_to_string(vs.name))[:-1][:48]
+            cs = v4_charset(self)
+            w = i = 0
+            while i < len(raw):
+                c = raw[i]
+                i += 1
+                if c == 0xFF:
+                    i += 1
+                    continue
+                if c < 128:
+                    w += cs.width(c) if c != 15 else 0
+            return min(w, 255)
         return min(len(self.convert_message_to_string(vs.name)) - 1, 42)
 
     def draw_verb(self, slot):
@@ -1265,7 +1661,7 @@ class GameMixin:
                 continue
             if y < vs.top or y >= vs.top + FONT_H:
                 continue
-            right = vs.left + FONT_W * vs.length
+            right = vs.left + (vs.length if DIS.GAME == 'monkey' else FONT_W * vs.length)      # v4: la longitud ya esta en pixeles
             if vs.center:
                 if x < -(right - 2 * vs.left) or x >= right:
                     continue
@@ -1407,6 +1803,9 @@ class GameMixin:
         buffer se lee con ceros mas alla de su final, y talk_delay es de 16 bits con signo."""
         if not self.have_msg:
             return
+        if DIS.GAME == 'monkey':                          # version 4-6: no hace nada mientras la camara se mueve
+            if (self.cam['dest'] // 8) != (self.cam['cur'] // 8) or self.cam['cur'] != self.cam['last']:
+                return
         t = self.get_talking_actor()
         a = self.deref_actor_safe(t) if t != 0xFF else None
         if self.talk_delay:
@@ -1796,6 +2195,8 @@ class GameMixin:
         elif kind == 'click':
             self.mouse = (ev[1], ev[2])
             self.mk_stat = MBS_LEFT_CLICK
+        elif kind == 'rclick' and DIS.GAME == 'monkey':          # v4: el boton derecho es un clic (codigo 2); ESC es la tecla o los dos botones
+            self.mk_stat = MBS_RIGHT_CLICK
         mx, my = self.mouse
         mx = max(0, min(SCREEN_WIDTH - 1, mx))
         my = max(0, min(199, my))
@@ -1804,7 +2205,7 @@ class GameMixin:
         if vy < 0 or vy >= self.main_h - self.main_top:          # initScreens(b, h): la pantalla principal mide h - b
             vy = -1
         self.vmouse = (mx + self.cam_xstart(), vy)
-        if kind in ('esc', 'rclick') or (kind == 'key' and ev[1] == 27):
+        if kind == 'esc' or (kind == 'rclick' and DIS.GAME != 'monkey') or (kind == 'key' and ev[1] == 27):
             self.process_escape()
         elif kind == 'key':
             k = ev[1]
@@ -1840,12 +2241,13 @@ class GameMixin:
             self.run_input_script(CLICK_KEY, stat, 1)
         elif stat & (MBS_LEFT_CLICK | MBS_RIGHT_CLICK):
             mx, my = self.mouse
+            code = (1 if stat & MBS_LEFT_CLICK else 2) if DIS.GAME == 'monkey' else 0      # verbs.cpp: (version > 3) ? (left ? 1 : 2) : 0
             over = self.find_verb_at_pos(mx, my)
             if over:
-                self.run_input_script(CLICK_VERB, self.verbs[over].verbid, 0)
+                self.run_input_script(CLICK_VERB, self.verbs[over].verbid, code)
             else:
                 in_main = self.main_top <= my < self.main_h
-                self.run_input_script(CLICK_SCENE if in_main else CLICK_VERB, 0, 0)
+                self.run_input_script(CLICK_SCENE if in_main else CLICK_VERB, 0, code)
 
     # ------------------------------------------------------------------------------------------ cambio de sala
     def reset_sentence_v3(self):
@@ -1885,6 +2287,18 @@ class GameMixin:
         bx, matrix = r.boxes()
         self.boxes = [list(b) for b in bx]
         self.matrix = bytes(matrix)
+        if DIS.GAME == 'monkey':                                  # v4: la escala de cada caja (BX +18) y el bloque SA (cuatro ranuras de 4 palabras: s1, y1, s2, y2)
+            ex = self.w.index.extra.get(res, {})
+            for k, sc in enumerate(ex.get('box_scale', [])):
+                self.boxes[k].append(sc)
+            for b in self.boxes:                                  # (sin dato de escala: 255, la de ScummVM para una caja sin BX +18)
+                if len(b) < 11:
+                    b.append(255)
+            sa = ex.get('scale_slots', b'')
+            for i in range(min(4, len(sa) // 8)):
+                s1, y1, s2, y2 = struct.unpack_from('<4H', sa, 8 * i)
+                if s1 or y1 or s2 or y2:
+                    self.set_scale_slot(i + 1, 0, y1, s1, 0, y2, s2)
         self.reset_room_objects()
         self.ev(EV_ROOM_LOAD, [room])                             # cuando ya estan las cajas y los objetos de la sala
         self.vars[VAR_CAMERA_MIN_X] = SCREEN_WIDTH // 2

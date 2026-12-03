@@ -35,7 +35,7 @@ load_data:      call dp_close
                 ld bc,600
                 call ld_rd
                 ld hl,OBJOWN
-                ld bc,1000
+                ld bc,OWNSZ                     ; V4: 500 (nibbles, pack_data3)
                 call ld_rd
                 ld hl,OBJST
                 ld bc,1000
@@ -63,7 +63,7 @@ load_data:      call dp_close
                 ld bc,387
                 call ld_rd
                 ld hl,BIGDIR
-                ld bc,32
+                ld bc,BIG_N*8
                 call ld_rd
                 ld hl,PROF                      ; el perfil del juego (V3/TOOLS/pack_data3.py + V2/TOOLS/gameprofile.py)
                 ld bc,256
@@ -76,7 +76,7 @@ load_data:      call dp_close
                 ld a,62
                 call map_phys                   ; (una pagina de la cache, aun vacia: el relleno no puede ir a la pagina fria)
                 ld hl,(ld_hdr+13)               ; el relleno hasta el final de la zona de tablas (TABLES): a la ventana
-                ld de,16+600+1000+1000+3000+1000+3200+3000+387+387+32+256+774
+                ld de,16+600+OWNSZ+1000+3000+1000+3200+3000+387+387+32+256+774
                 or a
                 sbc hl,de
                 ld b,h

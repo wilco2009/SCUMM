@@ -939,6 +939,8 @@ cxb_num:        cp $FF
                 jr cxb
 
 ; ---------------------------------------------------------------- getGates y findPathTowardsOld
+                IF DEFINED V4
+                ELSE
 isqrt16:        ld de,0                 ; HL -> A = parte entera de la raiz
                 ld bc,$4000
 is_l:           push hl
@@ -976,6 +978,10 @@ absd:           sub (hl)                ; A = |A - (HL)|
                 ret nc
                 neg
                 ret
+
+                IF DEFINED V4
+                ELSE
+                ENDIF
 
 ; gates: getGates(caja 1 = (GB1P), caja 2 = (GB2P)) -> GA (gateA[0], gateA[1]) y GB. Fase 10d: si el par (caja del actor IX, FBX2) esta en la
 ; tabla de puertas de la sala (GT_OFF de la pagina CLS_PG, por la ventana; ordenada por caja 1 y caja 2; gt_load), se copia de alli
@@ -1342,13 +1348,20 @@ fp_cs3:         ld hl,FPOS
                 ld de,P3
                 jp cslope
 
+                ENDIF
+
 ; ---------------------------------------------------------------- getNextBox (v3)
 ; gnb: B = desde, C = hasta (desde != hasta, desde != $FF) -> A = la caja siguiente; carry si no hay camino (-1 o un valor negativo de la
 ; matriz). La matriz (MATP: tamano u16 y los bytes) lleva por cada caja ternas (primera, ultima, siguiente) acabadas en $FF, con un $FF
 ; inicial opcional; no se lee mas alla de su final (la de la sala 46 esta truncada). WORKAROUND de ScummVM: sala 46, de la 1 a la 0 -> 0
 gnb:            ld a,c
                 cp $FF
+                IF DEFINED V4
+                scf                     ; (gnb_none queda lejos con el codigo de V4: sin camino = carry)
+                ret z
+                ELSE
                 jr z,gnb_none
+                ENDIF
                 ld a,(NBOXES)
                 ld e,a
                 ld a,b
@@ -1368,7 +1381,19 @@ gnb:            ld a,c
                 jr nz,gnb_1
                 xor a
                 ret
-gnb_1:          ld hl,(MATP)
+                IF DEFINED V4
+gnb_1:          ld a,(MATPG)            ; V4: la matriz esta en su pagina: a la ventana mientras se busca (gnb_x la deja y vuelve la del script en curso)
+                cp $FF
+                jr z,gnb_w
+                call map_page
+                jr gnb_m
+gnb_w:          ld a,OVW_PAGE           ; createBoxMatrix la dejo en la pagina de trabajo (RAM; MATP = $2000)
+                call map_phys
+gnb_m:
+                ELSE
+gnb_1:
+                ENDIF
+                ld hl,(MATP)
                 ld e,(hl)
                 inc hl
                 ld d,(hl)
@@ -1431,14 +1456,21 @@ gnb_n:          inc hl
 gnb_x:          ld a,b
                 cp $80
                 ccf
+                IF DEFINED V4
+                jp rw_af                ; vuelve la pagina del script a la ventana (mofill.inc)
+                ELSE
                 ret
+                ENDIF
 gnb_none:       scf
                 ret
+                IF DEFINED V4
+                ELSE
 gnb_lt:         push hl                 ; carry si HL < DE
                 or a
                 sbc hl,de
                 pop hl
                 ret
+                ENDIF
 
 ; ---------------------------------------------------------------- adjustXYToBeInBox
 ; actor_cls: -> A = tercer byte de las clases del actor IX (bit 6 jugador, bit 2 volteo en x, bit 1 volteo en y: las clases 31, 30 y 29

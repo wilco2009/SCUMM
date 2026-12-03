@@ -161,6 +161,12 @@ glr_r:          ld (gf_room),a
                 call hr_clear
                 ld a,1                  ; fase 7: la pantalla de texto (arriba y abajo) se ha borrado: hr_ui la vuelve a pintar
                 ld (ui_chg),a
+                IF DEFINED V4
+                ld (ui_dirty),a         ; M3-5: la interfaz de Monkey va en el bitmap (ui4.asm): se dibuja de nuevo, entera
+                ld a,255
+                ld (UIEV),a
+                ld a,1
+                ENDIF
                 ld a,(gf_room)
                 or a
                 jr z,hr_layout          ; sala 0: no hay imagen
@@ -189,20 +195,25 @@ hr_layout:      ld a,(hv_lines)
                 sbc hl,de
                 jr nc,hly_f
                 ld b,0                  ; CLASICA: B = ytop
+                IF DEFINED V4
+                ld a,8                  ; filas de la interfaz
+                ld de,HR_W0             ; Monkey: la sala entera (144 lineas), sin recorte; D = lay (0), E = W
+                ELSE
                 ld a,c
                 cp 144
                 jr c,hly_c
                 ld b,16
 hly_c:          ld a,8                  ; filas de la interfaz
                 ld de,128               ; D = lay (0), E = W
+                ENDIF
                 jr hly_s
 hly_f:          ld a,c                  ; COMPLETA: W = alto, entre 128 y 176
                 cp 128
                 jr nc,hly_1
                 ld a,128
-hly_1:          cp 176
+hly_1:          cp HR_WMAX
                 jr c,hly_2
-                ld a,176
+                ld a,HR_WMAX
 hly_2:          ld e,a
                 ld a,c
                 sub e
@@ -211,7 +222,11 @@ hly_2:          ld e,a
 hly_3:          srl a
                 ld b,a                  ; ytop = (alto - W) / 2
                 ld d,1
+                IF DEFINED V4
+                ld a,3                  ; V4: hr_ui empieza en la fila 2 de UIVB (los mensajes de las filas 0-1 no tienen donde ir): una fila basta
+                ELSE
                 ld a,2
+                ENDIF
 hly_s:          ld (hu_rows),a
                 ld a,d
                 ld (hv_lay),a
@@ -231,7 +246,7 @@ hly_h:          ld (hv_hh),a
                 rrca
                 rrca
                 and 31
-                sub 14
+                sub 16-HR_TOP/8         ; (HR_TOP + W) / 8 - 16: las filas de la sala desde la 16
                 ld b,a
                 xor a
 hly_m:          scf
@@ -277,6 +292,11 @@ hrl_c:          xor a
                 ldir
                 inc a
                 ld (ui_chg),a
+                IF DEFINED V4
+                ld (ui_dirty),a
+                ld a,255
+                ld (UIEV),a
+                ENDIF
                 ret
 
 ; "DATA/ROOMnn.GFX"

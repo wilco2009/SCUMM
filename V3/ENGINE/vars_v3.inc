@@ -47,3 +47,5 @@ VAR_TIMER                  equ VARS+92        ; 46
 VAR_TIMER_TOTAL            equ VARS+94        ; 47
 VAR_SOUNDCARD              equ VARS+96        ; 48
 VAR_VIDEOMODE              equ VARS+98        ; 49
+VAR_CURSORSTATE            equ VARS+104        ; 52
+VAR_USERPUT                equ VARS+106        ; 53

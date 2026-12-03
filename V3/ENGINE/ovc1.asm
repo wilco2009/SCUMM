@@ -19,9 +19,20 @@ sless:          ld a,h
 ; ---------------------------------------------------------------- sala, recursos y sistema (en el modelo completo: sobre todo del anfitrion)
 ; roomOps: decode da ARGS = [a, b, k, operandos...]; la traza del modelo es [k, a, b] para k = 1..6 y [k, operandos...] para k >= 7.
 ; k = 1 (limites de la camara) escribe las variables; k = 3 guarda main_top y main_h; k = 2 y 4: a tiene que ser 0..256; k = 16: 1..16.
+                IF DEFINED V4
+RO_K            equ ARGS                ; V4 (script_v5.cpp): el subopcode va primero: decode deja [k, a, b] o [k, operandos]
+RO_A            equ ARGS+2
+RO_B            equ ARGS+4
+RO_P            equ ARGS+2
+                ELSE
+RO_A            equ ARGS                ; v3: a, b y despues el subopcode
+RO_B            equ ARGS+2
+RO_K            equ ARGS+4
+RO_P            equ ARGS+6
+                ENDIF
 b_roomOps:      call decode
                 ld (SPTR),de
-                ld hl,(ARGS+4)          ; k
+                ld hl,(RO_K)          ; k
                 ld a,l
                 cp 13
                 jp z,err_badsub         ; los nombres de fichero no estan soportados (como en el modelo)
@@ -37,16 +48,19 @@ b_roomOps:      call decode
                 jp z,ro_3
                 cp 16
                 jp z,ro_16
+                IF DEFINED V4
+ro_fix:         jp host_call            ; V4: decode ya deja [k, a, b] (k <= 4) o [k, operandos]: es la traza
+                ELSE
 ro_fix:         cp 7                    ; la traza: k <= 6: [k, a, b]; k >= 7: [k, operandos]
                 jr nc,ro_big
-                ld bc,(ARGS)
-                ld de,(ARGS+2)
-                ld hl,(ARGS+4)
-                ld (ARGS),hl
-                ld (ARGS+2),bc
-                ld (ARGS+4),de
+                ld bc,(RO_A)
+                ld de,(RO_B)
+                ld hl,(RO_K)
+                ld (RO_A),hl
+                ld (RO_B),bc
+                ld (RO_K),de
                 jp host_call
-ro_big:         ld hl,(ARGS+4)          ; k
+ro_big:         ld hl,(RO_K)          ; k
                 ld (SC+18),hl
                 ld hl,ARGS+6
                 ld de,ARGS+2
@@ -61,14 +75,15 @@ rb_0:           ld a,(ARGN)
                 sub 2
                 ld (ARGN),a
                 ld hl,(SC+18)
-                ld (ARGS),hl
+                ld (RO_A),hl
                 jp host_call
-ro_24:          ld hl,(ARGS)            ; a: 0..256 y, en la pantalla de 16 colores, 0..15 (b tambien)
+                ENDIF
+ro_24:          ld hl,(RO_A)            ; a: 0..256 y, en la pantalla de 16 colores, 0..15 (b tambien)
                 ld de,257
                 or a
                 sbc hl,de
                 jp nc,err_range
-                ld hl,(ARGS)
+                ld hl,(RO_A)
                 ld a,h
                 or a
                 jp nz,err_range
@@ -76,7 +91,7 @@ ro_24:          ld hl,(ARGS)            ; a: 0..256 y, en la pantalla de 16 colo
                 cp 16
                 jp nc,err_range
                 ld c,a                  ; C = a
-                ld hl,(ARGS+2)
+                ld hl,(RO_B)
                 ld a,h
                 or a
                 jp nz,err_range
@@ -85,7 +100,7 @@ ro_24:          ld hl,(ARGS)            ; a: 0..256 y, en la pantalla de 16 colo
                 jp nc,err_range
                 ld e,a
                 ld d,0                  ; DE = b
-                ld a,(ARGS+4)
+                ld a,(RO_K)
                 ld hl,ROOMPAL
                 cp 2
                 jr z,ro_pw
@@ -94,18 +109,18 @@ ro_pw:          add hl,de
                 ld (hl),c               ; _roomPalette[b] = a  /  _shadowPalette[b] = a
                 ld a,EV_PALETTE
                 call ev_emit
-                ld a,(ARGS+4)
+                ld a,(RO_K)
                 jp ro_fix
-ro_3:           ld hl,(ARGS)
+ro_3:           ld hl,(RO_A)
                 ld (MAINTOP),hl
-                ld hl,(ARGS+2)
+                ld hl,(RO_B)
                 ld (MAINH),hl
                 IF PROGRAM
                 call hr_relayout        ; 10k-2: la disposicion de la pantalla (CLASICA / COMPLETA; ovcgf.asm)
                 ENDIF
                 ld a,3
                 jp ro_fix
-ro_16:          ld hl,(ARGS+6)          ; 1..16
+ro_16:          ld hl,(RO_P)          ; 1..16
                 ld a,h
                 or a
                 jp nz,err_range
@@ -124,10 +139,10 @@ ro_1:           ld hl,(CURRD+6)         ; setCameraMinMax: a y b a (160 .. ancho
 r1_w:           ld de,-160
                 add hl,de
                 ld (SC+16),hl
-                ld hl,(ARGS)
+                ld hl,(RO_A)
                 call ro_clamp
                 ld (VAR_CAMERA_MIN_X),hl
-                ld hl,(ARGS+2)
+                ld hl,(RO_B)
                 call ro_clamp
                 ld (VAR_CAMERA_MAX_X),hl
                 ld a,1

@@ -1,0 +1,208 @@
+# M3: el motor Z80 de Monkey Island 1 EGA (SCUMM v4) — plan (2026-12-01)
+
+Punto de partida: M1 (datos) y M2 (modelo de referencia en Python) cerrados; ver `ESTUDIO_V4.md`. M3 pasa lo del modelo al Z80, en `IF DEFINED V4`
+(programa propio, como Loom: `compila_scumm.bat monkey`). Hoy `build_scumm.sh monkey` ensambla (residente hasta `$7FF8`, B 7.572 B, C 7.680 B, D 8.186 B)
+pero el programa NO se ha ejecutado nunca con datos de Monkey.
+
+## Reglas que mandan (de las sesiones anteriores)
+- **Indy3 byte a byte igual** (programas, overlays, `DATA.BIN`) en cada paso; las trazas de `scenarios-core` de Indy3 tambien. Cualquier regresion se pregunta antes.
+- La logica sigue a ScummVM (se portan las funciones, no atajos) y no hay parches por sala; solo los dos de `o5_isEqual` ya decididos.
+- Nada de codigo por encima de `$8000`; no usar la pagina 63; sin `_` en nombres de la SD; no compilar el firmware del STM32.
+- Pruebas: de dia solo las del cambio (<= 30 min); la bateria completa, una vez de noche (`pruebas_noche.sh`).
+- Tras cada fase: `ESTUDIO_V4.md` al dia y lo que afecte al usuario en `manual_pendiente.md`.
+
+## Lo que M3 tiene que meter (medido)
+| Necesidad | Monkey | Z80 hoy | Fase |
+|---|---|---|---|
+| Variables | hasta la 359 (y 544, 686, 767 sueltas) | 256 (`VARS` en `$E000`, `rd_var` por la alta = 0) | M3-1 |
+| Variables de bit | 4.096 bits aparte | bits de las palabras de `Var[]` | M3-1 |
+| Cadenas (id) / verbos | id 40 / 50 ranuras | 0-39 / 52 | M3-1 |
+| Caminata | clase `Actor` base (16.16, paso x escala, `findPathTowards`) | `Actor_v3` | M3-3 |
+| Escala de actores | 37 ranuras (escala 10-255 continua en 31 salas) y cajas fijas | ninguna | M3-3 y M3-6 |
+| `matrixOps` / `createBoxMatrix` | 335 usos | no existe | M3-3 |
+| Pantalla | sala de 144 y 200 lineas, 320 px de ancho | 128 + 16, ventana de 256 | M3-4 |
+| Texto e interfaz | pantalla virtual 320 px, fuente del juego, franja negra | 6 px fijos, 46 glifos | M3-5 |
+| Sala 39 | blob 1.870 B (RB_MAX 1.536) | no cabe | M3-0 / M3-8 |
+| Traje 116 (KABOOM) | imagen 118 x 106 escalada de 5 a 245, posicion final | sin datos | M3-6 |
+| Escenas especiales | pelea de insultos (`fighting`), mapa (63), `cu-naviga` | no | M3-8 |
+
+## Fases
+
+**M3-0. Presupuesto — HECHO (2026-12-02): `PRESUPUESTO_M3.md`.** Todo lo de abajo compite por lo mismo: el residente tiene 7 B libres, B/C/D ~0, el bloque 7 esta lleno
+(`RBLOB` hasta `$EFD0`; el estudio de la sala 39 dio 310-315 B recuperables contra 334 necesarios) y el bloque 4 solo tiene huecos sueltos.
+Entregable: un mapa de RAM, paginas y overlays de Monkey y la decision de **cuantos overlays nuevos** (E, F...), en que paginas fisicas libres (hay que listar cuales
+usa hoy el programa: A 50, B 49, C 48, D 46, fria 47, tablas 15, cache de paginas) y como se llaman (`call_ovb` / `call_ovd` ya son 3 caminos; un 4.º cuesta
+un salto). Tambien decide donde van las variables nuevas (ver M3-1) y si el blob de sala pasa a una pagina propia mapeada (cierra la sala 39).
+Criterio de cierre: una tabla con cada byte nuevo previsto y su sitio, sin que Indy3 cambie.
+
+**M3-1. Almacen de variables y limites (nucleo).**
+- Variables 256..767: `rd_var` conserva el camino rapido (alta = 0); `rv_x`/`var_rd` pasa a un segundo array o a una tabla dispersa (solo se usan ~60 numeros > 255: 300-309, 350-359 y 3 sueltos), de unos 130-250 B en vez de 1.088.
+- Bits: array de 4.096 bits (512 B) o solo los usados (medir con el modelo: indices de `Var[n Bit k]` en todos los scripts).
+- Ids de cadena > 39 y ranuras de verbo > 52: subir `NUM_STRINGS` / `NUM_VERBS` con sus tablas (`STRLEN`, `STRPOS`, `VERBS` 36 x 18 B hoy, bloque 4: ojo, 100 verbos x 18 B = 1,8 KB).
+- `CoreVM` (el modelo del Z80) aprende lo mismo: `matrixOps`, bits, limites de Monkey. Es lo que el arnes compara.
+Verificacion: `scenarios-core` de Monkey (nueva) igual en el Z80 y en el modelo; Indy3 intacto.
+
+**M3-2. Arnes con Monkey y opcodes v4.** `build_test.sh` ya acepta carpeta de juego; falta `DATA.BIN` de Monkey sin parches (necesita la sala 39: ver M3-0) y que `test_vm.cpp` use `--equ V4=1`.
+Los opcodes que cambian: `roomOps` (subopcode primero), `print` 6 sin parametro y sin valores por omision, `cursorCommand` (variables 52 y 53, el 14 con vararg),
+`actorOps` 17, `verbOps` (color de resalte 0), `endOverride`, `isEqual` con los dos parches, el codigo de clic 1/2, `displayDialog` v4 (despues de la camara y esperando a que acabe).
+Gran parte ya esta en `gen_vmtables3.py` por juego. Verificacion: el arranque (script 1, Dial-A-Pirate tecleado por el arnes) llega a la sala 33 en el mismo fotograma que el modelo (2.141) con el mismo digest `D` fotograma a fotograma.
+
+**M3-3. Actores y cajas v4 (overlay D).** Port de `calc_movement_factor4`, `actor_walk_step4`, `walk_actor4`, `find_path_towards`, `setBox` + `setupActorScale`,
+`createBoxMatrix` (Kleene sobre 64 cajas: 4 KB de matriz de trabajo; cabe en la pagina fria), `walkActorToActor` con escala. D esta lleno (8.186 B): hay que partirlo
+(D1 geometria y caminata de v3; D2 la de v4) o usar el overlay nuevo de M3-0; `geom.asm`/`walk.asm` de Indy3 no se tocan. Aritmetica de 32 bits: ya existe `arith32.asm`.
+Verificacion: caminatas con el mismo digest que el modelo (`walk_trace`); `test_vmmodel4.py` como referencia de los numeros.
+
+**M3-4. Pantalla virtual de 320 x 200.** Decidido: ventana movil de 256 px (hoy 0 o 64) en los dos sentidos y pantalla virtual de 25 filas con el scroll vertical fino de la FPGA (V1 del estudio).
+Es la fase con mas riesgo de hardware: el vertical (fase 3 del scroll, sintetizado y commiteado) solo esta probado con SCROLLM en el emulador, y `HR_DIRTY`/`HR_RECTS` hay que moverlos. Salas de 144 y de 200 lineas (17 salas a 200).
+Antes de escribir Z80: prueba en la placa de lo que la FPGA ya tiene (pendientes en `project_scroll_board_checks`).
+
+**M3-5. Texto e interfaz.** Fuente proporcional del juego (`99.LFL`, 96 glifos + anchos, por encima de `$8000`), franja negra para el texto sobre la sala, interfaz de verbos en coordenadas de SCUMM
+(sin tabla de columnas), corte de lineas por anchura (`addLinebreaks`) con la posicion del texto sobre el actor (v4: `VAR_V5_TALK_STRING_Y + y + elevacion`).
+Es la parte que mas rehace `ui3.asm` / `txtlayer.asm`; **primero en Monkey, luego se lleva a Indy3** (decidido), asi que Indy3 queda congelado hasta que Monkey la pruebe.
+
+**M3-6. Dibujo de actores escalados.** *Decision abierta* (abajo). El motor dibuja los actores con sprites de hardware de celdas de 8 x 8 a 1:1; Monkey los escala de 10 a 255 segun la y.
+
+**M3-7. Paletas, sonido, guardado.** Paletas de sala y actor (ya existen, 10n); sonidos con los bucles nuevos (`SOUNDS.TXT`: 10 con bucle); guardar y cargar v4: bits, ranuras de escala, `scalex/scaley` por actor,
+matriz recalculada, `RESMAP` (8 `pseudoRoom`) y `VAR_CURSORSTATE`.
+
+**M3-8. Casos especiales.** Sala 39 (hellmaze), traje 116 (imagen escalada por software, solo la posicion final), la pelea de insultos (`fighting`/`melee`: scripts propios, sin imagen de sala),
+el mapa (63), la navegacion (`cu-naviga`), `lights` (1 uso) y `InitCharset` (46 usos: titulos y creditos con otra fuente).
+
+**M3-9. Pruebas y placa.** Bateria de noche con Monkey (arranque, escenarios, objetos, actores, guardar); mutaciones; despues la prueba en la placa por tandas (`PRUEBAS_PLACA.md`) y el emulador.
+Entregable: manual, release (version por componente).
+
+## Orden y paralelismo
+M3-0 va primero y solo. Luego M3-1 y M3-2 en serie (el arnes necesita las variables). M3-3 y M3-4/M3-5 son independientes entre si (caminata frente a pantalla/texto) y podrian ir en sesiones separadas, **con carpetas de archivos distintas**
+(`geom.asm`/`walk.asm`/`ovld*` frente a `ui3.asm`/`txtlayer.asm`/`hr*.asm`/FPGA) y sin commit hasta que se junten; M3-6 depende de la decision y de M3-4; M3-7 y M3-8 al final.
+
+## Decisiones abiertas (usuario)
+1. **Dibujo escalado (M3-6).** Escala 10-255 continua en 31 salas. Opciones:
+   - **A. Trajes pre-escalados en la conversion** (vecino mas cercano como `drawStrip`/`scaleTable` de ScummVM) con N niveles (por ejemplo 8-16) y elegir el mas cercano: coste en datos (`DATA.BIN` pasaria de ~1,1 MB a varios MB, estan en la SD) y en el conversor, cero en el Z80; el paso de la caminata SI usa la escala exacta.
+   - **B. Dibujo por software** en el bitmap (como ScummVM): exacto, pero cuesta T-estados por actor y restaurar el fondo; el mismo codigo sirve para el traje 116.
+   - **C. Escala en la FPGA** (sprites con un factor): lo mas rapido en ejecucion pero gasta LUTs (hoy ~96 % en la rama de sprites con 64 sprites y 76 % en la del scroll 160) y toca el hardware.
+   **Resuelto (2026-12-02, `ESTUDIO_ESCALA.md`): ni A (cache) ni la FPGA (45 slices libres al 96 %: el motor de escalado y la escala por sprite no caben).** Camino: **escalado en el Z80 al preparar cada postura** (borrado de columnas y filas como ScummVM, postura siguiente por adelantado repartida en fotogramas; ~22 ms por postura a escala 1 en el peor caso, estimado, solo al cambiar de postura o nivel) con datos a 1:1 en cache; una ayuda `pext` en la FPGA (~25 slices, a sintetizar) solo si hiciera falta.
+2. **Presupuesto de RAM (M3-0):** overlays nuevos frente a mas contorsiones en el bloque 7. Propuesta: overlays nuevos y blob de sala en pagina propia.
+3. **Orden entre el sistema de pantalla (M3-4/5) y el nucleo (M3-1/3):** propuesta: nucleo primero (se prueba entero en el arnes sin hardware) y pantalla despues.
+
+## Riesgos
+- Sin harness de Monkey en el Z80 los cambios de M1 (`ovb_rslocal`, `svb_gb`, `gnb` paginado, mascara literal) siguen sin ejecutarse: M3-2 los estrena y puede descubrir fallos.
+- El residente y los overlays estan al limite: cada rutina de v4 compite con Indy3 si no se aisla con `IF DEFINED V4` y overlays nuevos.
+- El vertical de la FPGA y la escala son los dos puntos donde puede hacer falta hardware nuevo; conviene saberlo antes de gastar tiempo en el Z80 que dependa de ellos.
+
+## M3-1: decisiones aceptadas (2026-12-02)
+- Overlay E y espacio de trabajo W salen de 2 paginas de la cache de datos (42 -> 40).
+- OBJOWN empaquetado en nibbles (bajo `IF DEFINED V4`); RB_MAX = 2036 para Monkey.
+- Hecho: `pack_data3.py` usa BLOB_MAX 2036 con monkey (1536 con el resto); `compila_scumm.bat monkey nocopia` genera DATA.BIN completo (1,3 MB).
+- Pendiente del lado Z80: OBJOWN en nibbles (~15 sitios), variables >255, bits, limites, arnes Monkey. Indy3 debe seguir identico byte a byte.
+
+## M3-1: estado (2026-12-02, sin commit)
+Hecho en el Z80 (todo bajo `IF DEFINED V4`; Indy3 sale byte a byte igual; Loom no se comprueba, no esta hecho):
+- Variables 258-308 y 350-359 (`EXT1`/`EXT2`, comprimidas; `ext_addr`), bits 0-623 (`BITS`, alineado a 512; `bit_addr` con `cp 39`), NSLOT 20, NSTR 41, `VCLR` (vm_init borra desde `EXT2`). Los numeros 544/686/767 eran desajustes del desensamblador; la palabra de bit 241 tambien lo parece (da error si se usa).
+- `OBJOWN` en nibbles (500 B): `own_get` residente, `own_put` en B (entrada OVB_OWNPUT), `RBLOB` $E7DC, `RB_MAX` 2036; `pack_data3` lo empaqueta y lo comprueba.
+- Guardado: descriptores nuevos en ovc9 (EXT2+BITS; EXT1 va detras de LOCALS).
+- Hueco: `protection_hook` de Indy3 anulado en V4, timers de Indy3 fuera, `restart` movido al overlay B (`ovb_restart`).
+- Margenes de Monkey: residente 27 B, B 14 B, C 4 B (todo casi lleno: el overlay E es imprescindible para M3-3).
+Pendiente: el arnes de Monkey (`V4=1 sh test/build_test.sh`, ya ensambla y empaqueta) falla en `boot_snapshot` (supone el arranque de Indy3 hasta la sala 1): es el primer paso de M3-2. NLOCAL se queda en 16 (la direccion es ranura x 32).
+
+## M3-2: estado del arnes de Monkey (2026-12-02, sin commit)
+Arnes: `V4=1 sh V3/ENGINE/test/build_test.sh "../../../V4/Monkey Island" 1 33` (salida en `test/build4`; `SKIPGEN=1` reutiliza escenarios y esperado, que tardan ~7 min). El DATA.BIN del arnes lleva sonidos pero no trajes (no caben las paginas) y no hay escenarios sinteticos (son bytecode de v3).
+Cambios de M3-1/M3-2 en el Z80 (todos bajo `IF DEFINED V4`; Indy3 sigue identico byte a byte):
+- Variables 256-359 en `EXT` (final del bloque 4, `STRMAX` 992: los scripts usan vectores indexados como `Var[309 + Local[1]]`) y bits en `BITS` (palabras 0-39) y `BITS2` (241-248; vector que empieza en el bit 3860). Los bits y variables indexados no se vieron en el primer analisis (el regex de `descumm` no los capta): para otros rangos hay que ampliar `bit_addr` / `ext_addr`.
+- `roomOps` v4 (subopcode primero), `print` v4 (sin valores por omision), `actorOps` 17, `wait` con subopcodes (`b_wait`, overlay C; en Indy3 sigue `h3_wait`), `getActorX/Y` con palabra, `endOverride` pone VAR_OVERRIDE a 0, displayDialog despues de moveCamera, clic derecho = clic 2 y codigo de clic 1/2 en `check_exec_verbs`, `CURSTATE`/`USERPUT` = variables 52/53.
+Resultado con la sala 33 (211 escenarios): **189 iguales, 22 distintos**: 19 son de caminata/actores (cwlk*, cscr039; es M3-3), 1 de verbos (`cscr022`: W) y 1 de `displayDialog` con la camara (`cscr116`: falta `CAMLAST` y la espera del v4; en el modelo `CoreVM.step_frame` tampoco actualiza `cam['last']`; no cabia en B: 15 B libres).
+Margenes de Monkey: **residente 1 B**, B 15 B, C 19 B, D 6 B. El overlay E es ya imprescindible; `protection_hook` de Monkey (Dial-A-Pirate, sala 90) falta (ml_nv no llama a ninguno).
+
+## M3-2: overlay E (2026-12-02, sin commit)
+- **Pagina fisica 45** (`OVE_PAGE`, solo `IF DEFINED V4`), sacada de la cache: `dp_cache.inc` salta 45-50 (`DP_SKIP0` 45, `DP_NSKIP` 6, `DP_NIDX` 41). Fichero `DATA/OVLE.BIN` (`ovle.asm`, solo con `--equ V4=1`); lo carga `ov_load_all`, lo copia `compila_scumm.bat` y `build_scumm.sh monkey` / `build_test.sh` (V4=1) lo montan. `test_vm.cpp` lo carga con el 9.o argumento.
+- **Enlace**: en V4 `call_ovb/c/d/e` comparten la cola `call_ovx` (cada entrada 8 B + 10 de cola = lo que ocupaban tres): el cuarto overlay no cuesta bytes en el residente. Indy3 sin cambios (el codigo de siempre bajo `ELSE`; binario identico).
+- **Primer uso: displayDialog de v4.** `tf_dd` (vm_core) en V4 es `ld hl,OVE_DD / jp call_ove` y `ove_dd` hace lo que hacia el Z80 mas la espera de la camara (`dest/8 != cur/8` o `cur != CAMLAST`, `CAMLAST = SC+24`, a 160 en `vm_init`); `OVE_CHK` (+3) es lo mismo sin actualizar `CAMLAST` y lo llama el final de `actor_talk` en B (en ScummVM actorTalk llama a displayDialog). Corregido de paso un fallo de `talk_frame`: con `TALKDLY = 0` saltaba a `tf_dd` ANTES de moveCamera. `CoreVM.step_frame` pone `cam['last'] = cam['cur']` tras displayDialog.
+- **Margenes (programa Monkey)**: residente 10 B libres (antes 1), B 9, C 19, D 6, E ~8.100 B de 8.192 (solo 58 B usados).
+- **Arnes**: 190 de 211 iguales en la sala 33 (cscr116 resuelto). Quedan 21: 19 caminata/actores (M3-3), `cscr022` (CRC de los verbos W) y `cscr033`... (ver la lista del ultimo recuento). OJO: `build_test.sh` sin carpeta de juego empaqueta Indy3; para Monkey: `V4=1 sh build_test.sh "../../../V4/Monkey Island" 1 33` (y `SKIPGEN=1` solo si el modelo no ha cambiado: reutiliza `expected.txt`).
+- Pendiente: pagina de trabajo W (otra pagina de la cache) cuando llegue el escalado; el resto de lo que va a E (PRESUPUESTO_M3.md §4.1).
+
+## M3-3: la caminata v4 (2026-12-02, sin commit)
+Hecho en el Z80 (todo bajo `IF DEFINED V4`; Indy3 sigue identico byte a byte):
+- **Registro del actor** (vm_core.asm, `A_*` de V4): `deltaXFactor` / `deltaYFactor` de 32 bits (`A_DXF4` 47, `A_DYF4` 51), `_scalex` / `_scaley` (`A_SCX` 55, `A_SCY` 56) y `walkdata.cur` (`A_CURX` 57, `A_CURY` 31). Sustituyen a facing/stepx, xadd/yadd/umbral y al punto 3 de v3 (el modelo empaqueta lo mismo: `Actor.pack` de v4).
+- **`walk4.asm`** (overlay D, lo incluye `walk.asm`; el codigo de v3 queda en el `ELSE`): `calc_movement_factor4` (factores 16.16 con `mul32` / `div32s` del residente, igual de ancho que el `int` de C), `actor_walk_step4` (paso x escala en 32 bits), `walk_actor4`, `find_path_towards` (el nuevo de boxes.cpp: cuatro esquinas por caja, el caso horizontal se hace trasponiendo ejes), `setBox` + `setupActorScale` (`set_box4`). Las puertas (`getGates`, `findPathTowardsOld`, `gate_table`) no existen en V4: salen del overlay (y el empaquetador ya no calcula la tabla de puertas de Monkey).
+- **Escala** (`SCSLOT` `$8530`, 20 ranuras de 10 B; `BXSC` `$8640`, una palabra por caja con el bit 15 = ranura): `pack_data3.matrix_blob` anade tras la matriz la escala de cada caja y el bloque SA; al cargar la sala el overlay E (`ove_rscale`) los copia. `getScaleFromSlot` esta en E (`ove_slotsc`; D no cabia). `actorOps 17` (`OVE_SETSC`) y `initActor(0)` (`OVE_INITACT`, el cuerpo de `ao_k8`) tambien van a E; `adjust_actor_pos` (B) llama a `OVD_SETBOX` (D).
+- **`matrixOps`** (subopcodes 1-3 en E, `ove_matrix`; un subopcode fuera de 1-4 no hace nada, como ScummVM; el 4 `createBoxMatrix` esta en `cbm.asm`, ver abajo): `b_matrixOps` en C es un salto a E. `walkActorToActor` v4 usa la escala (`OVE_WTADIST`) y ya no llama a `adjustXYToBeInBox`.
+- D baja a 7.975 B (el `ovd_ui.asm` de la zona de verbos se ha movido a E con `OVE_UITEXT` / `OVE_UIBOX`); E ocupa 1.249 B.
+- Modelo: `pack` de v4, `CoreVM` carga tambien las ranuras de la sala (SA), `matrixOps` entra en `CORE_OPS`, los opcodes `invalid` dan E_BADOP y el espejo de la clase 20 solo vale para los actores 1+ (como el Z80).
+Arnes (salas 1, 10, 20, 25, 30, 33, 40, 41, 45, 48: 650 escenarios): **640 iguales**. Los 10 distintos no son de la caminata: 3 `cwlk` con un `CODE` de plantilla de v3 que se desincroniza ("fin del codigo" en el modelo, el Z80 sigue con ceros), 4 `cloc`/`cobj` (la base de los scripts locales en paginas grandes, ya fallaban) y `cscr022` / `cgapverb` (CRC de los verbos `W`, aun sin investigar). Con el arnes: `V4=1 sh build_test.sh "../../../V4/Monkey Island" 1 1,10,20,25,30,33,40,41,45,48`.
+Pendiente de M3-3: la caminata en la placa (`SCSLOT` / `BXSC` ya van en las partidas; ojo: una matriz creada con createBoxMatrix no se guarda, al cargar vuelve la de los datos). Margenes del programa de Monkey: residente 4 B, B ~103 B, C ~22 B, D ~217 B, E ~6.900 B.
+
+### M3-3: createBoxMatrix (2026-12-02, sin commit)
+- `cbm.asm` (overlay E, `ove_cbm`; `matrixOps` 4): `areBoxesNeighbors` (aristas colineales; antes un rechazo rapido por rectangulos), Kleene sobre `adj` e `itin` y la matriz comprimida de `getNextBox`, igual que el modelo. Usa la **pagina de trabajo W** (fisica 44, otra pagina de la cache: `DP_SKIP0` 44, 40 paginas de cache): `adj` en `$2000` e `itin` en `$3000` del bloque 1 (64 x 64 B cada una); la matriz sale encima de `adj` (u16 tamano + bytes) y `MATPG = $FF` le dice a `gnb` (`geom.asm`) que la lea de W (`map_phys`). Se pierde si se recarga la sala (como en ScummVM).
+- Aprovecha que `adj` es simetrica (solo parejas i < j; `cb_imp` actualiza las dos). Coste medido en el arnes (instrucciones del Z80, a ~7,5 T cada una): sala 39 (61 cajas) ~2,2 M (~5 s a 3,25 MHz), sala 85 ~1 M (~2,5 s), sala 58 ~0,6 M: solo lo llaman 5 sitios de Monkey; si molesta, repartirlo en fotogramas.
+- Arnes: escenarios nuevos `ccbm` (banderas de caja, createBoxMatrix, una linea `MATRIX` que compara el CRC de la matriz del Z80 con el del modelo, y clics): iguales en las 13 salas (1, 10, 20, 25, 30, 33, 39, 40, 41, 45, 48, 58, 85). Total 830 de 840; los 10 distintos son los de antes (plantillas de v3, `cloc`, verbos).
+
+### M3-3: cierre (2026-12-02)
+- Arreglos de paso: el verbo nuevo de v4 nace con `hicolor = 0` (v3: 14; `script_v5.cpp`) y el arnes lee bien la base de los scripts locales de mas de una pagina (`slot_base_off`). `SCSLOT` y `BXSC` van en las partidas (`ovc9.asm`).
+- `wait` con subopcode 4 (frase) daba E_BADSUB en el Z80 (`b_wait`, `cp 4` / `jp nc`): arreglado, era un fallo real. Arnes (13 salas, 840 escenarios): **837 iguales**; los 3 distintos son `cwlk` con plantilla de v3 ("fin del codigo": ruido del generador).
+
+### Proteccion de Monkey (Dial-A-Pirate), 2026-12-02
+- `ove_prot` (overlay E, `OVE_PROT`; `ml_nv` lo llama cada fotograma): con `proteccion = 0` en `V4/games/monkey.cfg` (PROF+255 -> `PROTON`), en la sala 90 y pasados 30 fotogramas, cada vez que `Var[105]` vale -1 le da el siguiente digito de `Var[266]` (como `vmmodel3.protection_hook`). Con `proteccion = 1` (omision) no hace nada. Estado en `MKIN` / `MKDG` / `PROTON` (`SCSLOT+200..202`); `ove_init` los pone a cero y se llama ya desde `sm_ok1` (con DATA.BIN cargado).
+- Arnes: escenario `cprot90` (CoreVM llama al gancho en `FRAMES` para Monkey; el arnes llama a `OVE_PROT` antes de cada fotograma): 242/242 iguales en las salas 90, 33 y 10. Residente de Monkey: **0 B libres** (`$7FFF`).
+- Para probar en la placa sin teclear: poner `proteccion = 0`, `compila_scumm.bat monkey` y copiar `DATA.BIN`. Con `1`, el codigo hay que teclearlo; el texto que se escribe no se ve hasta M3-5.
+
+## M3-4: analisis previo y etapas (2026-12-03, sin codigo)
+Lo que hay hoy (leido en `hr.asm`, `ovcgf.asm`, `txtlayer.asm`): la pantalla es la de Indy3 (`HR_TOP = 16`: 16 lineas de mensajes + ventana de W = 128 lineas de sala + 48 de interfaz). Una sala de 144 lineas se recorta con `hv_ytop = 16`, es decir, **se pierden las 16 lineas de arriba de la imagen** y la frase va arriba. Eso es lo que se ve hoy en Monkey y no es lo decidido.
+Lo decidido (`ESTUDIO_V4.md`, 2b): sala de 144 lineas completa arriba (filas 0-17), frase en y = 144 (fila 18), verbos en las filas 19-22, inventario de las filas 19-24; los textos de los personajes sobre la sala en franja negra; coordenadas de SCUMM (320 px) y fuente proporcional del juego. Los verbos no tienen ancho de columna fijo: `drawVerb` (`verbs.cpp:1121-1186`) los dibuja en la x en pixeles del script con el ancho real del texto.
+`HR_TOP` ya esta parametrizado (unos 20 usos: `hr.asm`, `ovcgf.asm`, `ovd_act.asm`, `txtlayer.asm`, `ui3.asm`), asi que bajar la sala a la linea 0 es viable sin reescribir el dibujo. Lo que NO esta parametrizado son las filas de mensajes (0-1) y de interfaz del texto (`ui3`/`hrui`/`txtlayer`), que es M3-5.
+Etapas propuestas (cada una deja Indy3 byte a byte igual, con `IF DEFINED V4`):
+1. **Disposicion de Monkey**: `HR_TOP = 0` y `hr_layout` con W = 144, `hv_ytop = 0`, sin banda de mensajes; la interfaz sigue siendo la de 6 px hasta M3-5 (los mensajes saldran encima de la sala). Se ve la imagen entera. Sin hardware nuevo. Verificacion: `check_hr.py` / arnes de pantalla con Monkey y prueba en la placa.
+2. **Salas de 200 lineas** (17: primeros planos, mapa, titulos): reusar la ventana vertical `vy_update` (ya existe en la disposicion COMPLETA) con W = 192 y sin interfaz.
+3. **Ventana de 320 px**: generalizar `pan_on` (hoy 0 o 64) a la camara de SCUMM.
+4. **Scroll fino vertical (V1)** para la fila 25 del inventario: solo si la etapa 1 deja a la vista que falta; es la parte con riesgo de hardware (`project_scroll_board_checks`).
+
+### M3-4 etapa 1: HECHA en el codigo (2026-12-03, sin commit, sin probar en placa)
+Todo bajo `IF DEFINED V4` (Indy3 sale byte a byte igual: scumm, ovlb, ovlc, ovld):
+- `hr.asm`: `HR_TOP = 0` y `HR_W0 = 144` (Indy3: 16 y 128); el estado inicial de la disposicion usa `HR_W0`.
+- `ovcgf.asm` (`hr_layout`): la CLASICA de Monkey es W = 144 y `hv_ytop = 0` (la sala entera, sin recorte); la mascara del scroll horizontal de las filas 16-23 (POKE 2093) sale de `(HR_TOP + W) / 8 - 16` (en Indy3 sigue valiendo `W / 8 - 14`). En la COMPLETA (salas de 200 lineas) `hu_rows` pasa a 3 (hr_ui empieza en la fila 2).
+- `ui3.asm` (`hr_ui`): empieza en la fila 2 de UIVB, asi que no pinta las filas de pantalla 0-1 (son de la sala). Consecuencia: **los mensajes de las filas 0-1 de UIVB no se ven** hasta M3-5 (el texto de los personajes sobre la sala si, es la capa de texto); la frase y los verbos (filas 18-23) si.
+- `scumm.asm`: POKE 2091 = `$FF` (el scroll horizontal mueve las filas 0-17).
+- Residente de Monkey: 0 B libres (acaba en `$8000` justo).
+- Arnes de Monkey (sala 38): 214/214 iguales; no cubre el dibujo (no hay volcado de pantalla de Monkey): `check_hr.py` sigue fijo en `HR_TOP = 16` y solo vale para Indy3.
+Lo que hay que mirar en la placa: sala completa (144 lineas desde la linea 0), el scroll horizontal sin tocar la interfaz de abajo, y los actores a la altura correcta.
+
+### M3-4 etapa 2 y raton (2026-12-03, sin commit)
+Probada la etapa 1 en la placa por el usuario: sala entera sin recorte, scroll horizontal sin tocar la interfaz y actores a su altura.
+- **Dos botones = ESC (v4).** `ScummEngine::parseEvent` (`input.cpp:432-450`): en v4+ pulsar los dos botones a la vez en el mismo fotograma equivale a la tecla de salir de la escena cortada (`lastKeyHit = ESC`); el derecho solo (`MBS_RIGHT_CLICK`) es un clic derecho normal, el ESC con el derecho solo es de v0-v3. `in_poll` (`ui3.asm`) detecta los dos botones nuevos a la vez y manda la tecla 27 (`vi_esc`: `abort_cutscene`); el clic derecho llega ahora como una tecla `$4000` (`ip_rc` -> `vi_kmk` deja `MKSTAT = $4000`), lo que permite quitar la rama de tipo 2 de `vm_input.asm` (el residente de Monkey sigue en `$8000` justo). El arnes (`test_vm.cpp`) traduce RCLICK a esa tecla en v4.
+- **Etapa 2 (salas de 200 lineas).** La disposicion COMPLETA de Monkey usa toda la pantalla: `HR_WMAX = 192` (Indy3: 176) en `hr_layout`, el borrado de `OV_FLG` y la mascara del scroll (`(HR_TOP + W) / 8 - 16` = 8 filas). Si la sala mide 200, la ventana vertical (`vy_update`) mueve 8 lineas segun el cursor. Indy3 sale byte a byte igual. `hr_ui` pinta la fila 2 de UIVB (pantalla 18) en la COMPLETA: si un script de una sala de 200 lineas deja texto en esa fila, taparia 8 lineas de imagen; falta ver si ocurre.
+
+### M3-4 etapa 3: ya esta hecha por la ventana movil existente (2026-12-03)
+Leido `pan_update` / `cam_update` (`txtlayer.asm`) y `scumm.asm`: la ventana de 256 px sobre los 320 de SCUMM ya existe (`pan_on`: se corre 64 px a la derecha cuando el cursor llega al borde derecho o el protagonista pasa de x = 224 en pantalla, y vuelve a la izquierda; `pan_px` = lo corrida de verdad, acotada al ancho de la sala; el raton y la capa de texto de la sala la tienen en cuenta: `in_conv`, `ov_left`). Generalizarla a la camara de SCUMM no aporta nada: la camara de SCUMM ya la sigue `cam_update`, y la ventana solo elige que 256 de los 320 se ven.
+Lo que NO sigue a la ventana es la **interfaz** (frase, verbos, inventario): `hr_ui` pinta UIVB (42 columnas de 6 px = 252 px, fijas) y no usa `pan_px`. Con las posiciones reales de Monkey (inventario en x = 176-319, flechas en 149) parte de la interfaz queda fuera de los 256 px o mal colocada. Eso es **M3-5**: interfaz y texto en coordenadas de SCUMM (320 px) con la fuente proporcional del juego, copiando a la pantalla los 256 px que tocan segun `pan_px`.
+Primer paso propuesto de M3-5: buffer virtual de la zona de interfaz (48 lineas x 40 bytes = 1.920 B de bitmap, texto blanco sobre negro: los atributos son constantes), fuente proporcional de `99.LFL` (96 glifos + anchos, por encima de `$8000`), `drawVerb`/`drawString` a x en pixeles, y `hr_ui` pasa a copiar 32 bytes por linea desde el byte `pan_px / 8` (0 u 8) en vez de pintar celdas de 4 caracteres. Todo en el overlay E (el residente de Monkey esta lleno).
+
+### M3-5: primer paso (2026-12-03): fuente y maqueta, sin Z80 todavia
+- **`TOOLS/charset4.py`**: lector de `901-904.LFL` segun `ScummEngine_v4::loadCharset`, `CharsetRendererCommon::setCurID` y `CharsetRendererClassic` (`getCharWidth`, `prepareDraw`, `drawBitsN`). Fichero + 21 = `_fontPtr`; +0 bpp, +1 alto, +2 numero de caracteres, +4 + 4c desplazamiento del caracter c; cada caracter: ancho, alto, offsX, offsY y las filas con bpp bits por pixel. El avance es ancho + offsX. **Charset 1 (901.LFL, 2.264 B): 1 bit por pixel, 8 lineas de alto, proporcional** ("A" 6 px, "i" 2 px): encaja con el bitmap de 1 bit por pixel por linea de la pantalla de 8x1; los charsets 2 (2 bpp, 9 lineas, 3.335 B) y 4 (2 bpp, hasta 15 lineas, 4.368 B) son los de titulos y dialogos.
+- **`TOOLS/preview_ui4.py`**: arranca el modelo hasta un fotograma y dibuja los verbos como `drawVerb` (`verbs.cpp:1121-1186`): x, y en pixeles del script, color del verbo, sin columnas. Maqueta de la sala 33 en `preview_maquetas/ui_monkey_sala33.png`: 12 verbos en (2, 48, 100) x (153, 162, 171, 180) y la frase (verbo 100) centrada en x = 160, y = 144; con la fuente proporcional no se pisan ("Turn off" mide 44 px y cabe antes de la columna siguiente).
+- Siguientes pasos de M3-5 (Z80): (1) convertir 901.LFL a una tabla compacta (96 glifos, anchos) para el overlay E; (2) `drawString` de 1 bpp en un buffer virtual de 48 lineas x 40 bytes con el desplazamiento de bits por la x en pixeles; (3) `ui_redraw`/`hr_ui` de V4 pasan al overlay E y copian 32 bytes por linea desde `pan_px / 8` (las rutinas de Indy3 de esos dos puntos quedan fuera de V4 y liberan residente); (4) la frase y el inventario salen del mismo camino (son verbos); (5) texto de personajes sobre la sala con franja negra (`txtlayer`), despues.
+
+### M3-5 paso 2: interfaz de Monkey en el Z80 (2026-12-03, sin commit, sin probar en placa)
+- **`V4/TOOLS/gen_font4.py`** -> `V3/ENGINE/font4.bin` (1.152 B, no va al repo: es del juego): 128 caracteres x (avance + 8 filas de 1 byte) de `901.LFL`. Lo generan `build_scumm.sh`, `compila_scumm.bat` y `test/build_test.sh` (V4).
+- **`compila_scumm.bat` no ensamblaba el overlay E** (solo `b c d`: usaba el `ovle.bin` que dejaba `build_scumm.sh`): ahora lo hace para Monkey.
+- **`ui4.asm`** (overlay E, entrada `OVE_UIREDRAW` +36): `ui_redraw` de V4. Borra las lineas 144-191 (bitmap y atributos) y dibuja cada verbo de texto visible (`V_ID`, `V_MODE`, `V_SAVE`, sin imagen, `V_TOP` en 144-191) en su x, y en pixeles con la fuente proporcional: x de SCUMM (centrada: menos anchura / 2, no negativa) menos `pan_px`; el desplazamiento por bit (`x & 7`) se hace por fila con un 16 bits; atributo = `ega2chroma[color]` (curmode 2: `V_DIM`) sobre papel negro. Se redibuja con `ui_dirty` (EV_VERB, relayout, y cuando `pan_px` cambia: `cam_update`).
+- **`ui4w.asm`** (E, en el arnes tambien): `font4` y `ove_vwidth` (+39): `V_LEN` pasa a ser la **anchura en pixeles** (`vd_draw` en V4 usa `ovb_vname` + `OVE_VWIDTH`, y devuelve la ventana de datos a la pagina del script) y `find_verb` ya no multiplica por 8. Modelo: `verb_text_len` / `find_verb_at_pos` de `vmgame3.py` igual en V4 (charset 1 por `charset4.py`).
+- **Residente de Monkey: 340 B libres** (acaba en `$7EA9`): salen de V4 `ui_clear_from`, `ui_redraw`, `ui_verb` e `ic_if` (la rejilla de celdas del clic). Indy3 byte a byte igual. El clic de la zona de abajo usa `in_conv` como el de la sala (x + pan, y sin rejilla).
+- Verificado: arnes de Monkey (salas 33 y 38) 239/239 iguales con la anchura nueva; el programa completo en `test_scumm` (Z80 de EightyOne, DATA.BIN y overlays de Monkey) dibuja los 12 verbos de la sala 33 en su sitio (`test/dump2png.py` convierte el volcado a PNG). Para repetirlo: `TS_POKE` con `MAINH = 144`, `MAINTOP = 0`, `room 33` y los scripts 22 y 9 (DBG_START), `TS_NOSTOP=1 TS_MODELDELTA=1 build/test_scumm.exe prog_monkey/scumm.bin ... build/sdboot4 400 volcado.bin`.
+- Pendiente de la interfaz: la frase (verbo 100, centrada, color de resalte al pasar el cursor), el inventario y sus flechas con los datos reales (arnes sin juego), `hicolor` al pasar el cursor (`handleMouseOver`), y el texto de personajes sobre la sala con franja negra (`txtlayer`).
+
+### M3-5 paso 3: correcciones del usuario (2026-12-03)
+- **Redibujo continuo (parpadeo y lentitud):** el `ui_redraw` de Indy3 ponia `ui_dirty` a 0 y el de V4 (overlay E) no: la interfaz se redibujaba en cada fotograma. `ove_uiredraw` lo pone a 0 al empezar. En el arnes: 15,3 M a 6,1 M instrucciones de Z80 en 400 fotogramas.
+- **La interfaz no tiene scroll horizontal**; solo lo siguen: las respuestas de un dialogo (verbos 120-128; `ui_dlg`) y los textos que se superponen a la sala (capa de texto). Verbos, frase e inventario van con x de pantalla = x de SCUMM. El clic en la zona de abajo suma `pan_px` solo con respuestas de dialogo en pantalla, y el cursor en esa zona no corre la ventana (`pan_update`) salvo con dialogo. `cam_update` redibuja por cambio de `pan_px` solo con `ui_dlg`.
+- **A decidir:** lo que cae fuera de los 256 px de la pantalla sin scroll: el inventario empieza en x = 176 (le quedan 80 px) y la frase centrada en x = 160 pierde lo que pase de 255.
+
+### M3-5 paso 4: repintado parcial, frase centrada y pasos de andar (2026-12-03)
+- **Repintado parcial** (`ui4.asm`): `UIREC` (residente, tras `code_end`: 5 B por ranura = byte izquierdo, byte derecho, linea y firma de su registro) y `UIEV` (ids de los `verbOps` desde el ultimo dibujo; 255 = todo). Pasada 1: un verbo cuya firma cambia o al que un `verbOps` ha tocado borra su rectangulo (y los que ya no se dibujan); pasada 2: dibuja esos y los vecinos que comparten bytes con lo borrado. `evh_verb` apunta el id; la pantalla borrada (`hr_clear`, relayout) y el cambio de `pan_px` con dialogo piden todo. Medido en `test_scumm`: cambiar el color de un verbo toca solo su rectangulo (22 B de bitmap y atributos). Antes todo `ui_dirty` repintaba la zona entera: de ahi el parpadeo al pasar el cursor y las dos pasadas al pinchar (cada `verbOps` del script generaba un evento en un fotograma distinto).
+- **Frase centrada en 256 px**: los verbos centrados (`V_FLG` bit 0) se corren 32 px (el centro de SCUMM es 160 y el de la pantalla del ZX81 128).
+- **Pasos de andar (V4)**: con un solo paso de andar el actor parece deslizarse. `costume3.split_blobs` (solo Monkey): si el principal sale con `andar 1`, prueba un principal con solo andar y quieto (primero con todos los fotogramas de andar, despues solo STAND y WALK) con 4, 3 o 2 pasos; el inicio, las bocas y los demas pasan al extra y la cadena. Guybrush (traje 1): principal 5.142 B con **2 pasos**, extra 5.658 B, cadena 6.014 B, sin perdidos. Siguen con 1 paso 11 trajes de personajes secundarios (2, 9, 21, 23, 26, 27, 28, 32, 54, 75, 92): con 2 pasos y solo andar + quieto no caben en una pagina de 6.100 B. Pendiente: decidir si se parten (el andar en dos paginas) o se acepta.
+- Pendiente: mascaras (el usuario lo ve poco a poco), `hicolor`, frase/inventario con datos reales.
+
+### M3-5 paso 5: mascaras y ciclo de andar (2026-12-03, sin commit, sin probar en placa)
+- **Fallo de la mascara (raiz del "cuerpo dentro de la piedra")**: en v4 (GF_SMALL_HEADER sin GF_OLD_BUNDLE) cada plano de mascara empieza con un u16 (el desplazamiento al plano siguiente) y la tabla de tiras va en +2 (`Gdi::decodeMask`: `READ_LE_UINT16(zplane_list[i] + stripnr * 2 + 2)`); `scumm3res.decode_mask` leia la tabla en +0 (lo de v3/OLD_BUNDLE): **todas las mascaras de Monkey salian corridas una tira (8 px)** y la tira 0 con basura. Ahora `Room.mtbl = 2` para Monkey (`decode_mask(..., tbl)`), y `scumm4v3._pad_zplane` rellena con `+ 2`. Indy3: `DATA.BIN` byte a byte igual.
+- **Planos 2 y 3**: 57 de las 81 salas tienen mas de un plano y la mascara de la caja del actor (`Actor::drawCostume`: `_zbuf = getMaskFromBox`, recortada a los planos de la sala) elige cual lo tapa; el Z80 solo usaba el 1. `Room.plane_offsets / room_mask / object_mask` (planos encadenados por el u16) y `pack_data3`: un blob por plano (con las mascaras de los objetos de ese plano); el 2 va en ROOMDIR +22 (pagina y direccion) y el 3 en +25 (direccion, misma pagina: se empaquetan juntos); si falta el plano 1 se escribe uno vacio. `aq_mkdec` (`mk_plane`, ovd_act.asm): plano = mascara de la caja, o el mayor que tenga la sala. `gt_load` (V4) ya no lee +22/+25 como tabla de puertas. +72 KB de `DATA.BIN`. Maqueta de la sala 38 (plano 1 en rojo) = el muro de primer plano.
+- **Ciclo de andar**: el cuerpo de Guybrush es un solo miembro con 6 imagenes por direccion; con 2 pasos se guardaban la 0 y la 3 (las dos con las piernas juntas: solo se movian los brazos). `costume3.best_pair` (solo Monkey, 2 pasos, ciclo par): elige la pareja (i, i + n / 2) que mas se diferencia de la cintura para abajo: la 2 y la 5 (las dos zancadas). Guybrush: principal 5.699 B.
+- Pendiente: el actor "detras del cielo" de la segunda captura (probablemente la escala o la mascara de objetos de los planos 2/3: los objetos de la sala solo llevan hoy la mascara de su plano 1... en realidad ya llevan la de cada plano), 11 trajes con 1 paso de andar.
+- (2026-12-03, a peticion del usuario) Guybrush (traje 1): los dos pasos de andar son la 1.a y la 6.a imagen del ciclo (`costume3.WALK_PICK = {1: (0, -1)}`), no la pareja de `best_pair`; principal 5.772 B. Los demas trajes siguen con `best_pair`.

@@ -13,6 +13,7 @@
 UI_COLS         equ 42                  ; columnas de 6 pixeles: 42 * 6 = 252 de los 256 pixeles de la pantalla
 UIVB            equ $98F0               ; 8 filas x 42 columnas de codigos de glifo (0 = vacio); hasta $9A3F (UIBUF)
 UIV             equ $9A80               ; variables (UIV..UIV+63)
+ui_dlg          equ UIV+52              ; V4: 1 si hay respuestas de un dialogo (verbos 120-128) en pantalla: solo ellas siguen a la ventana movil (ui4.asm)
 ui_dirty        equ UIV+0               ; 1: hay que volver a componer los verbos
 tx_on           equ UIV+1               ; 1: hay un mensaje en pantalla (filas 0-1)
 tx_clr          equ UIV+2               ; color del mensaje (atributo)
@@ -166,6 +167,10 @@ uc_dn:          ld a,ARROW_DN
 uc_bl:          ld a,GLYPH0
                 ret
 
+                IF DEFINED V4
+ui_redraw:      ld hl,OVE_UIREDRAW      ; M3-5: la interfaz de Monkey (verbos, frase e inventario) en pixeles, en el overlay E (ui4.asm)
+                jp call_ove
+                ELSE
 ; borra la pantalla de texto (UIVB) desde la fila A hasta el final
 ui_clear_from:  ld c,a                  ; 10g-3: fila a fila; se salta las que tienen texto del marcador (ov_uirow, txtlayer.asm): en ScummVM redibujar
 ucf_l:          ld a,c                  ; un verbo solo restaura su rectangulo, asi que lo que el script escribio con print en la zona de los verbos sigue ahi
@@ -349,6 +354,8 @@ uvd_w:          ld (de),a
                 djnz uvd_l
                 ret
 
+                ENDIF
+
 ; ---------------------------------------------------------------------
 ;  Mensajes: el suceso EV_TEXT (EVARGS+0 = 255: borrar; 0: una pagina de PGBUF, EVARGS+4 = color, +8 = longitud)
 ; ---------------------------------------------------------------------
@@ -506,7 +513,11 @@ uw_r:           pop af
 ;  de la pantalla. (La fuente: TILES; blanco brillante sobre negro; las filas 0-1 con el color del que habla mientras hay mensaje.)
 ; ---------------------------------------------------------------------
 hr_ui:          push ix
+                IF DEFINED V4
+                ld a,2                  ; Monkey: las filas 0-1 son de la sala; los mensajes (M3-5) van encima de ella, no en UIVB
+                ELSE
                 xor a
+                ENDIF
                 ld (hu_r),a
 hu_row:         ld a,(hu_r)
                 call hu_mul42
@@ -797,12 +808,17 @@ cd_s:           ld (2101),a
 ;  Entrada: una vez por fotograma antes de vm_frame. Deja el suceso en INEV (vm_input.asm) con las coordenadas de SCUMM.
 ; ---------------------------------------------------------------------
 ; cur_x, cur_y (pixeles de la pantalla) -> (INEV+1), (INEV+3): en la sala y arriba, x e y tal cual; en la interfaz (y >= 144) x = columna de 6 pixeles * 8 e y + 8
-in_conv:        ld a,(hv_lay)           ; 10k-2: en la COMPLETA no hay interfaz: toda la pantalla es la sala
+in_conv:
+                IF DEFINED V4
+                ld a,(cur_y)            ; Monkey: los verbos estan en su x, y en pixeles (ui4.asm): el clic es la posicion del cursor, sin la rejilla de celdas
+                ELSE
+                ld a,(hv_lay)           ; 10k-2: en la COMPLETA no hay interfaz: toda la pantalla es la sala
                 or a
                 ld a,(cur_y)
                 jr nz,ic_room
                 cp 144
                 jr nc,ic_if
+                ENDIF
 ic_room:        ld e,a                  ; 10k-2: y = cur_y - 16 + hv_ytop + MAINTOP (no negativa). En la CLASICA (MAINTOP = 16, ytop = 0) es cur_y, como antes
                 ld d,0
                 ld hl,(MAINTOP)
@@ -818,6 +834,16 @@ ic_room:        ld e,a                  ; 10k-2: y = cur_y - 16 + hv_ytop + MAIN
 ic_y:           ld (INEV+3),hl
                 ld a,(cur_x)
                 ld l,a
+                IF DEFINED V4
+                ld a,(cur_y)            ; Monkey: la zona de abajo no se mueve con la ventana, salvo las respuestas de un dialogo
+                cp 144
+                jr c,ic_pv
+                ld a,(ui_dlg)
+                or a
+                ld de,0
+                jr z,ic_np
+ic_pv:
+                ENDIF
                 ld a,(pan_on)           ; fase 9: la ventana movil: el cursor es de la pantalla y la x de SCUMM suma lo que esta corrida DE VERDAD (la camara del hardware, no la
                 ld de,(pan_px)          ; logica: el scroll tarda unos fotogramas y se pincha donde se ve el boton)
                 or d
@@ -837,6 +863,8 @@ ic_pp:          pop de
 ic_np:          add hl,de
                 ld (INEV+1),hl
                 ret
+                IF DEFINED V4
+                ELSE
 ic_if:          or 7                    ; 10g: el clic cae al final de la celda de 8 lineas (y) y de 8 pixeles (x): un verbo cuyo top / left no es multiplo de 8 se pinta en la celda de abajo / de la izquierda y
                 add a,8                 ; con y = top de la celda no se acertaba (frases de las conversaciones)
                 ld l,a
@@ -862,6 +890,8 @@ ic_c:           ld l,a
                 set 0,l                 ; + 7
                 ld (INEV+1),hl
                 ret
+
+                ENDIF
 
 ; el teclado: B = la primera tecla pulsada (ASCII; 0 ninguna; las teclas de letras en minuscula), C = 1 si SHIFT esta pulsado
 kbd_scan:       ld c,0
@@ -1003,6 +1033,12 @@ ip_mv:          ld a,1
                 jr ip_mf
 ip_nmv:         xor a
 ip_mf:          ld (ui_moved),a
+                IF DEFINED V4
+                ld a,e                  ; v4: los dos botones a la vez = ESC (input.cpp: ScummEngine::parseEvent, ScummVM)
+                and $30
+                cp $30
+                jr z,ip_both
+                ENDIF
                 bit 5,e                 ; clic derecho
                 jr nz,ip_rc
                 bit 4,e                 ; clic izquierdo
@@ -1022,8 +1058,16 @@ ip_mf:          ld (ui_moved),a
                 jr z,ip_key
 ip_lc:          ld a,1
                 jp ip_set
-ip_rc:          ld a,2
+ip_rc:
+                IF DEFINED V4
+                ld hl,$4000             ; v4: el clic derecho es _mouseAndKeyboardStat = MBS_RIGHT_CLICK ($4000), sin mover el raton: llega como una tecla
+                jr ip_kh
+ip_both:        ld hl,27
+                jr ip_kh
+                ELSE
+                ld a,2
                 jp ip_set
+                ENDIF
 ip_esc:         pop hl
                 ld a,4
                 jp ip_set
@@ -1039,7 +1083,7 @@ ip_f5:          pop hl                  ; fase 9: SHIFT + S = F5 (la tecla 319 q
                 jp ip_set
 ip_key:         ld l,d
                 ld h,0
-                ld (INEV+5),hl
+ip_kh:          ld (INEV+5),hl
                 ld a,3
                 jp ip_set
 ip_nk:          ld a,(ui_moved)

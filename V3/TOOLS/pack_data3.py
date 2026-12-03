@@ -23,7 +23,7 @@ Formato (little endian; las tablas se copian tal cual en memoria, como en V2/ENG
   +13     u16  tamano de las tablas (TABLES: las paginas empiezan ahi)
   +15     u8   0
   +16     SCRDIR   200 x 3      scripts globales 0-199: pagina (0 = no existe; 255 = grande, la direccion es el indice en BIGDIR) y direccion
-          OBJOWN   1000         dueno de cada objeto (0-15; 15 = esta en la sala)         (Index.owner)
+          OBJOWN   1000         dueno de cada objeto (0-15; 15 = esta en la sala)         (Index.owner); V4 (Monkey): 500 B, un nibble por objeto (el del par en el bajo)
           OBJST    1000         estado de cada objeto (0-15)                              (Index.state)
           OBJCLS   1000 x 3     las 24 bits de clases de cada objeto, u24 little endian   (Index.classes)
           OBJROOM  1000         sala cuyo recurso lleva el OBCD del objeto (0 = el objeto no esta en ninguna sala)
@@ -76,27 +76,50 @@ VERSION = 3
 NUM_SCRIPTS = R.NUM_GLOBAL_SCRIPTS          # 200
 NUM_OBJECTS = 1000
 NUM_ROOMS = 100
-NUM_COSTUMES = 129
 ROOM_ENTRY = 32
-BIG_ENTRIES = 4
+BIG_ENTRIES = 4                               # Monkey: 9 (vm_core.asm BIG_N; set_game)
 BOX_SIZE = 18
 OBJ_REC = 14
-BLOB_MAX = 2048                              # lo que el motor reservara para el blob de una sala (v2: 1024; la fase 3 lo ajusta)
+BLOB_MAX = 1536                              # RB_MAX de vm_core.asm (RBLOB, $E9D0, bloque 7): el mayor de Indy3 mide 1.496. V4: sin la matriz (ver room_blob)
 PAGE_USABLE = M.PAGE_USABLE
 WINDOW = M.WINDOW
 PAGE = M.PAGE
 
-SIZES = [('SCRDIR', NUM_SCRIPTS * 3), ('OBJOWN', NUM_OBJECTS), ('OBJST', NUM_OBJECTS), ('OBJCLS', NUM_OBJECTS * 3),
-         ('OBJROOM', NUM_OBJECTS), ('ROOMDIR', NUM_ROOMS * ROOM_ENTRY), ('ODIR', NUM_OBJECTS * 3), ('COSTDIR', NUM_COSTUMES * 3),
-         ('COSTDIR2', NUM_COSTUMES * 3), ('BIGDIR', BIG_ENTRIES * 8), ('PROFILE', 256),
-         ('COSTDIR3', NUM_COSTUMES * 3), ('COSTDIR4', NUM_COSTUMES * 3)]     # los trajes a 3/4 de SMALL_ROOMS (tras PROFILE: los desplazamientos de arriba no cambian)
-SMALL_ROOMS = frozenset((31, 35, 39, 42, 46, 70, 72, 80, 82, 83))           # salas cuyos actores no caben a tamano real en los 63 sprites (sprbudget3.py estatico): ROOMDIR +27 = 1
-OFFSETS = {}
-_o = 16
-for _n, _s in SIZES:
-    OFFSETS[_n] = _o
-    _o += _s
-TABLES = (_o + 255) // 256 * 256
+# Lo que cambia segun el juego (scumm3res.Index detecta el juego y llama a set_game): el numero de trajes (Indy3 llega al 128 y Loom al 170) y las
+# salas SMALL_ROOMS, cuyos actores no caben a tamano real en los 63 sprites (sprbudget3.py estatico): ROOMDIR +27 = 1. Con 'indy3' todo queda como
+# antes (DATA.BIN igual byte a byte). Loom: SMALL_ROOMS sin medir todavia (V3/LOOM.md).
+GAME_LAYOUT = {
+    'indy3': dict(costumes=129, small_rooms=(31, 35, 39, 42, 46, 70, 72, 80, 82, 83)),
+    'loom': dict(costumes=171, small_rooms=()),
+    'monkey': dict(costumes=129, small_rooms=()),      # Monkey EGA llega al traje 116; la escala de actores va aparte (ESTUDIO_V4.md)
+}
+GAME = None
+
+
+def set_game(g):
+    global GAME, NUM_COSTUMES, SIZES, SMALL_ROOMS, OFFSETS, TABLES
+    global BIG_ENTRIES
+    GAME = g
+    BIG_ENTRIES = 9 if g == 'monkey' else 4
+    global BLOB_MAX
+    BLOB_MAX = 2036 if g == 'monkey' else 1536          # V4: RB_MAX 2036 (OBJOWN en nibbles libera 500 B del bloque 7)
+    lay = GAME_LAYOUT[g]
+    NUM_COSTUMES = lay['costumes']
+    SMALL_ROOMS = frozenset(lay['small_rooms'])
+    SIZES = [('SCRDIR', NUM_SCRIPTS * 3), ('OBJOWN', NUM_OBJECTS // 2 if g == 'monkey' else NUM_OBJECTS), ('OBJST', NUM_OBJECTS), ('OBJCLS', NUM_OBJECTS * 3),
+             ('OBJROOM', NUM_OBJECTS), ('ROOMDIR', NUM_ROOMS * ROOM_ENTRY), ('ODIR', NUM_OBJECTS * 3), ('COSTDIR', NUM_COSTUMES * 3),
+             ('COSTDIR2', NUM_COSTUMES * 3), ('BIGDIR', BIG_ENTRIES * 8), ('PROFILE', 256),
+             ('COSTDIR3', NUM_COSTUMES * 3), ('COSTDIR4', NUM_COSTUMES * 3)]     # los trajes a 3/4 de SMALL_ROOMS (tras PROFILE: los desplazamientos de arriba no cambian)
+    OFFSETS = {}
+    o = 16
+    for n, sz in SIZES:
+        OFFSETS[n] = o
+        o += sz
+    TABLES = (o + 255) // 256 * 256
+
+
+set_game('indy3')
+R.ON_GAME.append(set_game)
 
 
 
@@ -104,12 +127,12 @@ def link_off(blob):
     """10l: donde va el enlace de un blob de la cadena (extra, Y, Z): tras la tabla de animaciones (costume3.build_blob, link=True)."""
     return 3 + 2 * blob[0]
 
-def room_mask_blob(room):
+def room_mask_blob(room, plane=1):
     """10g-3: mascara de profundidad de la sala y de sus objetos (lfl2gfx.mask_blob_objs, como V2/TOOLS/pack_data.py room_mask): u16 con el desplazamiento de la
     tabla de objetos y detras la de la sala (ROOMDIR +15 apunta a esta, 2 bytes despues). En ScummVM (Gdi::decodeMask) la mascara de un objeto dibujado sustituye a la
     de la sala bajo el, ceros incluidos: un objeto la lleva si tiene imagen y, o su mascara no es toda ceros, o cubre algo de la mascara de la sala o de la de otro
     objeto. Si no cabe en una pagina se quitan las de objeto mas grandes. None si ni la sala ni los objetos tienen mascara."""
-    raw = room.image()[2]
+    raw = room.image()[2] if plane == 1 else room.room_mask(plane)       # v4: un blob por plano de mascara (la caja del actor elige el plano: aq_mkdec)
     h = len(raw)
     info = []
     for o in room.objects:
@@ -117,7 +140,7 @@ def room_mask_blob(room):
         if im is None or o.x % 8 or o.y + o.height > h or o.x + o.width > room.width or not im[2]:
             info.append(None)
             continue
-        info.append((o.x // 8, o.y, im[2]))
+        info.append((o.x // 8, o.y, im[2] if plane == 1 else room.object_mask(o, plane)))
 
     def covers(o, q):
         sx0, y0, om = o
@@ -132,14 +155,27 @@ def room_mask_blob(room):
             if not keep:
                 keep = any(q is not None and j != i and covers(q, None) and covers(o, q) for j, q in enumerate(info))
         objs.append(o if keep else None)
-    blob = lfl2gfx.mask_blob_objs(raw, objs)
+    blob = lfl2gfx.mask_blob_objs(raw, objs, GAME == 'monkey')
     while blob and len(blob) > PAGE_USABLE:
         sizes = [(len(o[2][0]) * len(o[2]), k) for k, o in enumerate(objs) if o is not None]
         if not sizes:
             break
         objs[max(sizes)[1]] = None
-        blob = lfl2gfx.mask_blob_objs(raw, objs)
+        blob = lfl2gfx.mask_blob_objs(raw, objs, GAME == 'monkey')
     return blob
+
+
+def matrix_blob(room):
+    """V4 (Monkey): u16 con el tamano de la matriz de cajas y sus bytes, fuera de RBLOB para que las salas con muchas cajas quepan en RB_MAX
+    (salas 58 y 85; ROOMDIR +28 pagina, +29 direccion). Igual que la que iba al final de room_blob en v3. None sin cajas."""
+    boxes, matrix = room.boxes()
+    if not boxes:
+        return None
+    ex = getattr(EXTRA.get('ix'), 'extra', {}).get(room.num, {})                       # v4: tras la matriz, la escala de cada caja (u16; 255 si el recurso no la trae) y el bloque SA (4 x s1, y1, s2, y2)
+    sc = list(ex.get('box_scale', []))[:len(boxes)]
+    sc += [255] * (len(boxes) - len(sc))
+    sa = (bytes(ex.get('scale_slots', b'')) + bytes(32))[:32]
+    return struct.pack('<H', len(matrix)) + bytes(matrix) + b''.join(struct.pack('<H', v & 0xFFFF) for v in sc) + sa
 
 
 def room_blob(room):
@@ -147,7 +183,8 @@ def room_blob(room):
     b = bytearray([len(boxes)])
     for bx in boxes:
         b += struct.pack('<8hBB', *bx)
-    b += struct.pack('<H', len(matrix)) + bytes(matrix)
+    if GAME != 'monkey':                                   # V4: la matriz va aparte (matrix_blob, ROOMDIR +28), leida por la ventana en getNextBox
+        b += struct.pack('<H', len(matrix)) + bytes(matrix)
     b.append(len(room.objects))
     for o in room.objects:
         has = room.object_image(o) is not None
@@ -192,12 +229,17 @@ def gt_decode(e, c1, c2):
     return gate(e[2] & 15, x1, y1), gate(e[2] >> 4, x2, y2)
 
 
+EXTRA = {}                                   # V4: ix.extra (escalas de caja y bloque SA por sala; scumm4v3.py), lo pone build()
+
+
 def gate_table(room):
     """Fase 10d: getGates de cada par de cajas que la caminata puede pedir (gt_pairs), calculado aqui con vmgame3.get_gates: el Z80 lo copia a
     la pagina del overlay D al cargar la sala y no hace las 8 getClosestPtOnBox (hasta 0,9 M T por par). u8 entradas y, por entrada (GT_ENTRY),
     u8 caja 1, u8 caja 2, u8 linea de gateA | linea de gateB << 4 y los dos puntos que no son esquinas (s16 x, y): la linea L < 4 es la esquina L
     de la caja 1 seguida del punto; L >= 4, el punto seguido de la esquina L - 4 de la caja 2 (como set_gate de geom.asm). Si la sala pide
     mas de las que caben (GT_MAX), las que sobran se calculan en el Z80 como antes."""
+    if GAME == 'monkey':                                 # v4: findPathTowards no usa puertas
+        return None
     boxes, matrix = room.boxes()
     if not boxes:
         return b''
@@ -303,10 +345,15 @@ def build(ix, costumes_dir=None, sounds=None, game=None, first_page=16):
             raise ValueError('el script 199 existe en el juego')
         t['SCRDIR'][3 * 199:3 * 199 + 3] = struct.pack('<BH', *add('scripts globales', code))
     for oid in range(NUM_OBJECTS):
-        t['OBJOWN'][oid] = ix.owner[oid]
+        if GAME == 'monkey':                           # V4: dueno en un nibble (el del objeto par en el bajo; vm_core.asm: own_get)
+            assert ix.owner[oid] < 16, 'objeto %d: dueno %d' % (oid, ix.owner[oid])
+            t['OBJOWN'][oid >> 1] |= ix.owner[oid] << (4 * (oid & 1))
+        else:
+            t['OBJOWN'][oid] = ix.owner[oid]
         t['OBJST'][oid] = ix.state[oid]
         t['OBJCLS'][3 * oid:3 * oid + 3] = ix.classes[oid].to_bytes(3, 'little')
     maxblob, dup = 0, []
+    EXTRA['ix'] = ix
     for rn in ix.rooms():
         if rn == 0 or rn >= NUM_ROOMS:
             continue
@@ -321,17 +368,49 @@ def build(ix, costumes_dir=None, sounds=None, game=None, first_page=16):
         maxblob = max(maxblob, len(blob))
         page, addr = add('cajas y objetos de sala', blob)
         struct.pack_into('<BHH', e, 10, page, addr, len(blob))
+        if GAME == 'monkey':
+            mb = matrix_blob(room)
+            if mb:
+                struct.pack_into('<BH', e, 28, *add('matriz de cajas', mb))
         gt = gate_table(room)
         if gt:
             struct.pack_into('<BHH', e, 22, *add('puertas de cajas', gt), len(gt))
         mask = room_mask_blob(room)                     # 10g-3: con las de los objetos
+        mask2 = mask3 = None
+        if GAME == 'monkey' and room.mask_planes() > 1:    # V4: los planos 2 y 3 (ROOMDIR +22: pagina y direccion del 2; +25: direccion del 3, en la misma pagina)
+            mask2 = room_mask_blob(room, 2)
+            mask3 = room_mask_blob(room, 3) if room.mask_planes() > 2 else None
+            if mask2 is None and mask3 is not None:
+                mask2 = lfl2gfx.mask_blob_objs([[0] * (room.width // 8) for _ in range(room.height)], [], True) or b''
+            if (mask2 or mask3) and not mask:
+                mask = lfl2gfx.mask_blob_objs([[0] * (room.width // 8) for _ in range(room.height)], [], True) or None
         if mask:
             mpg, mad = add('mascaras de profundidad', mask)
             struct.pack_into('<BH', e, 15, mpg, mad + 2)
+        if mask2 or mask3:
+            both = (mask2 or b'') + (mask3 or b'')
+            if len(both) > PAGE_USABLE:
+                mask3 = None
+                both = mask2 or b''
+            ppg, pad = add('mascaras de profundidad (planos 2 y 3)', both)
+            if mask2:
+                struct.pack_into('<BH', e, 22, ppg, pad + 2)
+            if mask3:
+                struct.pack_into('<H', e, 25, pad + len(mask2 or b'') + 2)
         if room.local_scripts:
             loc = bytearray()
             for sid, _ in room.local_scripts:
-                p, a = add('scripts locales', room.local_code[sid])
+                lcode = room.local_code[sid]
+                if len(lcode) > PAGE_USABLE:               # V4: local de mas de una pagina: entrada de BIGDIR; en la tabla, pagina 255 y su indice (ovlb.asm ovb_rslocal)
+                    if len(big) >= BIG_ENTRIES:
+                        raise ValueError('mas de %d scripts grandes' % BIG_ENTRIES)
+                    first, n = add_big(pk, lcode)
+                    stats['scripts grandes'] = stats.get('scripts grandes', 0) + len(lcode)
+                    t['BIGDIR'][8 * len(big):8 * len(big) + 8] = struct.pack('<BBBBHH', sid, n, first, 0, WINDOW, len(lcode))
+                    loc += struct.pack('<BBH', sid, 0xFF, len(big))
+                    big.append((sid, len(lcode), n, first))
+                    continue
+                p, a = add('scripts locales', lcode)
                 loc += struct.pack('<BBH', sid, p, a)
             struct.pack_into('<BH', e, 18, *add('tablas de scripts locales', bytes(loc)))
         e[21] = len(room.objects)
@@ -451,6 +530,7 @@ class Data:
 
 
 def check(ix, path, costumes_dir=None):
+    EXTRA['ix'] = ix
     with open(path, 'rb') as f:
         d = Data(f.read())
     bad = []
@@ -482,7 +562,8 @@ def check(ix, path, costumes_dir=None):
         eq('script %d' % i, got, code)
         n['scripts'] += 1
     for oid in range(NUM_OBJECTS):
-        if d.tab('OBJOWN', oid, 1)[0] != ix.owner[oid] or d.tab('OBJST', oid, 1)[0] != ix.state[oid] or \
+        own = (d.tab('OBJOWN', oid >> 1, 1)[0] >> (4 * (oid & 1))) & 15 if GAME == 'monkey' else d.tab('OBJOWN', oid, 1)[0]
+        if own != ix.owner[oid] or d.tab('OBJST', oid, 1)[0] != ix.state[oid] or \
                 int.from_bytes(d.tab('OBJCLS', oid, 3), 'little') != ix.classes[oid]:
             bad.append('objeto %d: dueno, estado o clases distintos' % oid)
     for rn in ix.rooms():
@@ -499,6 +580,9 @@ def check(ix, path, costumes_dir=None):
             bad.append('sala %d: medidas o locales distintos' % rn)
         bp, ba, bl = struct.unpack_from('<BHH', e, 10)
         eq('sala %d blob' % rn, d.read(bp, ba, bl), room_blob(room))
+        if GAME == 'monkey' and matrix_blob(room):
+            xp, xa = struct.unpack_from('<BH', e, 28)
+            eq('sala %d matriz' % rn, d.read(xp, xa, len(matrix_blob(room))), matrix_blob(room))
         gp, ga, gl = struct.unpack_from('<BHH', e, 22)
         gt = gate_table(room)
         if gl != len(gt) or (gt and d.read(gp, ga, gl) != gt):
@@ -515,6 +599,16 @@ def check(ix, path, costumes_dir=None):
             tab = d.read(lp, la, 4 * nloc)
             for k, (sid, _) in enumerate(room.local_scripts):
                 s2, p2, a2 = struct.unpack_from('<BBH', tab, 4 * k)
+                if s2 == sid and p2 == 0xFF:                 # local grande (V4): entrada de BIGDIR; mismas comprobaciones que un global grande
+                    bsid, pages, first, _, a0, ln = struct.unpack('<BBBBHH', d.tab('BIGDIR', a2, 8))
+                    lc = room.local_code[sid]
+                    got = b''.join(d.read(first + j, a0, min(BIG_STRIDE if j + 1 < pages else PAGE_USABLE, ln - j * BIG_STRIDE))
+                                   for j in range(pages))
+                    eq('sala %d local grande %d' % (rn, sid), got, lc)
+                    if bsid != sid or ln != len(lc):
+                        bad.append('sala %d: local grande %d: BIGDIR mal' % (rn, sid))
+                    n['locales'] += 1
+                    continue
                 eq('sala %d local %d' % (rn, sid), d.read(p2, a2, len(room.local_code[sid])), room.local_code[sid]) if s2 == sid else bad.append(
                     'sala %d: local %d mal en la tabla' % (rn, sid))
                 n['locales'] += 1

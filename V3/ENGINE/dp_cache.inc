@@ -5,9 +5,15 @@
 ;  (un bit de uso por pagina). Asi el juego puede ser mayor que la RAM y el arranque no lee el fichero entero.
 ; ---------------------------------------------------------------------------------------------------------------------------
 DP_PHYS0        equ 16                  ; primera pagina fisica de la cache
+                IF DEFINED V4
+DP_SKIP0        equ 44                  ; v4: las paginas fisicas 44-50 no son de la cache (44 pagina de trabajo W, 45 overlay E, 46 overlay D, 47 OBJCLS, 48 overlay C, 49 overlay B, 50 overlay A)
+DP_NSKIP        equ 7                   ; los indices que llegan a la 44 saltan siete paginas
+DP_NIDX         equ 40                  ; indices 0-39: paginas fisicas 16-43 y 51-62 (la 63 es del depurador)
+                ELSE
 DP_SKIP0        equ 46                  ; v3: las paginas fisicas 46-50 no son de la cache (46 overlay D, 47 OBJCLS, 48 overlay C, 49 overlay B, 50 overlay A)
 DP_NSKIP        equ 5                   ; los indices que llegan a la 46 saltan cinco paginas
 DP_NIDX         equ 42                  ; indices 0-41: paginas fisicas 16-45 y 51-62 (la 63 es del depurador)
+                ENDIF
 CMD_FSEEK       equ 54
 
 dp_tab:         defw 0                  ; v3: tamano de la zona de tablas del fichero (cabecera +13): las paginas empiezan ahi
