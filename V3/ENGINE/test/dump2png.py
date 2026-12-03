@@ -28,6 +28,34 @@ def main():
         line = [p for p in line for _ in range(scale)]
         for _ in range(scale):
             rows.append(line)
+    if len(d) > 131072 + 2048 + 8 + 2 + 0x400 + 33 + 0x1C00 - 1:             # M3-6: los sprites de 4 bpp (formato B): celda en la hoja del bloque 0; los extra, sus entradas de 32 B en la hoja
+        t0 = 131072 + 2048 + 8
+        nx = d[t0 + 1]
+        sheet = d[t0 + 2:t0 + 2 + 0x400] + d[t0 + 2 + 0x400 + 1 + 32:t0 + 2 + 0x400 + 1 + 32 + 0x1C00]
+        spr = []
+        for i in range(64):
+            b = d[131072 + 32 * i:131072 + 32 * i + 32]
+            if b[0]:
+                spr.append((b[1] | (b[2] << 8), b[3], b[20:28], b[28], b[29]))
+        ext = []
+        for j in range(nx):
+            b = sheet[32 * j:32 * j + 32]
+            if b[3]:
+                ext.append((b[1] | ((b[2] & 1) << 8), b[3], b[20:28], b[29], b[2] >> 4))
+        img = [[line[x * scale] for x in range(W)] for line in rows[::scale]]
+        for sx, sy, mask, page, tr in list(reversed(ext)) + spr:
+            if not page:
+                continue
+            for y in range(8):
+                for k in range(8):
+                    if (mask[y] >> (7 - k)) & 1:
+                        x, yy = sx - 32 + k, sy - 32 + y
+                        if 0 <= x < W and 0 <= yy < H:
+                            v = sheet[(page << 5) + (y << 2) + (k >> 1)]
+                            n = (v >> 4) if k % 2 == 0 else (v & 15)
+                            if n != tr:
+                                img[yy][x] = EGA[E2C[n]]
+        rows = [[px for px in r for _ in range(scale)] for r in img for _ in range(scale)]
     raw = b''.join(b'\0' + bytes(c for px in r for c in px) for r in rows)
 
     def chunk(t, dd):

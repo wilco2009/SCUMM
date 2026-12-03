@@ -74,6 +74,7 @@ OVC_PAGE        equ 48          ; overlay C (fase 4b-2: B se llena): sala, recur
 OVD_PAGE        equ 46          ; overlay D (fase 6): geometria de las cajas y caminata
                 IF DEFINED V4
 OVW_PAGE        equ 44          ; V4: pagina de trabajo W (RAM, de la cache): createBoxMatrix (y mas adelante el escalado). Como bloque 1 mientras se usa
+OVF_PAGE        equ 43          ; V4: overlay F (M3-6: los actores en formato B, 4 bpp; ovlf.asm). Sale de la cache (DP_SKIP0 de dp_cache.inc)
 OVE_PAGE        equ 45          ; V4: overlay E (M3: displayDialog con la camara, escalado, matrices de cajas...). Sale de la cache (DP_SKIP0 de dp_cache.inc)
                 ENDIF
 TABPG           equ 15          ; pagina fisica con las tablas frias de DATA.BIN (ROOMDIR, ODIR, OBJROOM, COSTDIR, COSTDIR2)
@@ -1314,6 +1315,10 @@ call_ovd:       ld a,(OVLCUR)
 call_ove:       ld a,(OVLCUR)
                 push af
                 ld a,OVE_PAGE
+                jr call_ovx
+call_ovf:       ld a,(OVLCUR)
+                push af
+                ld a,OVF_PAGE
 call_ovx:       call map_blk0
                 call jp_hl
                 pop af

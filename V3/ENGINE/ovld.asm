@@ -25,8 +25,12 @@ ovd_setbox:     ld a,c
                 jp set_box4
                 ENDIF
                 IF PROGRAM
+                IF DEFINED V4
+actors_run:     ret                     ; V4: los actores (formato B) van en el overlay F (ovlf.asm); OVD_ACTORS ya no se usa
+                ELSE
                 include "ovd_pal.asm"   ; 10n: la paleta de los actores al dibujar
                 include "ovd_act.asm"
+                ENDIF
                 IF DEFINED V4
 ovd_uitext:     ld hl,OVE_UITEXT        ; V4: drawBox y print de la zona de los verbos van en el overlay E (D no cabe)
                 jp call_ove

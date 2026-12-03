@@ -70,6 +70,7 @@ OVE_WTADIST     equ 21                  ; walkActorToActor con escala: IX = el o
 OVE_MATRIX      equ 18                  ; matrixOps (b_matrixOps del overlay C entra aqui con DE = el puntero del script)
 OVE_SETSC       equ 15                  ; actorOps 17: C = escala
 OVD_SETBOX      equ 21                  ; setBox con setupActorScale: IX = actor, C = caja
+OVF_RUN         equ 0                   ; V4: entradas del overlay F (ovlf.asm): los sprites de los actores
 OVE_DD          equ 0                   ; V4: entradas del overlay E (ovle.asm): displayDialog con la espera de la camara
                 ENDIF
 OVD_WALK        equ 0                   ; overlay D
@@ -316,8 +317,13 @@ frame_done:     ld a,(ERR)
                 call call_ovc
                 call cam_update
                 call gd_update
+                IF DEFINED V4
+                ld hl,OVF_RUN           ; V4 (formato B): los actores en el overlay F
+                call call_ovf
+                ELSE
                 ld hl,OVD_ACTORS        ; fase 8: los sprites de los actores (despues de la camara y de los objetos: usan la camara del hardware)
                 call call_ovd
+                ENDIF
                 call ui_frame           ; fase 7: verbos, mensajes y cursor
                 call hr_end             ; si el motor de scroll tiene una orden, se cierra ahora (hr.asm)
                 jp main_loop
@@ -529,6 +535,10 @@ ov_load_all:    ld hl,ovn_b
                 IF DEFINED V4
                 ld hl,ovn_e
                 ld a,OVE_PAGE
+                call ov_load
+                ret c
+                ld hl,ovn_f
+                ld a,OVF_PAGE
                 call ov_load
                 ret c
                 ENDIF
@@ -865,6 +875,7 @@ ovn_c:          defb "DATA/OVLC.BIN",0
 ovn_d:          defb "DATA/OVLD.BIN",0
                 IF DEFINED V4
 ovn_e:          defb "DATA/OVLE.BIN",0
+ovn_f:          defb "DATA/OVLF.BIN",0
                 ENDIF
 ov_stat:        defs 4
 pause_txt:      defb "GAME PAUSED - PRESS SPACE",0

@@ -535,6 +535,9 @@ aq_find:        ld l,a
                 ld d,0
                 add hl,de
                 ld (aq_anim),hl
+                IF DEFINED V4
+                jp aq_find4
+                ELSE
                 ld hl,COLD_COSTDIR
                 ld a,(aq_small)
                 or a
@@ -590,6 +593,7 @@ aq_cs:          call cls_open           ; salas a 3/4: las tablas estan en CLS_P
                 ld h,a
                 ldir
                 call cls_close
+                ENDIF
 aq_cr:          ld a,(aq_ce)
                 or a
                 scf
@@ -624,6 +628,70 @@ aq_cr:          ld a,(aq_ce)
                 or a
                 ret
 
+                IF DEFINED V4
+; V4 (formato B, M3-6): COSTDIR[traje] = el directorio (pack_data3 --costumes4): u8 grupos, u8 fondos, u16 animaciones (na), grupos x (u8 pagina, u16 direccion) y el
+; grupo de cada animacion (u8, 255 = ninguno). Deja en aq_ce la pagina y direccion del grupo y sigue por aq_cr (lista de pasos de la animacion aq_anim)
+aq_find4:       ld a,(aq_cost)
+                ld l,a
+                ld h,0
+                ld e,l
+                ld d,h
+                add hl,hl
+                add hl,de               ; 3 * traje
+                ld de,COLD_COSTDIR
+                add hl,de
+                ld de,aq_ce
+                ld bc,3
+                call cold_rd
+                ld a,(aq_ce)
+                or a
+                scf
+                ret z                   ; el traje no tiene datos
+                call map_page           ; el directorio a la ventana
+                ld hl,(aq_ce+1)
+                ld a,(hl)               ; numero de grupos
+                inc hl
+                inc hl
+                ld c,a
+                ld e,(hl)
+                inc hl
+                ld d,(hl)               ; DE = animaciones
+                ld hl,(aq_anim)
+                or a
+                sbc hl,de
+                ccf
+                ret c                   ; la animacion no esta (anim >= na)
+                ld hl,(aq_ce+1)
+                ld de,4
+                add hl,de               ; los grupos
+                ld a,c
+                add a,a
+                add a,c                 ; 3 * grupos (el directorio de un traje no pasa de 85)
+                ld e,a
+                ld d,0
+                add hl,de
+                ld de,(aq_anim)
+                add hl,de
+                ld a,(hl)               ; grupo de la animacion
+                cp 255
+                scf
+                ret z
+                ld l,a
+                ld h,0
+                ld e,l
+                ld d,h
+                add hl,hl
+                add hl,de
+                ld de,(aq_ce+1)
+                add hl,de
+                ld de,4
+                add hl,de
+                ld de,aq_ce
+                ld bc,3
+                ldir                    ; pagina y direccion del grupo
+                jp aq_cr
+                ENDIF
+
 ; HL = angulo -> A = direccion antigua: newDirToOldDir de ScummVM (util.cpp): 71-109 derecha (1), 109-251 de frente (2), 251-289 izquierda (0), el resto de espaldas (3)
 aq_olddir:      ld a,h
                 or a
@@ -653,6 +721,9 @@ aod_dn:         ld a,2
 ;  Dibujo de las celdas del fotograma IY del actor IX (la pagina de su traje esta en la ventana)
 ; ---------------------------------------------------------------------------------------------------------------------------------
 aq_draw:        call aq_ptab            ; 10n: la paleta del actor (ovd_pal.asm)
+                IF DEFINED V4
+                call aq_ptr4            ; V4: con paleta propia, el color transparente de sus celdas
+                ENDIF
                 ld l,(ix+A_X)           ; x de pantalla = x - camara + dx
                 ld h,(ix+A_X+1)
                 ld de,(aq_cam)
@@ -706,6 +777,171 @@ acd_fo:
                 sbc hl,de
                 ld (aq_y32),hl
                 call aq_mkdec           ; la mascara de la sala bajo el actor (puede quitar aq_mk)
+                IF DEFINED V4
+                ld hl,(aq_blob)         ; V4: la tabla de fondos del grupo (u16 en +1: su desplazamiento; nfondos x (pagina, direccion))
+                inc hl
+                ld e,(hl)
+                inc hl
+                ld d,(hl)
+                ld hl,(aq_blob)
+                add hl,de
+                ld (aq_ctab),hl
+                ld b,(iy+4)
+                push iy
+                pop hl
+                ld de,5
+                add hl,de
+ac4_cell:       ld a,b
+                or a
+                jp z,acd_end
+                ld a,(hl)               ; referencia: posicion cx | cy << 4, fondo e indice de la celda en el fondo
+                ld (aq_pos),a
+                ld c,a
+                inc hl
+                ld e,(hl)
+                inc hl
+                ld d,(hl)
+                inc hl
+                ld (aq_nx),hl
+                push bc
+                push de                 ; E = fondo, D = indice
+                ld a,c
+                and $0F
+                add a,a
+                add a,a
+                add a,a
+                ld e,a
+                ld d,0
+                ld hl,(aq_x32)          ; (aq_x + 32)
+                add hl,de
+                bit 7,h
+                jp nz,ac4_skp
+                ld (aq_cx),hl
+                ld de,319
+                or a
+                sbc hl,de
+                jp nc,ac4_skp
+                ld a,c
+                srl a
+                and $78                 ; 8 * cy
+                ld e,a
+                ld d,0
+                ld hl,(aq_y32)
+                add hl,de
+                bit 7,h
+                jp nz,ac4_skp
+                ld a,h
+                or a
+                jp nz,ac4_skp
+                ld a,l
+                ld (aq_cy),a
+                call aq_slot4           ; el siguiente sprite: posicion, pagina de la hoja; DE = la celda en la hoja
+                jp c,ac4_skp
+                pop hl                  ; L = fondo, H = indice
+                push de                 ; la celda de la hoja
+                ld c,h                  ; C = indice
+                ld h,0
+                ld e,l
+                ld d,h
+                add hl,hl
+                add hl,de               ; 3 * fondo
+                ld de,(aq_ctab)
+                add hl,de
+                ld a,(hl)               ; pagina del fondo
+                inc hl
+                ld e,(hl)
+                inc hl
+                ld d,(hl)               ; DE = su direccion en la ventana
+                push bc
+                call map_page           ; (conserva HL y DE)
+                pop bc
+                ld l,c
+                ld h,0
+                add hl,hl
+                add hl,de
+                ld a,(hl)
+                inc hl
+                ld h,(hl)
+                ld l,a
+                add hl,de               ; HL = el registro de la celda: banderas, 32 B de pixeles, 8 de forma
+                ld a,(hl)
+                inc hl
+                ld (aq_fl),a
+                ld a,(aq_pal)           ; color transparente: con paleta propia el que ella no da; si no, el de la celda (nibble alto de las banderas)
+                or a
+                ld a,(aq_ptr)
+                jr nz,ac4_t
+                ld a,(aq_fl)
+                rrca
+                rrca
+                rrca
+                rrca
+                and 15
+ac4_t:          rlca
+                rlca
+                rlca
+                rlca
+                ld c,a
+                ld a,(aq_cx+1)
+                or c
+                push hl
+                ld hl,(aq_xh)
+                ld (hl),a
+                pop hl
+                pop de                  ; la celda de la hoja (solo llega a la sombra del bloque 0)
+                ld a,(aq_pal)
+                or a
+                jr nz,ac4_pal
+                ld bc,32
+                ldir
+                jr ac4_sh
+ac4_pal:        ld b,AQ_PT/256          ; la paleta del actor nibble a nibble (E acaba en multiplo de 32: las celdas estan alineadas)
+ac4_pl:         ld a,(hl)
+                inc hl
+                push af
+                rrca
+                rrca
+                rrca
+                rrca
+                and 15
+                ld c,a
+                ld a,(bc)
+                rlca
+                rlca
+                rlca
+                rlca
+                ex af,af'
+                pop af
+                and 15
+                ld c,a
+                ld a,(bc)
+                ld c,a
+                ex af,af'
+                or c
+                ld (de),a
+                inc de
+                ld a,e
+                and 31
+                jr nz,ac4_pl
+ac4_sh:         ld de,aq_mt             ; la forma -> mascara (con la de la sala y el recorte)
+                ldi
+                ldi
+                ldi
+                ldi
+                ldi
+                ldi
+                ldi
+                ldi
+                call acd_mput
+                jr ac4_nx
+ac4_skp:        pop de
+ac4_nx:         ld a,(aq_cpage)         ; las referencias estan en la pagina del grupo
+                call map_page
+                ld hl,(aq_nx)
+                pop bc
+                dec b
+                jp ac4_cell
+                ELSE
                 ld hl,(aq_blob)         ; 10d: la tabla de celdas del traje, una vez por actor
                 inc hl
                 ld e,(hl)
@@ -883,6 +1119,7 @@ acd_skip:       ld hl,(aq_nx)
                 pop bc
                 dec b
                 jp acd_cell
+                ENDIF
 acd_end:        ld a,(aq_cpage)         ; la mascara de la sala movio la ventana: el traje vuelve
                 jp map_page
 acd_ff:         ld a,$FF                ; 8 bytes desde HL con A ($FF en acd_ff)
@@ -1543,6 +1780,119 @@ mp_v7:          ld c,(iy+0)             ; (tira << 7) | (siguiente >> 1) = byte 
                 djnz mp_v7
                 jp mp_done
 
+                IF DEFINED V4
+; V4 (formato B): el siguiente sprite de la pasada: escribe su posicion (x bajo e y; el nibble alto de x lo escribe el dibujo con aq_xh, que es el del transparente)
+; y la pagina de su celda en la hoja (campo 29); aq_sm = donde va su mascara. Salida: DE = la celda de la hoja (32 * pagina). Carry si no hay hueco.
+; La ranura s (0-62 normales, 63 + j los extra) lleva la pagina aq_shp(s)
+aq_slot4:       ld a,(aq_xm)
+                or a
+                jr nz,s4_x
+                ld a,(aq_n)
+                cp AC_MAXSPR
+                jr c,s4_ok
+                scf
+                ret
+s4_ok:          ld (2100),a
+                ld c,a
+                inc a
+                ld (aq_n),a
+                ld a,1
+                ld (2101),a
+                ld hl,(aq_cx)
+                ld a,l
+                ld (2102),a
+                ld a,(aq_cy)
+                ld (2104),a
+                ld hl,2103
+                ld (aq_xh),hl
+                ld hl,2121
+                ld (aq_sm),hl
+                ld a,c
+                call aq_shp
+                ld (2130),a
+                jr s4_c
+s4_x:           ld a,(aq_xn)
+                cp AC_XMAX
+                jr c,s4_xok
+                scf
+                ret
+s4_xok:         ld c,a                  ; j: su entrada es $0000 + 32 * j y sus campos no cruzan un limite de 256 B
+                inc a
+                ld (aq_xn),a
+                ld a,c
+                rrca
+                rrca
+                rrca
+                ld h,a
+                and $E0
+                ld l,a
+                xor h
+                ld h,a                  ; HL = 32 * j
+                inc l
+                ld a,(aq_cx)
+                ld (hl),a               ; x bajo (+1)
+                inc l
+                ld (aq_xh),hl           ; el nibble alto (+2)
+                inc l
+                ld a,(aq_cy)
+                ld (hl),a               ; y (+3)
+                ld a,l
+                add a,20-3
+                ld l,a
+                ld (aq_sm),hl           ; la mascara (+20)
+                ld a,c
+                add a,63
+                call aq_shp
+                ld c,a
+                ld a,l
+                add a,29-20
+                ld l,a
+                ld (hl),c               ; la pagina (+29)
+                ld a,c
+s4_c:           ld l,a                  ; DE = 32 * pagina
+                ld h,0
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                ex de,hl
+                or a
+                ret
+; A = ranura (0-77) -> A = su pagina en la hoja del bloque 0 (libres: 16-62, 67-95 y 224-239; las 63-66 son los POKE de la FPGA)
+aq_shp:         cp 47
+                jr nc,ash_1
+                add a,16
+                ret
+ash_1:          cp 76
+                jr nc,ash_2
+                add a,20
+                ret
+ash_2:          add a,148
+                ret
+; aq_pal != 0: aq_ptr = el primer codigo de 0-15 que la paleta del actor (AQ_PT) no da: su color transparente
+aq_ptr4:        ld a,(aq_pal)
+                or a
+                ret z
+                ld c,0
+apr_l:          ld hl,AQ_PT
+                ld b,16
+apr_s:          ld a,(hl)
+                cp c
+                jr z,apr_n
+                inc hl
+                djnz apr_s
+                ld a,c
+                ld (aq_ptr),a
+                ret
+apr_n:          inc c
+                ld a,c
+                cp 16
+                jr c,apr_l
+                xor a
+                ld (aq_ptr),a
+                ret
+                ENDIF
 ; el siguiente sprite de la pasada (normal: POKEs 2100-2104; extra: su entrada en la sombra, {hoja 0, j, campo} = $0000 + 32 * j, que lee la FPGA con POKE 2129 = 0 y 2131 = numero de extras):
 ; escribe su posicion (aq_cx, aq_cy) y deja en aq_sp, aq_sm y aq_sc donde van la forma, la mascara y los colores. Carry si no hay hueco
 aq_slot:        ld a,(aq_xm)

@@ -42,7 +42,7 @@ static int S(const char* n) {
 }
 #include "digest_boot.inc"
 
-struct Spr { int on = 0, x = 0, y = 0; uint8_t col[8], pix[8], mask[8]; };
+struct Spr { int on = 0, x = 0, y = 0, page = 0, trans = 0; uint8_t col[8], pix[8], mask[8]; };
 static Spr spr[64];
 static int sel = 0, fine = 0, rows[3] = {255, 255, 255}, chroma = 0, sfast = 0, hfile = 0;
 
@@ -87,24 +87,25 @@ static void motor_tick(bool frame_end) {
 }
 
 static int g_fr = 0, w_lo = -1, w_hi = -1, w_from = 0;   // TS_WATCH=lo-hi[,desde fotograma]: imprime las escrituras
-static uint8_t x0[0x400]; static int x_base = 0, x_m = 0; static uint8_t p16[32]; static int p16_ptr = 0, p16_lo = 0, p16_on = 0;     // fase 8: sprites extra (POKE 2129, 2131) y su hoja en $0000-$03FF
+static uint8_t x0[0x2000]; static int x_base = 0, x_m = 0; static uint8_t p16[32]; static int p16_ptr = 0, p16_lo = 0, p16_on = 0;     // fase 8: sprites extra (POKE 2129, 2131) y su hoja en $0000-$03FF
 static inline void wr(int a, uint8_t v) {
   a &= 0xFFFF;
   if (a >= w_lo && a <= w_hi && g_fr >= w_from) { printf("W f=%d pc=%04X b0=%d [%04X]=%02X%c", g_fr, z80.pc.w, blk[0], a, v, 10);
     if (getenv("TS_WATCHBRK")) { printf("  af=%04X bc=%04X de=%04X hl=%04X ix=%04X sp=%04X; pila: %02X%02X %02X%02X %02X%02X %02X%02X%c", z80.af.w, z80.bc.w, z80.de.w, z80.hl.w, z80.ix.w, z80.sp.w, rd(z80.sp.w + 1), rd(z80.sp.w), rd(z80.sp.w + 3), rd(z80.sp.w + 2), rd(z80.sp.w + 5), rd(z80.sp.w + 4), rd(z80.sp.w + 7), rd(z80.sp.w + 6), 10); exit(0); } }
   if (a < 0x2000) {                                  // bloque 0: ROM; los puertos mapeados en memoria de la FPGA
-    if (a < 0x400) x0[a] = v;                        // fase 8: entradas de los sprites extra (hoja 0, 32 B por extra) escritas por el programa
+    x0[a] = v;                                       // fase 8: entradas de los sprites extra (hoja 0, 32 B por extra) y, en V4, la hoja de celdas de 4 bpp (M3-6): todo lo que el programa escribe en el bloque 0
     if (a == 2129) x_base = v; else if (a == 2131) x_m = v;
     else if (a == 2063) p16_ptr = v; else if (a == 2064) p16_lo = v; else if (a == 2067) p16_on = v & 1;
     else if (a == 2066) { p16[(p16_ptr & 15) * 2] = p16_lo; p16[(p16_ptr & 15) * 2 + 1] = v; p16_ptr++; }       // fase 8: paleta de 16
     if (a == 2100) sel = v & 63;
     else if (a == 2101) spr[sel].on = v & 1;
     else if (a == 2102) spr[sel].x = (spr[sel].x & 0x100) | v;
-    else if (a == 2103) spr[sel].x = (spr[sel].x & 0xFF) | ((v & 1) << 8);
+    else if (a == 2103) { spr[sel].x = (spr[sel].x & 0xFF) | ((v & 1) << 8); spr[sel].trans = v >> 4; }
     else if (a == 2104) spr[sel].y = v;
     else if (a >= 2105 && a <= 2112) spr[sel].col[a - 2105] = v;
     else if (a >= 2113 && a <= 2120) spr[sel].pix[a - 2113] = v;
     else if (a >= 2121 && a <= 2128) spr[sel].mask[a - 2121] = v;
+    else if (a == 2130) spr[sel].page = v;                   // V4: pagina de la celda de 4 bpp en la hoja (0 = formato A)
     else if (a == 2090) fine = v & 7;
     else if (a == 2091) rows[0] = v;
     else if (a == 2092) rows[1] = v;
@@ -277,13 +278,13 @@ static void dump(const char* path) {
   fwrite(logical, 1, 65536, f);
   for (int i = 0; i < 64; i++) {
     uint8_t b[32] = {0};
-    b[0] = spr[i].on; b[1] = spr[i].x & 255; b[2] = spr[i].x >> 8; b[3] = spr[i].y;
+    b[0] = spr[i].on; b[1] = spr[i].x & 255; b[2] = spr[i].x >> 8; b[3] = spr[i].y; b[28] = spr[i].page; b[29] = spr[i].trans;
     memcpy(b + 4, spr[i].col, 8); memcpy(b + 12, spr[i].pix, 8); memcpy(b + 20, spr[i].mask, 8);
     fwrite(b, 1, 32, f);
   }
   uint8_t t[8] = {(uint8_t)fine, (uint8_t)rows[0], (uint8_t)rows[1], (uint8_t)rows[2], z80.i, (uint8_t)chroma, (uint8_t)sfast, (uint8_t)(hfile >> 8)};
   fwrite(t, 1, 8, f);
-  { uint8_t xt[2] = {(uint8_t)x_base, (uint8_t)x_m}; fwrite(xt, 1, 2, f); fwrite(x0, 1, 0x400, f); fputc(p16_on, f); fwrite(p16, 1, 32, f); }
+  { uint8_t xt[2] = {(uint8_t)x_base, (uint8_t)x_m}; fwrite(xt, 1, 2, f); fwrite(x0, 1, 0x400, f); fputc(p16_on, f); fwrite(p16, 1, 32, f); fwrite(x0 + 0x400, 1, 0x1C00, f); }   // (al final, la hoja de celdas de 4 bpp: x0[0x400..0x2000))
   fclose(f);
 }
 
@@ -446,6 +447,43 @@ int main(int argc, char** argv) {
       if (getenv("TS_POSELOG")) for (int a = 1; a < 13; a++) { int ea = S("ACTORS") + 64 * a;   // 10q: TS_POSELOG=1: por vuelta, los actores de la sala: fotograma (A_FRAME), traje y contador de poses (ACCNT: fotograma, contador)
         if (rd(ea) == rd(S("CURROOM"))) printf("POSE f=%d a=%d frame=%d cost=%d acc=%d,%d%c", frames_done, a, rd(ea + 11), rd(ea + 5), rd(S("ACCNT") + 2 * a), rd(S("ACCNT") + 2 * a + 1), 10); }
       frames_done++; g_fr = frames_done;
+      if (const char* pf = getenv("TS_ACTPROBE")) {        // M3-6: TS_ACTPROBE=fichero (lineas "traje fotograma angulo") en el fotograma TS_PROBEFRAME (100): para cada una pone al actor 2 asi (sin mascara de la sala ni cache),
+        static bool done = false;                          // llama al overlay F (OVF_RUN) y escribe en TS_PROBEOUT los sprites que deja (posicion, pagina, mascara, celda de la hoja) para compararlos con costume4b.py (V4/TOOLS/test_f.py)
+        if (!done && frames_done == (getenv("TS_PROBEFRAME") ? atoi(getenv("TS_PROBEFRAME")) : 100)) {
+          done = true;
+          FILE* in = fopen(pf, "r"); FILE* out = fopen(getenv("TS_PROBEOUT") ? getenv("TS_PROBEOUT") : "probe_out.txt", "w");
+          int cost, fr, ang, px = getenv("TS_PROBEX") ? atoi(getenv("TS_PROBEX")) : 160, py = getenv("TS_PROBEY") ? atoi(getenv("TS_PROBEY")) : 100;
+          auto Z = z80; int saveblk[8]; memcpy(saveblk, blk, sizeof blk);
+          const int A = S("ACTORS") + 64 * 2, cr = rd(S("CURROOM"));
+          for (int a = 1; a < 13; a++) { if (a != 2) wr(S("ACTORS") + 64 * a, 0); }
+          while (in && fscanf(in, "%d %d %d", &cost, &fr, &ang) == 3) {
+            wr(A + 0, cr); wr16(A + 1, px); wr16(A + 3, py); wr16(A + 5, cost); wr16(A + 7, ang); wr(A + 10, 1); wr(A + 11, fr); wr(A + 16, 255); wr(A + 25, 255); wr(A + 63, 16); wr16(A + 17, 0);
+            for (int i = 0; i < 78; i++) wr(S("ACSIG") + i, 0);
+            if (const char* pp = getenv("TS_PROBEPAL")) for (int i = 0; i < 8; i++) { unsigned v; sscanf(pp + 2 * i, "%2x", &v); wr(S("ACTPAL") + 16 + i, v); }   // paleta del actor 2 (8 bytes en hex: nibble i = i XOR _palette[i])
+            wr(S("ACCNT") + 4, 255); wr(S("aq_n"), 0); wr(S("aq_xn"), 0); wr(S("aq_hold"), 0);
+            z80.sp.w -= 2; wr16(z80.sp.w, 0xFFF0); z80.hl.w = rd16(S("OVF_RUN")) * 0 + S("OVF_RUN"); z80.pc.w = S("call_ovf"); z80.iff1 = z80.iff2 = 0;
+            long guard = 0; while (z80.pc.w != 0xFFF0 && ++guard < 50000000L) { if (getenv("TS_PROBETRACE") && blk[0] == 43) printf("%04X ", z80.pc.w); z80_do_opcode(); }
+            int n = rd(S("aq_n")), nx = rd(S("aq_xn"));
+            fprintf(out, "P %d %d %d cam=%d ymax=%d n=%d nx=%d guard=%ld fr=%04x pg=%d blob=%04x anim=%d acc=%d,%d\n", cost, fr, ang, (int16_t)rd16(S("aq_cam")), rd(S("hv_ymax")), n, nx, guard, rd16(S("aq_fr")), rd(S("aq_cpage")), rd16(S("aq_blob")), rd16(S("aq_anim")), rd(S("ACCNT") + 4), rd(S("ACCNT") + 5));
+            for (int i = 0; i < n; i++) {
+              fprintf(out, "S %d %d %d %d ", spr[i].x, spr[i].y, spr[i].page, spr[i].trans);
+              for (int k = 0; k < 8; k++) fprintf(out, "%02x", spr[i].mask[k]);
+              fprintf(out, " "); for (int k = 0; k < 32; k++) fprintf(out, "%02x", x0[spr[i].page * 32 + k]);
+              fprintf(out, "\n");
+            }
+            for (int j = 0; j < nx; j++) {
+              int e = 32 * j, pg = x0[e + 29];
+              fprintf(out, "X %d %d %d %d ", x0[e + 1] | ((x0[e + 2] & 1) << 8), x0[e + 3], pg, x0[e + 2] >> 4);
+              for (int k = 0; k < 8; k++) fprintf(out, "%02x", x0[e + 20 + k]);
+              fprintf(out, " "); for (int k = 0; k < 32; k++) fprintf(out, "%02x", x0[pg * 32 + k]);
+              fprintf(out, "\n");
+            }
+          }
+          if (in) fclose(in); fclose(out);
+          z80 = Z; memcpy(blk, saveblk, sizeof blk);
+          if (getenv("TS_PROBEQUIT")) { finished = true; break; }
+        }
+      }
       if (const char* pk = getenv("TS_POKE")) {            // TS_POKE=fotograma:direccion:valor[,...]: escribe un byte (hex) en ese fotograma
         unsigned f, a, v; const char* p = pk;
         while (sscanf(p, "%u:%x:%x", &f, &a, &v) == 3) { if ((int)f == frames_done) wr(a, v); p = strchr(p, ','); if (!p) break; p++; }

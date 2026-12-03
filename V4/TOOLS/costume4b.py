@@ -5,9 +5,9 @@ los fotogramas que define el traje).
 
 Un traje = FONDOS de celdas compartidos por todo el traje y GRUPOS de animaciones (cada uno de 6.100 B como mucho: una pagina de la cache de datos):
   fondo   u16 desplazamiento (desde el principio del fondo) de cada celda y los registros: u8 banderas (bit 2 = 4 bpp, bit 0 forma completa, nibble alto = un
-          color que la celda no usa, el transparente), 32 B de pixeles (8 filas de 4 bytes, nibble alto = pixel de la izquierda; el nibble es el indice del
-          color del traje: el motor aplica la paleta del traje y la del actor) y 8 B de forma (1 = hay pixel)   (costume2.cell_rec4)
-  grupo   u8 na, u16 0, u16 lista de cada animacion (0 = no esta), 3 B sin uso; fotogramas: s8 dx, s8 dy, u8 cw, u8 ch, u8 n y n x (u8 cx | cy << 4, u8 fondo,
+          color que la celda no usa, el transparente), 32 B de pixeles (8 filas de 4 bytes, nibble alto = pixel de la izquierda; el nibble es el codigo de Chroma del
+          color del traje, como en V3: el motor aplica la paleta del actor con AQ_PT solo si no es la identidad) y 8 B de forma (1 = hay pixel)   (costume2.cell_rec4)
+  grupo   u8 na, u16 desplazamiento de la tabla de fondos (al final del grupo: un u8 pagina y u16 direccion por fondo; los pone pack_data3), u16 lista de cada animacion (0 = no esta), 3 B sin uso; fotogramas: s8 dx, s8 dy, u8 cw, u8 ch, u8 n y n x (u8 cx | cy << 4, u8 fondo,
           u8 indice en el fondo); listas: u8 pasos (bit 7: una sola vez) y un u16 por paso (desplazamiento del fotograma, 0xFFFF = sin imagen)
   directorio  u8 numero de grupos y u8 numero de fondos, por animacion (4 * fotograma + direccion) el grupo que la tiene (255 = ninguno)
 Salida (`--salida carpeta`): COSTnnn.D4 (directorio), COSTnnn.G4 con los grupos y COSTnnn.F4 con los fondos, cada bloque precedido de u16 con su tamano.
@@ -37,9 +37,14 @@ def poses_of(cost, info, walk):
     return C.costume_poses(cost, cls, ex + rest, walk, True, 2), cls
 
 
+def cost_emap(cost):
+    """Indice de color del traje -> codigo de Chroma, con la paleta del traje (identidad la del actor: la pone el motor con AQ_PT, ovd_pal.asm); como V3 (costume3.split_blobs)."""
+    return C.costume_emap(cost, C.L.default_map({}), None)[0]
+
+
 def pack(cost, info, walk=4):
     """Devuelve (grupos [(claves, bytes)], fondos [bytes], directorio bytes, poses, referencias {clave: [fotograma o None]})."""
-    emap = {i: i for i in range(16)}
+    emap = cost_emap(cost)
     poses, cls = poses_of(cost, info, walk)
     order = sorted(poses, key=lambda k: (0 if k // 4 in (C.STAND, C.WALK) else 1 if k // 4 in cls else 2, k))   # andar y quieto primero
     recs, rec_id, frames = [], {}, {}
@@ -79,12 +84,12 @@ def pack(cost, info, walk=4):
         pool_blobs.append(bytes(tab) + b''.join(pr))
     groups, cur = [], []
     for k in order:
-        if cur and len(group_blob(frames, cur + [k], cell_at)) > LIMIT:
+        if cur and len(group_blob(frames, cur + [k], cell_at, len(pool_blobs))) > LIMIT:
             groups.append(cur)
             cur = []
         cur.append(k)
-        if len(group_blob(frames, cur, cell_at)) > LIMIT:
-            raise ValueError('la animacion %d no cabe en un grupo (%d B)' % (k, len(group_blob(frames, cur, cell_at))))
+        if len(group_blob(frames, cur, cell_at, len(pool_blobs))) > LIMIT:
+            raise ValueError('la animacion %d no cabe en un grupo (%d B)' % (k, len(group_blob(frames, cur, cell_at, len(pool_blobs)))))
     if cur:
         groups.append(cur)
     na = max(order) + 1 if order else 0
@@ -92,10 +97,10 @@ def pack(cost, info, walk=4):
     for gi, g in enumerate(groups):
         for k in g:
             dirb[2 + k] = gi
-    return [(g, group_blob(frames, g, cell_at)) for g in groups], pool_blobs, bytes(dirb), poses, frames, cell_at, pools
+    return [(g, group_blob(frames, g, cell_at, len(pool_blobs))) for g in groups], pool_blobs, bytes(dirb), poses, frames, cell_at, pools
 
 
-def group_blob(frames, keys, cell_at):
+def group_blob(frames, keys, cell_at, nfondos=0):
     na = max(keys) + 1
     head_len = 3 + 2 * na + 3
     body, fr_off, lists = bytearray(), {}, {}
@@ -122,12 +127,13 @@ def group_blob(frames, keys, cell_at):
         lst.append(len(offs) | (0x80 if frames[key][0] else 0))
         for o in offs:
             lst += struct.pack('<H', o if o == 0xFFFF else head_len + o)
-    return bytes(head) + bytes(body) + bytes(lst)
+    struct.pack_into('<H', head, 1, lists_base + len(lst))        # desplazamiento de la tabla de fondos: nfondos x (u8 pagina, u16 direccion), a ceros aqui y rellena pack_data3
+    return bytes(head) + bytes(body) + bytes(lst) + bytes(3 * nfondos)
 
 
 def verify(cost, groups, pool_blobs, directory, poses):
     """Vuelve a leer los bloques y compara con costume2.cells4 de cada postura."""
-    emap = {i: i for i in range(16)}
+    emap = cost_emap(cost)
     byk = {}
     for gi, (keys, blob) in enumerate(groups):
         for k in keys:
@@ -209,4 +215,5 @@ def main():
     print('total: grupos %d B, fondos %d B, directorios %d B = %d B; errores de lectura %d' % (tot[0], tot[1], tot[2], tot[0] + tot[1] + tot[2], tot[3]))
 
 
-main()
+if __name__ == '__main__':
+    main()

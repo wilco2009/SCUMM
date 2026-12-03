@@ -91,9 +91,20 @@ if "%G%"=="MONKEY" (
   if exist %B%\ovle.bin del %B%\ovle.bin
   pasmo %EQ% -I %B% ovle.asm %B%\ovle.bin %B%\ovle.sym || goto error
   if not exist %B%\ovle.bin goto error
+  rem el overlay F, M3-6: los sprites de los actores en formato B
+  if exist %B%\ovlf.bin del %B%\ovlf.bin
+  pasmo %EQ% -I %B% ovlf.asm %B%\ovlf.bin %B%\ovlf.sym || goto error
+  if not exist %B%\ovlf.bin goto error
 )
 rem los datos: DATA.BIN se regenera siempre para que un cambio en el perfil o en los .LFL llegue a la SD
+if "%G%"=="MONKEY" goto packm
 python -I ..\TOOLS\pack_data3.py "%GAMEDIR%" %P%\DATA.BIN --game %CFG% --costumes %P% --sounds %P%\snd >nul || goto error
+goto packed
+:packm
+rem Monkey: trajes de 4 bpp (M3-6; costume4b.py tarda ~2 min: solo si falta la carpeta; borra ..\..\V4\preview_hr4\cost4 para rehacerlos)
+if not exist ..\..\V4\preview_hr4\cost4\COST001.D4 python -I ..\..\V4\TOOLS\costume4b.py --walk 2 --sin-resto --salida ..\..\V4\preview_hr4\cost4 >nul || goto error
+python -I ..\TOOLS\pack_data3.py "%GAMEDIR%" %P%\DATA.BIN --game %CFG% --costumes4 ..\..\V4\preview_hr4\cost4 --sounds %P%\snd >nul || goto error
+:packed
 rem solo se rehace la carpeta de este juego (y, con Indy3, SCUMM.BIN de V3): la del otro juego se queda como estaba
 if exist "%OUT%\%G%" rmdir /s /q "%OUT%\%G%"
 if "%G%"=="INDY3" if exist "%OUT%\SCUMM.BIN" del "%OUT%\SCUMM.BIN"
@@ -105,6 +116,7 @@ copy /y %B%\ovlb.bin "%D%\OVLB.BIN" >nul || goto error
 copy /y %B%\ovlc.bin "%D%\OVLC.BIN" >nul || goto error
 copy /y %B%\ovld.bin "%D%\OVLD.BIN" >nul || goto error
 if "%G%"=="MONKEY" copy /y %B%\ovle.bin "%D%\OVLE.BIN" >nul || goto error
+if "%G%"=="MONKEY" copy /y %B%\ovlf.bin "%D%\OVLF.BIN" >nul || goto error
 copy /y %P%\gfx\*.GFX "%D%" >nul || goto error
 if exist %P%\snd\*.VGM copy /y %P%\snd\*.VGM "%D%\SND" >nul
 echo Carpeta lista: %OUT%  (copiala a la raiz de la SD)

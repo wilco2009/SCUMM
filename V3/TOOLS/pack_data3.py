@@ -459,11 +459,19 @@ def build(ix, costumes_dir=None, sounds=None, game=None, first_page=16, costumes
             if not os.path.exists(base + '.D4'):
                 continue
             d = blocks(base + '.D4')[0]
-            gref = [add('trajes 4 bpp (grupos)', g) for g in blocks(base + '.G4')]
             pref = [add('trajes 4 bpp (fondos)', f) for f in blocks(base + '.F4')]
+            gref = []
+            for g in blocks(base + '.G4'):          # cada grupo lleva al final la tabla de sus fondos (pagina, direccion): el Z80 no necesita el directorio al dibujar
+                g = bytearray(g)
+                po = struct.unpack_from('<H', g, 1)[0]
+                if po + 3 * len(pref) != len(g):
+                    raise ValueError('traje %d: la tabla de fondos del grupo no cuadra' % cid)
+                g[po:] = b''.join(struct.pack('<BH', *r) for r in pref)
+                gref.append(add('trajes 4 bpp (grupos)', bytes(g)))
             if len(gref) != d[0] or len(pref) != d[1]:
                 raise ValueError('traje %d: el directorio dice %d grupos y %d fondos y hay %d y %d' % (cid, d[0], d[1], len(gref), len(pref)))
-            full = d + b''.join(struct.pack('<BH', *r) for r in gref) + b''.join(struct.pack('<BH', *r) for r in pref)
+            # directorio: u8 grupos, u8 fondos, u16 animaciones (na), grupos x (u8 pagina, u16 direccion) y el grupo de cada animacion (u8, 255 = ninguno)
+            full = bytes([d[0], d[1]]) + struct.pack('<H', len(d) - 2) + b''.join(struct.pack('<BH', *r) for r in gref) + d[2:]
             t['COSTDIR'][3 * cid:3 * cid + 3] = struct.pack('<BH', *add('trajes 4 bpp (directorio)', full))
             ncost += 1
     if costumes_dir and not costumes4_dir:
