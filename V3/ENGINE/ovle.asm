@@ -51,6 +51,8 @@ ITN             equ $3000
                 jp ove_prot             ; OVE_PROT (+33): el gancho de Dial-A-Pirate
                 jp ove_uiredraw         ; OVE_UIREDRAW (+36): la interfaz (verbos, frase, inventario) en el bitmap (ui4.asm; M3-5)
                 jp ove_vwidth           ; OVE_VWIDTH (+39): la anchura en pixeles de un nombre de verbo (ui4w.asm)
+                jp ove_msg              ; OVE_MSG (+42): una pagina de mensaje sobre la sala (ui4m.asm)
+                jp ove_msgclr           ; OVE_MSGCLR (+45): el mensaje desaparece
 
 ; displayDialog (ScummEngine::displayDialog, version >= 4): no hace nada mientras la camara se mueve: dest / 8 != cur / 8 o cur != _last (la camara
 ; de este fotograma no es la del anterior). Despues, si hay mensaje y no queda espera (TALKDLY), llama al overlay B. Al final CAMLAST = CAMCUR (el modelo
@@ -542,10 +544,13 @@ ove_initact:    xor a                   ; initActor(0) (el cuerpo de ao_k8 de B)
                 IF PROGRAM
                 include "ovd_ui.asm"
                 include "ui4.asm"
+                include "ui4m.asm"
                 ELSE
 ovd_uitext:
 ovd_uibox:      ret
 ove_uiredraw:   ret
+ove_msg:
+ove_msgclr:     ret
                 ENDIF
 ove_code_end:
                 IF $ > $1E00

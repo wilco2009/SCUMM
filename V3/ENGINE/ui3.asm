@@ -373,7 +373,12 @@ ui_text_ev:     ld a,1
                 cp 1
                 ret nz
                 jp ov_text_add          ; fase 9: el texto suelto de print (ranura 1) va a la capa de texto
-ut_msg:         ld a,1
+ut_msg:
+                IF DEFINED V4
+                ld hl,OVE_MSG           ; M3-5: el mensaje sobre la sala, con la fuente del juego (ui4m.asm)
+                jp call_ove
+                ELSE
+ld a,1
                 ld (tx_on),a
                 ld hl,(EVARGS+4)        ; color EGA del que habla -> tinta Chroma
                 ld a,l
@@ -412,7 +417,13 @@ ut_l:           ld a,(hl)
 ut_end:         ld a,1
                 ld (ui_dirty),a         ; (la fila 1 deja de ser de la frase)
                 ret
-ut_clr:         xor a
+                ENDIF
+ut_clr:
+                IF DEFINED V4
+                ld hl,OVE_MSGCLR
+                jp call_ove
+                ELSE
+xor a
                 ld (tx_on),a
                 ld (tx_col),a
                 ld (tx_row),a
@@ -424,6 +435,7 @@ ut_clr:         xor a
                 ld a,1
                 ld (ui_dirty),a         ; la frase vuelve a verse
                 ret
+                ENDIF
 
 ; A = un caracter del mensaje (13: salto de linea)
 ut_put:         cp 13

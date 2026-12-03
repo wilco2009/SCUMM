@@ -1,0 +1,457 @@
+; =====================================================================
+;  ui4m.asm - M3-5: los mensajes de Monkey (el dialogo de los personajes y los print de la ranura 0) sobre la sala: fuente proporcional del juego (ui4.asm / font4.bin),
+;  en una franja negra (papel negro en las celdas de 8 x 1 que cubre cada linea; la tinta, el color del que habla) como decidimos en V4/ESTUDIO_V4.md (2b).
+;  ScummEngine::displayDialog (string.cpp) en lo que pinta: posicion (overhead: sobre el actor, VAR_V5_TALK_STRING_Y; si no, la de print), ancho maximo
+;  (right - xpos - 1; centrado: el doble del menor entre eso y xpos), partir por palabras (CharsetRenderer::addLinebreaks) y centrar cada linea.
+;  Se dibuja directamente en el bitmap (x de la sala - 8 * hv_cam: sigue al scroll) y se recuerda el rectangulo; al borrar el mensaje (EV_TEXT 255 o la pagina
+;  siguiente) se marcan esas columnas y lineas como sucias (ov_mark) y hr_objupd las vuelve a componer desde la sala. Incluido desde ovle.asm (solo el programa).
+; =====================================================================
+mm_vis          equ UIV+53              ; 1: hay un mensaje dibujado
+mm_x0           equ UIV+54              ; su rectangulo: bytes (columnas 0-31) y lineas (la primera y la siguiente a la ultima)
+mm_x1           equ UIV+55
+mm_y0           equ UIV+56
+mm_y1           equ UIV+57
+mm_len          equ UIV+58              ; caracteres de la pagina (PGBUF)
+mm_cen          equ UIV+59
+mm_cw           equ UEV+11              ; palabra: curw (tm_wrap)
+mm_ls           equ UEV+13              ; palabra: lastspace
+mm_pos          equ UEV+15              ; palabra: puntero en PGBUF
+mm_end          equ UEV+17              ; palabra: PGBUF + longitud
+mm_lwd          equ UEV+19              ; palabra: anchura de la linea
+mm_ln           equ UEV+21              ; palabra: principio de la linea
+mm_lnl          equ UEV+23              ; caracteres de la linea
+mm_k            equ UEV+34              ; palabra: borde izquierdo de SCUMM menos 8 * hv_cam: x de memoria = x de SCUMM + mm_k
+mm_xp           equ UEV+36              ; palabra: xpos (pantalla de SCUMM)
+mm_yp           equ UEV+38              ; la linea de la siguiente fila de texto
+mm_mw           equ UEV+39              ; palabra: ancho maximo
+
+; OVE_MSGCLR (+45): el mensaje desaparece
+ove_msgclr:     ld a,(mm_vis)
+                or a
+                ret z
+                xor a
+                ld (mm_vis),a
+                ld a,(hv_cam)           ; columnas de la sala = hv_cam + byte de pantalla
+                ld c,a
+                ld a,(mm_x1)
+                add a,c
+                ld b,a
+                ld a,(mm_x0)
+                add a,c
+                ld c,a                  ; C = primera
+                ld a,(hv_ytop)
+                ld l,a
+                ld a,(mm_y0)
+                add a,l
+                ld d,a
+                ld a,(mm_y1)
+                add a,l
+                jr nc,tmc_y
+                ld a,255
+tmc_y:           ld e,a
+                ld a,c
+                jp ov_mark              ; A = primera columna, B = ultima, D = primera linea, E = la siguiente a la ultima
+
+; OVE_MSG (+42): una pagina de mensaje: PGBUF (EVARGS+8 caracteres, 96 como mucho), color CHARCOL, el que habla VAR_TALK_ACTOR
+ove_msg:        call ove_msgclr         ; (la pagina anterior sale)
+                push ix
+                push iy
+                ld hl,(hv_cam)          ; x de memoria = x de SCUMM + ov_left - 8 * hv_cam
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                ex de,hl
+                ld hl,(ov_left)
+                or a
+                sbc hl,de
+                ld (mm_k),hl
+                ld hl,(EVARGS+8)
+                ld a,h
+                or a
+                ld a,96
+                jr nz,tm_n
+                ld a,l
+                cp 97
+                jr c,tm_n
+                ld a,96
+tm_n:           or a
+                jp z,tm_end
+                ld (mm_len),a
+                ld hl,(WRK+W_X)         ; posicion de print
+                ld (mm_xp),hl
+                ld a,(WRK+W_Y)
+                ld (mm_yp),a
+                ld a,(WRK+W_CEN)
+                ld (mm_cen),a
+                ld a,(WRK+W_OVH)
+                or a
+                jp z,tm_pos
+                ld hl,(VAR_TALK_ACTOR)  ; overhead: sobre el que habla, si esta en la sala
+                ld a,h
+                or a
+                jp nz,tm_pos
+                ld a,l
+                cp NACT
+                jp nc,tm_pos
+                call actor_ix
+                ld a,(CURROOM)
+                cp (ix+A_ROOM)
+                jp nz,tm_pos
+                ld l,(ix+A_X)           ; xpos = x del actor - borde izquierdo de SCUMM, entre 80 y 240
+                ld h,(ix+A_X+1)
+                ld de,(ov_left)
+                or a
+                sbc hl,de
+                bit 7,h
+                jr nz,tm_x80
+                ld a,h
+                or a
+                jr nz,tm_x240
+                ld a,l
+                cp 80
+                jr c,tm_x80
+                cp 241
+                jr c,tm_xs
+tm_x240:        ld hl,240
+                jr tm_xs
+tm_x80:         ld hl,80
+tm_xs:          ld (mm_xp),hl
+                ld hl,(VARS+108)        ; VAR_V5_TALK_STRING_Y (variable 54; por omision -0x50)
+                bit 7,h
+                jr z,tm_ys
+                ld e,(ix+A_Y)           ; < 0: ypos = VAR + y + elevacion (version 4)
+                ld d,(ix+A_Y+1)
+                add hl,de
+                ld e,(ix+A_ELEV)
+                ld d,(ix+A_ELEV+1)
+                add hl,de
+tm_ys:          bit 7,h                 ; ypos < 1: 1
+                jr nz,tm_y1
+                ld a,h
+                or a
+                jr nz,tm_yb
+                ld a,l
+                or a
+                jr nz,tm_yw
+tm_y1:          ld a,1
+                jr tm_yw
+tm_yb:          ld a,184                ; (no cabria una linea mas abajo)
+tm_yw:          ld (mm_yp),a
+tm_pos:         ld hl,(WRK+W_R)         ; ancho maximo = right - xpos - 1; centrado: 2 * min(eso, xpos)
+                ld de,(mm_xp)
+                or a
+                sbc hl,de
+                dec hl
+                ld a,(mm_cen)
+                or a
+                jr z,tm_mw
+                ld de,(mm_xp)           ; (_nextLeft = xpos)
+                push hl
+                or a
+                sbc hl,de
+                pop hl
+                jr c,tm_m2              ; hl < xpos: queda hl
+                ex de,hl
+tm_m2:          add hl,hl
+tm_mw:          bit 7,h
+                jr z,tm_mo
+                ld hl,1
+tm_mo:          ld (mm_mw),hl
+                call tm_wrap
+                call tm_draw
+tm_end:         pop iy
+                pop ix
+                ret
+
+; CharsetRenderer::addLinebreaks: en PGBUF, la ultima palabra que no cabe pasa a la linea siguiente (el espacio anterior se vuelve 13)
+tm_wrap:        ld hl,PGBUF
+                ld (mm_pos),hl
+                ld a,(mm_len)
+                ld e,a
+                ld d,0
+                add hl,de
+                ld (mm_end),hl
+                ld hl,1
+                ld (mm_cw),hl           ; curw
+                ld hl,0
+                ld (mm_ls),hl           ; lastspace (0: ninguno)
+tw_l:           ld hl,(mm_pos)
+                ld de,(mm_end)
+                or a
+                sbc hl,de
+                ret nc                  ; fin de la pagina
+                ld hl,(mm_pos)
+                ld a,(hl)
+                inc hl
+                ld (mm_pos),hl
+                cp 13
+                jr nz,tw_1
+                ld hl,1                 ; salto de linea: curw = 1
+                ld (mm_cw),hl
+                jr tw_l
+tw_1:           cp ' '
+                jr nz,tw_2
+                ld hl,(mm_pos)
+                dec hl
+                ld (mm_ls),hl
+                ld a,' '
+tw_2:           cp 128
+                jr nc,tw_3
+                call ue_fp              ; HL = la entrada del caracter en font4
+                ld a,(hl)               ; avance
+                ld hl,(mm_cw)
+                ld e,a
+                ld d,0
+                add hl,de
+                ld (mm_cw),hl
+tw_3:           ld hl,(mm_ls)
+                ld a,h
+                or l
+                jr z,tw_l               ; sin espacio donde partir
+                ld hl,(mm_mw)
+                ld de,(mm_cw)
+                or a
+                sbc hl,de
+                jr nc,tw_l              ; cabe (curw <= maxwidth)
+                ld hl,(mm_ls)           ; no cabe: el ultimo espacio pasa a salto de linea y se sigue desde ahi
+                ld (hl),13
+                inc hl
+                ld (mm_pos),hl
+                ld hl,1
+                ld (mm_cw),hl
+                ld hl,0
+                ld (mm_ls),hl
+                jr tw_l
+
+; las lineas de la pagina: cada una centrada (o desde xpos), con su franja negra, de arriba abajo (8 lineas cada una)
+tm_draw:        ld a,(CHARCOL)          ; la tinta: el color del que habla en codigo de Chroma
+                and 15
+                ld e,a
+                ld d,0
+                ld hl,ega2chroma
+                add hl,de
+                ld a,(hl)
+                or a
+                jr nz,tdr_c
+                ld a,$0F
+tdr_c:           ld (ue_att),a
+                ld hl,PGBUF
+                ld (mm_pos),hl
+tdr_line:        ld hl,(mm_pos)
+                ld de,(mm_end)
+                or a
+                sbc hl,de
+                ret nc                  ; no queda texto
+                ld a,(mm_yp)            ; y de esta linea (< 192)
+                cp 192
+                ret nc
+                ld (ue_y),a
+                ld c,a
+                ld a,192
+                sub c
+                cp 8
+                jr c,tdr_r
+                ld a,8
+tdr_r:           ld (ue_rows),a
+                ld l,c                  ; HR_BM + 32 * y
+                ld h,0
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                ld de,HR_BM
+                add hl,de
+                ld (ue_rb),hl
+                ld hl,(mm_pos)          ; la linea: hasta el siguiente 13 o el fin, y su anchura
+                ld (mm_ln),hl
+                ld hl,0
+                ld (mm_lwd),hl
+                xor a
+                ld (mm_lnl),a
+tdr_wl:          ld hl,(mm_ln)
+                ld a,(mm_lnl)
+                ld e,a
+                ld d,0
+                add hl,de
+                ld de,(mm_end)
+                push hl
+                or a
+                sbc hl,de
+                pop hl
+                jr nc,tdr_we
+                ld a,(hl)
+                cp 13
+                jr z,tdr_we
+                ld hl,mm_lnl
+                inc (hl)
+                cp 128
+                jr nc,tdr_wl
+                call ue_fp
+                ld a,(hl)
+                ld hl,(mm_lwd)
+                ld e,a
+                ld d,0
+                add hl,de
+                ld (mm_lwd),hl
+                jr tdr_wl
+tdr_we:          ld hl,(mm_xp)           ; x de la linea: xpos, o centrada: xpos - anchura / 2 (no negativa)
+                ld a,(mm_cen)
+                or a
+                jr z,tdr_x
+                ld de,(mm_lwd)
+                srl d
+                rr e
+                or a
+                sbc hl,de
+                bit 7,h
+                jr z,tdr_x
+                ld hl,0
+tdr_x:           ld de,(mm_k)            ; a x de memoria
+                add hl,de
+                ld (ue_x),hl
+                ld de,(mm_lwd)          ; sus bytes: [x >> 3, (x + anchura - 1) >> 3] recortados a 0-31
+                ld a,d
+                or e
+                jr z,tdr_nx
+                push hl
+                add hl,de
+                dec hl
+                bit 7,h
+                jr nz,tdr_n1
+                ld a,h
+                or a
+                jr z,tdr_r1
+                ld a,31
+                jr tdr_r2
+tdr_r1:          ld a,l
+                srl a
+                srl a
+                srl a
+tdr_r2:          ld c,a                  ; C = byte derecho
+                pop hl
+                bit 7,h
+                jr nz,tdr_l0
+                ld a,h
+                or a
+                jr nz,tdr_nx             ; empieza a la derecha de la pantalla
+                ld a,l
+                srl a
+                srl a
+                srl a
+                jr tdr_l1
+tdr_l0:          xor a
+tdr_l1:          ld b,a                  ; B = byte izquierdo
+                call tm_union           ; (primero: tm_strip destruye B y C)
+                call tm_strip           ; la franja negra de esta linea (B..C)
+                ld a,(mm_lnl)
+                or a
+                jr z,tdr_nx
+                ld b,a
+                ld hl,(mm_ln)
+tdr_ch:          ld a,(hl)
+                inc hl
+                push hl
+                push bc
+                call ue_char
+                pop bc
+                pop hl
+                djnz tdr_ch
+                jr tdr_nx
+tdr_n1:          pop hl                  ; termina a la izquierda de la pantalla
+tdr_nx:          ld hl,(mm_ln)           ; el principio de la siguiente: tras la linea y su 13
+                ld a,(mm_lnl)
+                ld e,a
+                ld d,0
+                add hl,de
+                ld de,(mm_end)
+                push hl
+                or a
+                sbc hl,de
+                pop hl
+                jr nc,tdr_np
+                inc hl                  ; (el 13)
+tdr_np:          ld (mm_pos),hl
+                ld a,(mm_yp)
+                add a,8
+                jr nc,tdr_yo
+                ld a,255
+tdr_yo:          ld (mm_yp),a
+                jp tdr_line
+
+; B = byte izquierdo, C = byte derecho: ue_rows lineas desde ue_y (ue_rb) a cero en el bitmap y la tinta (ue_att) en el atributo
+tm_strip:       ld hl,(ue_rb)
+                ld e,b
+                ld d,0
+                add hl,de
+                ld a,c
+                sub b
+                inc a
+                ld c,a                  ; C = bytes
+                ld a,(ue_rows)
+                ld b,a
+tdr_sl:          push bc
+                push hl
+                ld b,c
+                xor a
+tdr_sb:          ld (hl),a
+                inc hl
+                djnz tdr_sb
+                pop hl
+                push hl
+                ld a,h
+                add a,$20               ; los atributos
+                ld h,a
+                ld b,c
+                ld a,(ue_att)
+tdr_sa:          ld (hl),a
+                inc hl
+                djnz tdr_sa
+                pop hl
+                ld de,32
+                add hl,de
+                pop bc
+                djnz tdr_sl
+                ret
+
+; el rectangulo del mensaje (mm_x0..mm_y1) crece con esta linea: bytes B..C, lineas ue_y .. ue_y + ue_rows
+tm_union:       ld a,(ue_y)
+                ld d,a
+                ld a,(ue_rows)
+                add a,d
+                ld e,a                  ; E = linea siguiente a la ultima
+                ld a,(mm_vis)
+                or a
+                jr nz,tu_g
+                ld a,1
+                ld (mm_vis),a
+                ld a,b
+                ld (mm_x0),a
+                ld a,c
+                ld (mm_x1),a
+                ld a,d
+                ld (mm_y0),a
+                ld a,e
+                ld (mm_y1),a
+                ret
+tu_g:           ld a,(mm_x0)
+                cp b
+                jr c,tu_1
+                ld a,b
+                ld (mm_x0),a
+tu_1:           ld a,(mm_x1)
+                cp c
+                jr nc,tu_2
+                ld a,c
+                ld (mm_x1),a
+tu_2:           ld a,(mm_y0)
+                cp d
+                jr c,tu_3
+                ld a,d
+                ld (mm_y0),a
+tu_3:           ld a,(mm_y1)
+                cp e
+                ret nc
+                ld a,e
+                ld (mm_y1),a
+                ret
