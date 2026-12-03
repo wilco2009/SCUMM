@@ -19,7 +19,7 @@ def main():
     if cs.bpp != 1 or cs.height != 8:
         raise SystemExit('901.LFL: se esperaba 1 bpp y 8 lineas (hay %d y %d)' % (cs.bpp, cs.height))
     blob = bytearray()
-    for c in range(128):
+    for c in range(256):
         g = cs.glyph(c)
         if g is None:
             blob += bytes(9)
@@ -29,7 +29,10 @@ def main():
             blob += bytes(9)
             continue
         if h != 8 or ox != 0 or oy != 0 or w > 8:
-            raise SystemExit('caracter %d: %dx%d offs %d,%d: no cabe en 8 filas de un byte' % (c, w, h, ox, oy))
+            if c < 128:
+                raise SystemExit('caracter %d: %dx%d offs %d,%d: no cabe en 8 filas de un byte' % (c, w, h, ox, oy))
+            blob += bytes(9)                          # (los de 128-255 que no caben, vacios)
+            continue
         blob.append(cs.width(c))
         for r in rows:
             v = 0

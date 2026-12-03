@@ -1639,8 +1639,7 @@ class GameMixin:
                 if c == 0xFF:
                     i += 1
                     continue
-                if c < 128:
-                    w += cs.width(c) if c != 15 else 0
+                w += cs.width(c) if c != 15 and (c < 128 or (cs.glyph(c) and cs.glyph(c)[0] <= 8 and cs.glyph(c)[1] == 8 and not cs.glyph(c)[2] and not cs.glyph(c)[3])) else 0
             return min(w, 255)
         return min(len(self.convert_message_to_string(vs.name)) - 1, 42)
 

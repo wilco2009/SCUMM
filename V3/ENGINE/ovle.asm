@@ -53,6 +53,7 @@ ITN             equ $3000
                 jp ove_vwidth           ; OVE_VWIDTH (+39): la anchura en pixeles de un nombre de verbo (ui4w.asm)
                 jp ove_msg              ; OVE_MSG (+42): una pagina de mensaje sobre la sala (ui4m.asm)
                 jp ove_msgclr           ; OVE_MSGCLR (+45): el mensaje desaparece
+                jp ove_msgtick          ; OVE_MSGTICK (+48): una vez por fotograma (mensaje pendiente o camara cambiada)
 
 ; displayDialog (ScummEngine::displayDialog, version >= 4): no hace nada mientras la camara se mueve: dest / 8 != cur / 8 o cur != _last (la camara
 ; de este fotograma no es la del anterior). Despues, si hay mensaje y no queda espera (TALKDLY), llama al overlay B. Al final CAMLAST = CAMCUR (el modelo
@@ -550,7 +551,8 @@ ovd_uitext:
 ovd_uibox:      ret
 ove_uiredraw:   ret
 ove_msg:
-ove_msgclr:     ret
+ove_msgclr:
+ove_msgtick:    ret
                 ENDIF
 ove_code_end:
                 IF $ > $1E00

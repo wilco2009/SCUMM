@@ -12,7 +12,11 @@ mm_x1           equ UIV+55
 mm_y0           equ UIV+56
 mm_y1           equ UIV+57
 mm_len          equ UIV+58              ; caracteres de la pagina (PGBUF)
-mm_cen          equ UIV+59
+mm_cen          equ UIV+59              ; (persistentes hasta que el mensaje desaparece)
+mm_yt           equ UIV+60              ; linea de la primera fila
+mm_xps          equ UIV+61              ; palabra: xpos (pantalla de SCUMM)
+mm_hc           equ UIV+63              ; hv_cam (byte bajo) con el que se dibujo
+mm_pend         equ UEV+41              ; 1: hay que dibujar el mensaje en cuanto la sala se haya recompuesto (ove_msgtick)
 mm_cw           equ UEV+11              ; palabra: curw (tm_wrap)
 mm_ls           equ UEV+13              ; palabra: lastspace
 mm_pos          equ UEV+15              ; palabra: puntero en PGBUF
@@ -26,7 +30,9 @@ mm_yp           equ UEV+38              ; la linea de la siguiente fila de texto
 mm_mw           equ UEV+39              ; palabra: ancho maximo
 
 ; OVE_MSGCLR (+45): el mensaje desaparece
-ove_msgclr:     ld a,(mm_vis)
+ove_msgclr:     xor a
+                ld (mm_pend),a
+                ld a,(mm_vis)
                 or a
                 ret z
                 xor a
@@ -158,8 +164,64 @@ tm_mw:          bit 7,h
                 ld hl,1
 tm_mo:          ld (mm_mw),hl
                 call tm_wrap
-                call tm_draw
+                ld hl,(mm_xp)           ; el mensaje se dibuja en ove_msgtick, cuando hr_objupd haya recompuesto lo que borro el anterior
+                ld (mm_xps),hl
+                ld a,(mm_yp)
+                ld (mm_yt),a
+                ld a,1
+                ld (mm_pend),a
 tm_end:         pop iy
+                pop ix
+                ret
+
+; OVE_MSGTICK (+48): una vez por fotograma. Dibuja el mensaje pendiente cuando la sala ya esta recompuesta (si no, hr_objupd borraria lo dibujado sobre las
+; columnas marcadas) y lo dibuja otra vez si la camara del hardware ha cambiado (las columnas que entran no llevan el texto)
+ove_msgtick:    ld a,(mm_pend)
+                or a
+                jr z,mt_v
+                ld a,(gd_pending)
+                or a
+                ret nz
+                ld a,(ov_dc0)
+                inc a
+                ret nz                  ; aun hay columnas sucias
+                xor a
+                ld (mm_pend),a
+                jr mt_d
+mt_v:           ld a,(mm_vis)
+                or a
+                ret z
+                ld a,(hv_cam)
+                ld hl,mm_hc
+                cp (hl)
+                ret z
+mt_d:           push ix
+                push iy
+                ld a,(hv_cam)
+                ld (mm_hc),a
+                xor a
+                ld (mm_vis),a           ; (el rectangulo se calcula de nuevo)
+                ld hl,(hv_cam)          ; x de memoria = x de SCUMM + ov_left - 8 * hv_cam
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                ex de,hl
+                ld hl,(ov_left)
+                or a
+                sbc hl,de
+                ld (mm_k),hl
+                ld hl,(mm_xps)
+                ld (mm_xp),hl
+                ld a,(mm_yt)
+                ld (mm_yp),a
+                ld a,(mm_len)
+                ld e,a
+                ld d,0
+                ld hl,PGBUF
+                add hl,de
+                ld (mm_end),hl
+                call tm_draw
+                pop iy
                 pop ix
                 ret
 
@@ -195,8 +257,7 @@ tw_1:           cp ' '
                 dec hl
                 ld (mm_ls),hl
                 ld a,' '
-tw_2:           cp 128
-                jr nc,tw_3
+tw_2:
                 call ue_fp              ; HL = la entrada del caracter en font4
                 ld a,(hl)               ; avance
                 ld hl,(mm_cw)
@@ -285,8 +346,6 @@ tdr_wl:          ld hl,(mm_ln)
                 jr z,tdr_we
                 ld hl,mm_lnl
                 inc (hl)
-                cp 128
-                jr nc,tdr_wl
                 call ue_fp
                 ld a,(hl)
                 ld hl,(mm_lwd)

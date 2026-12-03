@@ -451,9 +451,7 @@ xv_g:           push hl
                 ret
 
 ; A = caracter: lo dibuja en (ue_x, ue_y) y avanza ue_x
-ue_char:        cp 128
-                ret nc
-                call ue_fp
+ue_char:        call ue_fp
                 ld a,(hl)               ; avance
                 or a
                 ret z                   ; un caracter que la fuente no tiene

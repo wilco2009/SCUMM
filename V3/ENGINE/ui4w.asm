@@ -15,8 +15,7 @@ xw_l:           ld a,(hl)
                 dec b
                 jr nz,xw_l
                 ret
-xw_c:           cp 128
-                jr nc,xw_n
+xw_c:
                 push hl
                 push de
                 call ue_fp

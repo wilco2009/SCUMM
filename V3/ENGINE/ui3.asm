@@ -85,7 +85,12 @@ ui_frame:       ld a,(ui_dirty)
                 xor a
                 ld (ui_chg),a
                 call hr_ui              ; (compara 320 celdas: ~25.000 T; solo si algo ha cambiado)
-uf_c:           jp cursor_draw
+uf_c:
+                IF DEFINED V4
+                ld hl,OVE_MSGTICK       ; M3-5: el mensaje sobre la sala (ui4m.asm)
+                call call_ove
+                ENDIF
+                jp cursor_draw
 
 ; ---------------------------------------------------------------------
 ;  Texto: UIVB

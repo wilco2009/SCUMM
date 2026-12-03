@@ -60,6 +60,7 @@ OVE_INITACT     equ 12                  ; initActor(0) (actorOps 8)
 OVE_UITEXT      equ 24                  ; 10g-3: print en la zona de los verbos (ovd_ui.asm, en el overlay E de V4)
 OVE_SLOTSC      equ 30                  ; getScaleFromSlot (C = ranura, IX = actor) -> HL = escala
 OVE_UIBOX       equ 27                  ; drawBox en la zona de los verbos
+OVE_MSGTICK     equ 48                  ; una vez por fotograma: el mensaje pendiente o redibujado por la camara (ui4m.asm)
 OVE_MSGCLR      equ 45                  ; el mensaje de la sala desaparece (ui4m.asm)
 OVE_MSG         equ 42                  ; una pagina de mensaje sobre la sala (ui4m.asm)
 OVE_VWIDTH       equ 39                  ; la anchura en pixeles de un nombre de verbo (ui4w.asm)
