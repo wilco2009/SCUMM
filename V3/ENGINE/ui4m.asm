@@ -82,6 +82,16 @@ ove_msg:        call ove_msgclr         ; (la pagina anterior sale)
                 ld a,96
 tm_n:           or a
                 jp z,tm_end
+                ld c,a                  ; una pagina sin ningun caracter visible (solo espacios y saltos de linea: el " " que el juego manda para borrar) no pinta
+                ld b,a                  ; nada: antes dejaba una franja negra de una celda (el cuadrito negro de la intro)
+                ld hl,PGBUF
+tm_vc:          ld a,(hl)
+                cp $21
+                jr nc,tm_vis
+                inc hl
+                djnz tm_vc
+                jp tm_end
+tm_vis:         ld a,c
                 ld (mm_len),a
                 ld hl,(WRK0+W_X)         ; posicion de print
                 ld (mm_xp),hl
