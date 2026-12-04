@@ -16,7 +16,7 @@ mm_cen          equ UIV+59              ; (persistentes hasta que el mensaje des
 mm_yt           equ UIV+60              ; linea de la primera fila
 mm_xps          equ UIV+61              ; palabra: xpos (pantalla de SCUMM)
 mm_hc           equ UIV+63              ; hv_cam (byte bajo) con el que se dibujo
-mm_pend         equ UEV+41              ; 1: hay que dibujar el mensaje en cuanto la sala se haya recompuesto (ove_msgtick)
+mm_pend         equ UIV+44              ; 1: hay que dibujar el mensaje en cuanto la sala se haya recompuesto (ove_msgtick). En UIV (persistente): en UEV+41 lo pisaba el byte alto de WSNF (walk.asm: nextFacing es un angulo, 256-359 = 1 al andar) y el ultimo mensaje se repintaba solo
 mm_cw           equ UEV+11              ; palabra: curw (tm_wrap)
 mm_ls           equ UEV+13              ; palabra: lastspace
 mm_pos          equ UEV+15              ; palabra: puntero en PGBUF
