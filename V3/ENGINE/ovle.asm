@@ -56,6 +56,7 @@ ITN             equ $3000
                 jp ove_msgtick          ; OVE_MSGTICK (+48): una vez por fotograma (mensaje pendiente o camara cambiada)
                 jp ove_setpal           ; OVE_SETPAL (+51): actorOps 11 (Actor::setPalette) con la paleta del traje de v4
                 jp ove_cbm              ; OVE_CBM (+54): createBoxMatrix sin script (al cargar una partida con la matriz hecha por createBoxMatrix)
+                jp ove_slkey            ; OVE_SLKEY (+57): la tecla que sigue a SHIFT + S / SHIFT + L (D = la tecla)
 
 ; displayDialog (ScummEngine::displayDialog, version >= 4): no hace nada mientras la camara se mueve: dest / 8 != cur / 8 o cur != _last (la camara
 ; de este fotograma no es la del anterior). Despues, si hay mensaje y no queda espera (TALKDLY), llama al overlay B. Al final CAMLAST = CAMCUR (el modelo
@@ -92,7 +93,7 @@ ove_chk:        ld a,(HAVEMSG)
 ; ---------------------------------------------------------------- escalas de v4
 ove_init:       ld hl,SCSLOT
                 ld de,SCSLOT+1
-                ld bc,203
+                ld bc,204
                 ld (hl),0
                 ldir                    ; (SCSLOT, MKIN, MKDG, PROTON y MATNEW)
                 IF PROGRAM
@@ -620,6 +621,24 @@ esp_ev:         srl e
                 ld hl,(aq_stamp)        ; la cache de firmas no mira la paleta: el fotograma siguiente se vuelven a escribir todos los actores
                 inc hl
                 ld (aq_stamp),hl
+                ENDIF
+                ret
+; ove_slkey: SLARM = 1 guardar, 2 cargar; D = la tecla. Un digito (0 = 10) pide la operacion a DBG_SAVE (el bucle principal la hace entre dos fotogramas, como el
+; arnes de la fase 9: SAVEnn.SAV); otra tecla cancela
+ove_slkey:      ld a,(SLARM)
+                ld c,a
+                xor a
+                ld (SLARM),a
+                ld a,d
+                sub '0'
+                cp 10
+                ret nc
+                jr nz,sk_s
+                ld a,10
+sk_s:           ld l,a
+                ld h,c
+                IF PROGRAM
+                ld (DBG_SAVE),hl
                 ENDIF
                 ret
 palk:           incbin "palk.bin"       ; V4/TOOLS/gen_palk.py: el k de la paleta de cada traje (128 B)

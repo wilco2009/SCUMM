@@ -1035,11 +1035,32 @@ ip_kn:          ld d,a                  ; D = tecla nueva (0 si es la misma que 
                 cp 'r'
                 jp z,restart
                 cp 's'
+                IF DEFINED V4
+                jr z,ip_sls             ; V4: SHIFT + S = guardar (despues, un digito = la ranura); SHIFT + L = cargar
+                cp 'l'
+                jr z,ip_sll
+                ELSE
                 jr z,ip_f5
+                ENDIF
                 cp '0'
                 jr z,ip_bs
                 ld d,0
-ip_nosh:        pop hl                  ; posicion de antes: si ha cambiado, el cursor se ha movido
+ip_nosh:
+                IF DEFINED V4
+                ld a,(SLARM)            ; armado (SHIFT + S / SHIFT + L): la siguiente tecla elige la ranura (0 = 10) o cancela (overlay E)
+                or a
+                jr z,ip_nosl
+                ld a,d
+                or a
+                jr z,ip_nosl
+                push de
+                ld hl,OVE_SLKEY
+                call call_ove
+                pop de
+                ld d,0
+ip_nosl:
+                ENDIF
+                pop hl                  ; posicion de antes: si ha cambiado, el cursor se ha movido
                 ld a,(cur_x)
                 cp h
                 jr nz,ip_mv
@@ -1093,6 +1114,14 @@ ip_bs:          pop hl                  ; fase 9: SHIFT + 0 (el RUBOUT del ZX81)
                 ld (INEV+5),hl
                 ld a,3
                 jp ip_set
+                IF DEFINED V4
+ip_sls:         ld a,1
+                jr ip_sla
+ip_sll:         ld a,2
+ip_sla:         ld (SLARM),a
+                ld d,0
+                jr ip_nosh
+                ENDIF
 ip_f5:          pop hl                  ; fase 9: SHIFT + S = F5 (la tecla 319 que abre el dialogo de guardar y cargar de Indy3: el script 8 la manda al 9)
                 ld hl,319
                 ld (INEV+5),hl

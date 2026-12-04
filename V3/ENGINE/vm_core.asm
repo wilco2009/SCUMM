@@ -769,6 +769,7 @@ SCSLOT          equ $8530       ; 20 ranuras de escala (_scaleSlots[1..20]) de 1
 MKIN            equ SCSLOT+200  ; Dial-A-Pirate (ove_prot): fotogramas en la sala 90 (satura en 255)
 MKDG            equ SCSLOT+201  ; digitos del codigo ya tecleados
 PROTON          equ SCSLOT+202  ; 1 = saltar la proteccion (PROF+255; lo copia ove_init)
+SLARM           equ SCSLOT+204  ; V4: 1 = SHIFT + S (guardar) pulsado, 2 = SHIFT + L (cargar): la siguiente tecla elige la ranura (ove_slkey; no se guarda en la partida)
 MATNEW          equ SCSLOT+203  ; 1 = la matriz de cajas de la sala la hizo createBoxMatrix (ove_cbm); se guarda en la partida y al cargarla se vuelve a hacer (la pagina W no se guarda)
 BXSC            equ $8640       ; escala de cada caja (hasta 64 palabras; el bit 15 = ranura), tras ARECT ($8600 + 52)
                 ENDIF
