@@ -30,6 +30,7 @@ rm -f $B/vm.bin $B/ovlb.bin $B/ovlc.bin $B/ovld.bin $B/ovle.bin     # (si el ens
 OVE_BIN=
 if [ -n "$V4" ]; then   # el overlay E solo existe en V4
   python -I ../../../V4/TOOLS/gen_font4.py "$GAME" > /dev/null || exit 1   # font4.bin: la fuente de la interfaz de Monkey (ovle.asm: V_LEN en pixeles)
+  python -I ../../../V4/TOOLS/gen_palk.py "$GAME" > /dev/null || exit 1   # palk.bin: la paleta de cada traje (ovle.asm, ove_setpal)
   (cd .. && pasmo $EQ -I test/$B ovle.asm test/$B/ovle.bin test/$B/ovle.sym) 2>&1 | grep -v WARNING
   [ -s $B/ovle.bin ] || exit 1
   OVE_BIN=$B/ovle.bin

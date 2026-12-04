@@ -137,6 +137,7 @@ sl_desc:        defw VARS, 512
                 defw EXT, 208                   ; V4: las variables 256-359
                 defw SCSLOT, 200                ; V4: las ranuras de escala
                 defw BXSC, 128                  ; V4: la escala de cada caja
+                defw MATNEW, 1                  ; V4: la matriz de cajas la hizo createBoxMatrix (al cargar se rehace desde las banderas guardadas)
                 ENDIF
 sl_desc_end:
 NF              equ (sl_desc_end-sl_desc)/4
@@ -811,6 +812,12 @@ sll_f:          ld e,(hl)
                 call map_phys
                 call aq_init            ; sprites: la cache de firma y los contadores de poses
                 call gt_load            ; 10d: la tabla de puertas de la sala de la partida
+                IF DEFINED V4
+                ld a,(MATNEW)           ; V4: la matriz de cajas se rehace con las banderas guardadas (ScummVM guarda la matriz; la pagina W no se guarda)
+                or a
+                ld hl,OVE_CBM
+                call nz,call_ove
+                ENDIF
                 ld a,(CURROOM)          ; la sala se vuelve a pintar (con los objetos que dice OBJST) y los actores esperan dos fotogramas
                 ld (EVARGS),a
                 ld a,EV_ROOM_LOAD

@@ -310,8 +310,10 @@ def timer_params(tm, sid):
     return 0, 0
 
 
-def vgm(events, total_ticks):
-    """VGM 1.61 con solo el chip AY8910: las escrituras A0 aa dd y las esperas 61 nn nn (muestras a 44100 Hz)."""
+def vgm(events, total_ticks, loop_at=None):
+    """VGM 1.61 con solo el chip AY8910: las escrituras A0 aa dd y las esperas 61 nn nn (muestras a 44100 Hz).
+    loop_at (tick > 0): el sonido vuelve a ese tick al acabar (SOUNDS.TXT, inicio del bucle de V4/Monkey): se escribe el desplazamiento del bucle de la cabecera (0x1C)
+    y las muestras del bucle (0x20), y en ese punto una copia de todos los registros del AY (la segunda vuelta empieza con los del final del fichero, no con los del tick)."""
     body = bytearray()
     acc_ticks = 0
     done_samples = 0
@@ -328,10 +330,24 @@ def vgm(events, total_ticks):
             d -= n
             done_samples += n
 
+    regs, loop_pos, loop_samples = {}, None, 0
+
+    def mark_loop():
+        nonlocal loop_pos, loop_samples
+        wait_to(loop_at)
+        loop_pos, loop_samples = len(body), done_samples
+        for r in sorted(regs):
+            body.extend(bytes([0xA0, r, regs[r]]))
+
     for t, ch in events:
+        if loop_at and loop_pos is None and t >= loop_at:
+            mark_loop()
         wait_to(t)
         for r in sorted(ch):
             body.extend(bytes([0xA0, r, ch[r]]))
+            regs[r] = ch[r]
+    if loop_at and loop_pos is None and loop_at < total_ticks:
+        mark_loop()
     wait_to(total_ticks)
     body.append(0x66)
     hdr = bytearray(0x100)
@@ -339,6 +355,9 @@ def vgm(events, total_ticks):
     struct.pack_into('<I', hdr, 4, len(hdr) + len(body) - 4)
     struct.pack_into('<I', hdr, 8, 0x161)
     struct.pack_into('<I', hdr, 0x18, done_samples)
+    if loop_pos is not None:
+        struct.pack_into('<I', hdr, 0x1C, 0x100 + loop_pos - 0x1C)
+        struct.pack_into('<I', hdr, 0x20, done_samples - loop_samples)
     struct.pack_into('<I', hdr, 0x34, 0x100 - 0x34)
     struct.pack_into('<I', hdr, 0x74, 1789773)       # reloj del AY
     hdr[0x78] = 0                                    # AY8910

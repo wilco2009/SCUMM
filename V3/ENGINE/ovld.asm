@@ -24,7 +24,11 @@
                 IF DEFINED V4
 ovd_setbox:     ld a,c
                 jp set_box4
+                IF PROGRAM
                 include "ovd_patch.asm"
+                ELSE
+ovd_patch:     ret                     ; (arnes de logica: no hay pantalla)
+                ENDIF
                 ENDIF
                 IF PROGRAM
                 IF DEFINED V4

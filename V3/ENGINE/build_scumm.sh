@@ -17,7 +17,7 @@ esac
 mkdir -p $B
 python -I ../TOOLS/gen_vmtables3.py > /dev/null || exit 1
 python -I ../TOOLS/gen_font3.py > /dev/null || exit 1
-if [ "$G" = monkey ]; then python -I ../../V4/TOOLS/gen_font4.py > /dev/null || exit 1; python -I ../../V4/TOOLS/gen_scaletab.py > /dev/null || exit 1; fi   # font4.bin: la fuente de la interfaz de Monkey (overlay E)
+if [ "$G" = monkey ]; then python -I ../../V4/TOOLS/gen_font4.py > /dev/null || exit 1; python -I ../../V4/TOOLS/gen_scaletab.py > /dev/null || exit 1; python -I ../../V4/TOOLS/gen_palk.py > /dev/null || exit 1; fi   # font4.bin: la fuente de la interfaz de Monkey (overlay E)
 rm -f $B/scumm.bin $B/ovlb.bin $B/ovlc.bin $B/ovld.bin $B/ovle.bin
 pasmo $EQ ${T10M:+--equ T10M=1} scumm.asm $B/scumm.bin $B/scumm.sym 2>&1 | grep -v WARNING
 [ -s $B/scumm.bin ] || exit 1

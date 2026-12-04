@@ -95,14 +95,32 @@ def poses_of(cost, info, walk):
 
 
 def cost_emap(cost):
-    """Indice de color del traje -> codigo de Chroma, con la paleta del traje (identidad la del actor: la pone el motor con AQ_PT, ovd_pal.asm); como V3 (costume3.split_blobs)."""
-    return C.costume_emap(cost, C.L.default_map({}), None)[0]
+    """Indice de color del traje -> codigo de Chroma, con la paleta del traje (pal16: ClassicCostumeRenderer::setPalette de v4 usa pal16[i] mientras el actor no tenga la
+    suya, y todos los actores de Monkey empiezan asi); la del actor (actorOps 11) la pone el motor encima con AQ_PT (ovd_pal.asm), por el color final: ove_setpal traduce
+    el indice del script con pal16 (gen_palk.py). Los pixeles con indice 0 no se dibujan (transparentes), asi que pal16[0] no cuenta."""
+    emap = C.L.default_map({})
+    return [emap[cost.pal16[c] & 15] for c in range(16)]
+
+
+def trans_of(poses, emap):
+    """Un unico color transparente para todo el traje: el menor codigo que ningun pixel del traje usa. Los fotogramas escalados llevan un solo transparente (el de su primera
+    celda) y si cada celda eligiera el suyo, el negro (codigo 0) de las demas celdas se volvia transparente. Ningun traje de Monkey usa los 16 codigos."""
+    used = set()
+    for steps in poses.values():
+        for parts in steps:
+            for px, py, p in parts:
+                used.update(emap[c] for row in p for c in row if c)
+    free = [v for v in range(16) if v not in used]
+    if not free:
+        raise ValueError('el traje usa los 16 codigos: no hay color transparente comun')
+    return free[0]
 
 
 def pack(cost, info, walk=4):
     """Devuelve (grupos [(claves, bytes)], fondos [bytes], directorio bytes, poses, referencias {clave: [fotograma o None]})."""
     emap = cost_emap(cost)
     poses, cls = poses_of(cost, info, walk)
+    cost.tr = trans_of(poses, emap)
     order = sorted(poses, key=lambda k: (0 if k // 4 in (C.STAND, C.WALK) else 1 if k // 4 in cls else 2, k))   # andar y quieto primero
     recs, rec_id, frames = [], {}, {}
     for key in order:
@@ -116,7 +134,7 @@ def pack(cost, info, walk=4):
             cells = cut_cells(cost.cid, gx, gy, cells, None)
             refs = []
             for p, pix, shape in cells:
-                rec = C2.cell_rec4(pix, shape)
+                rec = C2.cell_rec4(pix, shape, cost.tr)
                 if rec not in rec_id:
                     rec_id[rec] = len(recs)
                     recs.append(rec)
@@ -219,7 +237,7 @@ def verify(cost, groups, pool_blobs, directory, poses):
                 pb = pool_blobs[pool]
                 ro = struct.unpack_from('<H', pb, 2 * idx)[0]
                 rec = pb[ro:ro + 41]
-                if blob[q] != p or rec != C2.cell_rec4(cell, shape):
+                if blob[q] != p or rec != C2.cell_rec4(cell, shape, cost.tr):
                     bad += 1
     return bad
 

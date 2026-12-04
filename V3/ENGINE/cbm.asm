@@ -609,6 +609,8 @@ cb_fin:         ld a,$FF
                 ld (ADJ),hl
                 ld a,$FF                ; la matriz esta en W
                 ld (MATPG),a
+                ld a,1                  ; (y se rehace al cargar una partida: MATNEW va en ella)
+                ld (MATNEW),a
                 ld hl,ADJ
                 ld (MATP),hl
                 pop ix

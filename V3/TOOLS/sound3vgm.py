@@ -130,7 +130,7 @@ def main():
             skipped += 1
             continue
         with open(os.path.join(outdir, 'SOUND%03d.VGM' % sid), 'wb') as f:
-            f.write(S.vgm(ev, ticks))
+            f.write(S.vgm(ev, ticks, loop_at if hl == 6 else None))      # Monkey: el bucle vuelve al tick del bucle (cabecera 0x1C; el MCU debe leerla)
         lines.append('%d %d %d %d %d %d %d' % (sid, prio, restart, ticks, -1 if loop_at is None else loop_at,
                                               0 if tempo_tick is None else 1, -1 if tempo_tick is None else tempo_tick))
         print('sonido %3d: prioridad %3d reiniciable %d  %6d ticks (%.1f s)%s  tempo %s  %d cambios' % (

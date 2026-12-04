@@ -1092,6 +1092,8 @@ lr_e:           pop bc
                 IF DEFINED V4
                 ld a,(CURRD+28)         ; V4: la matriz va aparte (pack_data3.matrix_blob): pagina y direccion en la ventana
                 ld (MATPG),a
+                xor a
+                ld (MATNEW),a           ; la matriz es la de los datos
                 ld de,(CURRD+29)
                 ld (MATP),de
                 ELSE

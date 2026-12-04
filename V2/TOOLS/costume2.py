@@ -665,11 +665,12 @@ def poses4(cost):
     return out
 
 
-def cell_rec4(pix, shape):
+def cell_rec4(pix, shape, tr=None):
     """Registro de una celda de 4 bpp: banderas (CELL4; bit 0 forma completa; nibble alto = color transparente, uno que la celda no use: el 0 es
     el negro), 32 bytes de pixeles y 8 de forma."""
     used = {(pix[4 * y + k // 2] >> (4 if k % 2 == 0 else 0)) & 15 for y in range(8) for k in range(8) if shape[y] & (0x80 >> k)}
-    tr = next((v for v in range(16) if v not in used), 0)
+    if tr is None:
+        tr = next((v for v in range(16) if v not in used), 0)
     return bytes([CELL4 | (1 if bytes(shape) == bytes([255] * 8) else 0) | (tr << 4)]) + bytes(pix) + bytes(shape)
 
 

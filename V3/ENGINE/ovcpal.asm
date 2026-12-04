@@ -28,7 +28,12 @@ cpr_l:           ld (hl),0
 
 ; OVC_SETPAL (actorOps 11): i y j del script (DE, que vuelve adelantado); i en 0..31 (assertRange) y _needRedraw. Los trajes de 16 colores
 ; solo usan las entradas 0..15 (las 16..31 no se guardan) y el color se queda con sus 4 bits bajos (el EGA tiene 16)
-ovc_setpal:     call rd_vb1
+ovc_setpal:
+                IF DEFINED V4
+                ld hl,OVE_SETPAL        ; v4: la paleta del traje decide la entrada (overlay E, ove_setpal)
+                jp call_ove
+                ELSE
+                call rd_vb1
                 push bc
                 call rd_vb2
                 pop hl                  ; HL = i, C = j
@@ -65,6 +70,7 @@ csp_ev:          srl e
                 or c
                 ld (hl),a
                 pop de
+                ENDIF
 cpal_inv:
                 IF PROGRAM
                 ld hl,(aq_stamp)        ; la cache de firmas no mira la paleta: el fotograma siguiente se vuelven a escribir todos los actores

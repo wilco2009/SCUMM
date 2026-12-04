@@ -132,9 +132,7 @@ def main():
             raise SystemExit('falta --anim (fotograma * 4 + direccion)')
         emap = CB.cost_emap(cost)
         pix = compose(cost, case, emap)
-        # la paleta del traje (pal16, ClassicCostumeRenderer::setPalette v4): indice -> color EGA; el motor lo aplica al dibujar las cabezas, asi que los cuerpos igual
-        inv = {emap[i]: i for i in range(16)}
-        pix = {p: emap[cost.pal16[inv[c]] & 15] for p, c in pix.items()}
+        # (la paleta del traje, pal16, ya va en emap: costume4b.cost_emap)
         if case['pal'] and any(case['pal']):       # la paleta del actor (ovd_pal.asm aq_ptab): AQ_PT[k] = ega2chroma[P[ega2chroma[k]]]
             P = []
             for j in range(8):

@@ -78,6 +78,17 @@ OPTRACE = int(os.environ.get('OPTRACE', '0'))
 class World:
     """Los datos del juego que necesita el modelo."""
 
+    def costume_k(self, c):
+        """v4 (Monkey): el color que la paleta del traje (pal16) pone en el indice 0 (identidad con el 0 y k intercambiados; 0 = identidad o sin traje): V4/TOOLS/gen_palk.py."""
+        if c not in self._costume_k:
+            k = 0
+            d = self.index.resource('costume', c) if 0 <= c < 128 and c < len(self.index.res['costume']) else None
+            if d:
+                p = list(d[8:24])
+                k = 0 if p == list(range(16)) else p[0]
+            self._costume_k[c] = k
+        return self._costume_k[c]
+
     def __init__(self, directory):
         self.dir = directory
         ix = R.Index(directory)
@@ -93,6 +104,7 @@ class World:
                 self.scripts[i] = b[4:]
         if os.environ.get('SCUMM_SYNTH'):      # fase 9 (solo pruebas): el script global 199 de pack_data3.py
             self.scripts[199] = bytes.fromhex(open(os.environ['SCUMM_SYNTH']).read().strip())
+        self._costume_k = {}
         self.rooms = {}
         for rn in ix.rooms():
             self.rooms[rn] = R.Room(ix, rn)
@@ -1217,6 +1229,9 @@ class VM(GameMixin):
                     raise VMError(E_RANGE, 'actorOps palette %d' % i)
                 a.need_redraw = True                     # 10n: Actor::setPalette (los trajes de 16 colores solo usan 0..15; el color, 4 bits)
                 if i < 16:
+                    if DIS.GAME == 'monkey':             # v4: los datos del traje llevan ya los colores de pal16 (identidad con el 0 y k intercambiados): la entrada es la del color final
+                        k = self.w.costume_k(a.costume)
+                        i = k if i == 0 else (0 if i == k else i)
                     a.pal[i] = j & 15
             elif k == 12:
                 a.talk_color = self.vb(P1) & 0xFF
@@ -2980,6 +2995,30 @@ def make_scenarios_core(world, seeds=1, rooms=None, scripts=True, objects=True):
                             lines += ['CODE ' + VS.click_code(wm_, ctx, ego).hex(), 'FRAMES %d %d' % (wm_.choice([1, 4, 6]), wm_.choice([5, 20, 80]))]
                         lines.append('FRAMES 4 150')
                         sc.append(('ccbm%02d.%d.s%d' % (rn, t, seed), lines))
+            if DIS.GAME == 'monkey':                               # M3-7: la paleta del actor (actorOps 11) con la paleta del traje de v4: el indice 0, el k del traje y otros
+                import vmsynth3 as VS
+                wq_ = random.Random(7000 + 100 * seed + rn)
+                o_pal = [o for o in range(1, 21) if VS.CONV[o - 1] == 11][0]
+                o_cos = [o for o in range(1, 21) if VS.CONV[o - 1] == 1][0]
+                for t in range(2):
+                    lines = init_lines_core(wq_, world, rn, False) + ['SETVAR %d %d' % (VAR_EGO, ego), 'ROOM %d 1' % rn]
+                    cs = wq_.sample([1, 5, 7, 9, 10, 11, 24, 50, 87, 108], 3)
+                    for n, c in zip((1, 2, 3), cs):
+                        lines.append('ACTORSET %d %d %d %d %d 0 0' % (n, rn, 40 + 30 * n, 100, c))
+                    asm = VS.Asm(wq_, varprob=0.2)
+                    for n, c in zip((1, 2, 3), cs):
+                        k = world.costume_k(c)
+                        asm.begin()
+                        asm.op('actorOps', [('b', n)])
+                        for i in wq_.sample([0, k, 1, 2, 5, 6, 12, 14, 15, 16, 31], 5) + [k]:
+                            asm.sub(o_pal, [('b', i), ('b', wq_.choice([0, 1, 5, 9, 15, i, k, 255]))])
+                        if t and n == 2:                           # setActorCostume (la paleta vuelve a la del traje) y otro cambio
+                            asm.sub(o_cos, [('b', cs[0])])
+                            asm.sub(o_pal, [('b', k), ('b', 7)])
+                        asm.out.append(0xFF)
+                    asm.out.append(0)
+                    lines += ['CODE ' + asm.out.hex(), 'FRAMES 4 3']
+                    sc.append(('cpal%02d.%d.s%d' % (rn, t, seed), lines))
             if nbx:                                                # fase 7: la entrada (clics, teclas, ESC, boton derecho) con los verbos de Indy3 puestos (script 96)
                 wi_ = random.Random(8000 + 100 * seed + rn)        # (generador aparte)
                 for t in range(6 if rn in WALK_ROOMS else 2):

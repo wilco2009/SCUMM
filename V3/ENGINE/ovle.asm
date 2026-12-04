@@ -54,6 +54,8 @@ ITN             equ $3000
                 jp ove_msg              ; OVE_MSG (+42): una pagina de mensaje sobre la sala (ui4m.asm)
                 jp ove_msgclr           ; OVE_MSGCLR (+45): el mensaje desaparece
                 jp ove_msgtick          ; OVE_MSGTICK (+48): una vez por fotograma (mensaje pendiente o camara cambiada)
+                jp ove_setpal           ; OVE_SETPAL (+51): actorOps 11 (Actor::setPalette) con la paleta del traje de v4
+                jp ove_cbm              ; OVE_CBM (+54): createBoxMatrix sin script (al cargar una partida con la matriz hecha por createBoxMatrix)
 
 ; displayDialog (ScummEngine::displayDialog, version >= 4): no hace nada mientras la camara se mueve: dest / 8 != cur / 8 o cur != _last (la camara
 ; de este fotograma no es la del anterior). Despues, si hay mensaje y no queda espera (TALKDLY), llama al overlay B. Al final CAMLAST = CAMCUR (el modelo
@@ -90,9 +92,9 @@ ove_chk:        ld a,(HAVEMSG)
 ; ---------------------------------------------------------------- escalas de v4
 ove_init:       ld hl,SCSLOT
                 ld de,SCSLOT+1
-                ld bc,202
+                ld bc,203
                 ld (hl),0
-                ldir                    ; (SCSLOT, MKIN, MKDG y PROTON)
+                ldir                    ; (SCSLOT, MKIN, MKDG, PROTON y MATNEW)
                 IF PROGRAM
                 ld a,(PROF+255)         ; el perfil pide saltar la proteccion
                 ld (PROTON),a
@@ -541,6 +543,86 @@ ove_initact:    xor a                   ; initActor(0) (el cuerpo de ao_k8 de B)
                 ld (ix+A_SCX),a
                 ld (ix+A_SCY),a
                 ret
+
+; OVE_SETPAL (+51): actorOps 11 de v4. Actor::setPalette(i, j) cambia el color del indice i del traje; los datos del traje (costume4b.py) llevan ya los colores de su
+; paleta de 16 (pal16: identidad con el 0 y k intercambiados, palk.bin), asi que la entrada de ACTPAL se busca por el color que el indice tiene en el traje: i = 0 -> k,
+; i = k -> 0, el resto igual (pal16 es inyectiva en los indices que se dibujan, 1..15). Lo demas es ovc_setpal (ovcpal.asm, que en V4 solo llega hasta aqui)
+ove_setpal:     call rd_vb1
+                push bc
+                call rd_vb2
+                pop hl                  ; HL = i, C = j
+                ld a,h
+                or a
+                jp nz,err_range
+                ld a,l
+                cp 32
+                jp nc,err_range
+                set 0,(ix+A_FLAGS)      ; _needRedraw
+                cp 16
+                ret nc
+                push de                 ; el script
+                ld b,a                  ; B = i
+                ld a,(ix+A_COST+1)
+                or a
+                ld a,(ix+A_COST)
+                jr nz,esp_k0
+                cp 128
+                jr c,esp_k
+esp_k0:         xor a                   ; sin traje (o mas alla de la tabla): paleta identidad
+esp_k:          ld e,a
+                ld d,0
+                ld hl,palk
+                add hl,de
+                ld e,(hl)               ; E = k
+                ld a,b
+                or a
+                jr nz,esp_nz
+                ld b,e                  ; i = 0 -> k
+                jr esp_go
+esp_nz:         cp e
+                jr nz,esp_go
+                ld b,0                  ; i = k -> 0
+esp_go:         ld a,b
+                xor c
+                and 15
+                ld c,a                  ; C = (j xor e) & 15 (e = la entrada: el nibble guarda P[e] xor e)
+                push bc
+                push ix
+                pop hl
+                ld de,-ACTORS
+                add hl,de
+                ld b,3
+esp_sh:         srl h
+                rr l
+                djnz esp_sh
+                ld de,ACTPAL
+                add hl,de               ; HL = ACTPAL + 8 * actor
+                pop bc
+                ld e,b                  ; E = entrada
+                ld a,$F0                ; entrada par: el nibble bajo (se conserva el alto)
+                bit 0,e
+                jr z,esp_ev
+                ld a,c                  ; impar: el nibble alto
+                rlca
+                rlca
+                rlca
+                rlca
+                ld c,a
+                ld a,$0F
+esp_ev:         srl e
+                ld d,0
+                add hl,de
+                and (hl)
+                or c
+                ld (hl),a
+                pop de
+                IF PROGRAM
+                ld hl,(aq_stamp)        ; la cache de firmas no mira la paleta: el fotograma siguiente se vuelven a escribir todos los actores
+                inc hl
+                ld (aq_stamp),hl
+                ENDIF
+                ret
+palk:           incbin "palk.bin"       ; V4/TOOLS/gen_palk.py: el k de la paleta de cada traje (128 B)
                 include "ui4w.asm"
                 IF PROGRAM
                 include "ovd_ui.asm"

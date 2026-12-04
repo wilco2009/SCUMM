@@ -35,5 +35,6 @@ V2/ENGINE/savestamp.inc
 
 # Monkey (V4): la fuente generada del juego, la salida de las pruebas y el fuente local de ScummVM
 /V3/ENGINE/font4.bin
+/V3/ENGINE/palk.bin
 /V3/ENGINE/test/build4/
 /SCUMMVM source code/

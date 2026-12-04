@@ -88,6 +88,7 @@ for %%o in (b c d) do (
 rem el overlay E solo existe en V4 (Monkey): su fuente tiene la fuente del juego (font4.bin, V4\TOOLS\gen_font4.py)
 if "%G%"=="MONKEY" (
   python -I ..\..\V4\TOOLS\gen_font4.py "%GAMEDIR%" >nul || goto error
+  python -I ..\..\V4\TOOLS\gen_palk.py "%GAMEDIR%" >nul || goto error
   if exist %B%\ovle.bin del %B%\ovle.bin
   pasmo %EQ% -I %B% ovle.asm %B%\ovle.bin %B%\ovle.sym || goto error
   if not exist %B%\ovle.bin goto error
