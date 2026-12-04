@@ -443,7 +443,10 @@ int main(int argc, char** argv) {
       if (getenv("TS_CAMLOG")) { int ego = rd16(S("VARS") + 2) & 255, ea = S("ACTORS") + 64 * ego;   // TS_CAMLOG=1: por vuelta, sala, camara de SCUMM (cur, modo, sigue a), ventana (izquierda, corrida) y el ego (sala, x, y)
         printf("CAM f=%d sala=%d cur=%d modo=%d fol=%d left=%d pan=%d ego=%d room=%d x=%d y=%d%c", frames_done, rd(S("CURROOM")), (int16_t)rd16(S("CAMCUR")), rd(S("CAMMODE")), rd(S("CAMFOL")), (int16_t)rd16(S("ov_left")), rd(S("pan_on")), ego, rd(ea), (int16_t)rd16(ea + 1), (int16_t)rd16(ea + 3), 10); }
       if (getenv("TS_ACTLOG") && frames_done == atoi(getenv("TS_ACTLOG"))) for (int i = 1; i < 13; i++) { int ea = S("ACTORS") + 64 * i;   // TS_ACTLOG=f: los actores de la sala en ese fotograma
-        if (rd(ea) == rd(S("CURROOM"))) printf("ACT f=%d a=%d x=%d y=%d cost=%d vis=%d elev=%d width=%d frame=%d rect=%d,%d,%d,%d%c", frames_done, i, (int16_t)rd16(ea + 1), (int16_t)rd16(ea + 3), rd16(ea + 5), rd(ea + 10), (int16_t)rd16(ea + 17), rd(ea + 19), rd(ea + 11), (int8_t)rd(0x8600 + 4 * i), (int8_t)rd(0x8601 + 4 * i), rd(0x8602 + 4 * i), rd(0x8603 + 4 * i), 10); }
+        if (rd(ea) == rd(S("CURROOM"))) printf("ACT f=%d a=%d x=%d y=%d cost=%d vis=%d elev=%d width=%d facing=%d tf=%d dir=%d frame=%d sc=%d,%d aqn=%d rect=%d,%d,%d,%d%c", frames_done, i, (int16_t)rd16(ea + 1), (int16_t)rd16(ea + 3), rd16(ea + 5), rd(ea + 10), (int16_t)rd16(ea + 17), rd(ea + 19), (int16_t)rd16(ea + 7), (int16_t)rd16(ea + 13), rd(S("aq_dir")), rd(ea + 11), rd(ea + 55), rd(ea + 56), rd(S("aq_n")), (int8_t)rd(0x8600 + 4 * i), (int8_t)rd(0x8601 + 4 * i), rd(0x8602 + 4 * i), rd(0x8603 + 4 * i), 10); printf("PAL a=%d",i); for (int q = 0; q < 8; q++) printf(" %02x", rd(S("ACTPAL") + 8 * i + q)); printf("%c", 10); }
+      if (getenv("TS_BKFRAME") && frames_done == atoi(getenv("TS_BKFRAME"))) { int gs = rd16(S("gf_size")), tb = (gs + 15) & ~15, pg = tb >> 13, ip = tb & 0x1FFF; if (ip >= 0x1F40) { pg++; ip = 0; }   // M3-6 etapa 4: la cola de actores pintados de la sala en ese fotograma
+        uint8_t* h = &ram[8 + pg][ip]; printf("BK f=%d sala=%d nrec=%d aq_n=%d aq_xn=%d%c", frames_done, rd(S("CURROOM")), h[0] | (h[1] << 8), rd(S("aq_used")), rd(S("aq_xn")), 10);
+        for (int a = 1; a < 13; a++) { uint8_t* e = h + 16 + 10 * a; int ea = S("ACTORS") + 64 * a; if (e[0] || rd(ea) == rd(S("CURROOM"))) printf("BKE a=%d st=%02x cnt=%d pen=%d nrec=%d cost=%d frame=%d vis=%d room=%d%c", a, e[0], e[1], e[9], e[6] | (e[7] << 8), rd16(ea + 5), rd(ea + 11), rd(ea + 10), rd(ea), 10); } }
       if (getenv("TS_POSELOG")) for (int a = 1; a < 13; a++) { int ea = S("ACTORS") + 64 * a;   // 10q: TS_POSELOG=1: por vuelta, los actores de la sala: fotograma (A_FRAME), traje y contador de poses (ACCNT: fotograma, contador)
         if (rd(ea) == rd(S("CURROOM"))) printf("POSE f=%d a=%d frame=%d cost=%d acc=%d,%d%c", frames_done, a, rd(ea + 11), rd(ea + 5), rd(S("ACCNT") + 2 * a), rd(S("ACCNT") + 2 * a + 1), 10); }
       frames_done++; g_fr = frames_done;
@@ -459,11 +462,21 @@ int main(int argc, char** argv) {
           while (in && fscanf(in, "%d %d %d", &cost, &fr, &ang) == 3) {
             wr(A + 0, cr); wr16(A + 1, px); wr16(A + 3, py); wr16(A + 5, cost); wr16(A + 7, ang); wr(A + 10, 1); wr(A + 11, fr); wr(A + 16, 255); wr(A + 25, 255); wr(A + 63, 16); wr16(A + 17, 0);
             for (int i = 0; i < 78; i++) wr(S("ACSIG") + i, 0);
+            { int sx = 255, sy = 255; if (const char* ps = getenv("TS_PROBESC")) sscanf(ps, "%d,%d", &sx, &sy);   // M3-6 etapa 3: TS_PROBESC=sx,sy: la escala del actor 2 (255 = sin escalar); sin imagen vieja del actor (SCA, en la pagina de trabajo 51: se ve la postura nueva)
+              wr(A + 55, sx); wr(A + 56, sy); memset(&ram[51][0x762], 0, 26); }
             if (const char* pp = getenv("TS_PROBEPAL")) for (int i = 0; i < 8; i++) { unsigned v; sscanf(pp + 2 * i, "%2x", &v); wr(S("ACTPAL") + 16 + i, v); }   // paleta del actor 2 (8 bytes en hex: nibble i = i XOR _palette[i])
             wr(S("ACCNT") + 4, 255); wr(S("aq_n"), 0); wr(S("aq_xn"), 0); wr(S("aq_hold"), 0);
+            long guard = 0; int rep = getenv("TS_PROBEREP") ? atoi(getenv("TS_PROBEREP")) : 1;   // M3-6 etapa 4: TS_PROBEREP=n: n vueltas seguidas (un actor quieto se pinta en el fondo tras unas cuantas)
+            for (int rr = 0; rr < rep; rr++) {
+            wr(S("aq_n"), 0); wr(S("aq_xn"), 0); wr(S("aq_stamp"), rd(S("aq_stamp")) + 1);
             z80.sp.w -= 2; wr16(z80.sp.w, 0xFFF0); z80.hl.w = rd16(S("OVF_RUN")) * 0 + S("OVF_RUN"); z80.pc.w = S("call_ovf"); z80.iff1 = z80.iff2 = 0;
-            long guard = 0; while (z80.pc.w != 0xFFF0 && ++guard < 50000000L) { if (getenv("TS_PROBETRACE") && blk[0] == 43) printf("%04X ", z80.pc.w); z80_do_opcode(); }
+            guard = 0; while (z80.pc.w != 0xFFF0 && ++guard < 50000000L) { if (getenv("TS_PROBETRACE") && blk[0] == 43) printf("%04X ", z80.pc.w); z80_do_opcode(); }
+            if (getenv("TS_PROBEREP") && !getenv("TS_BKDUMP")) fprintf(out, "R %d guard=%ld n=%d%c", rr, guard, rd(S("aq_n")), 10);
+            }
+            if (getenv("TS_BKDUMP")) { int gs = rd16(S("gf_size")), tb = (gs + 15) & ~15, pg = tb >> 13, ip = tb & 0x1FFF; if (ip >= 0x1F40) { pg++; ip = 0; }
+              uint8_t* e = &ram[8 + pg][ip] + 16 + 20; fprintf(out, "BKL %d %d %d st=%02x cnt=%d n=%d nrec=%d mode=%d cnt=%d%c", cost, fr, ang, e[0], e[1], rd(S("aq_n")), ram[8 + pg][ip] | (ram[8 + pg][ip + 1] << 8), rd(S("ASEL") + 6), rd(S("aq_cnt")), 10); fprintf(out, "DBG thr=%d cnt=%d%c", rd(0xB900 + 148), rd(0xB900 + 149), 10); }
             int n = rd(S("aq_n")), nx = rd(S("aq_xn"));
+            if (getenv("TS_PROBEPG")) { FILE* qq = fopen("build/pgp.bin", "wb"); if (qq) { fwrite(ram[51], 1, 8192, qq); fclose(qq); } }   // (depuracion) la pagina de trabajo del escalador tras cada animacion
             fprintf(out, "P %d %d %d cam=%d ymax=%d n=%d nx=%d guard=%ld fr=%04x pg=%d blob=%04x anim=%d acc=%d,%d\n", cost, fr, ang, (int16_t)rd16(S("aq_cam")), rd(S("hv_ymax")), n, nx, guard, rd16(S("aq_fr")), rd(S("aq_cpage")), rd16(S("aq_blob")), rd16(S("aq_anim")), rd(S("ACCNT") + 4), rd(S("ACCNT") + 5));
             for (int i = 0; i < n; i++) {
               fprintf(out, "S %d %d %d %d ", spr[i].x, spr[i].y, spr[i].page, spr[i].trans);
@@ -479,6 +492,9 @@ int main(int argc, char** argv) {
               fprintf(out, "\n");
             }
           }
+          if (getenv("TS_BKDUMP")) { int gs = rd16(S("gf_size")), tb = (gs + 15) & ~15, pg = tb >> 13, ip = tb & 0x1FFF; if (ip >= 0x1F40) { pg++; ip = 0; }   // M3-6 etapa 4: la tabla de actores pintados (cola de la sala)
+            uint8_t* h = &ram[8 + pg][ip]; fprintf(out, "BK gf_size=%d pg=%d ip=%d nrec=%d cap0=%d ls=%d p0=%d%c", gs, pg, ip, h[0] | (h[1] << 8), h[2] | (h[3] << 8), h[4] | (h[5] << 8), h[6], 10);
+            for (int a = 1; a < 4; a++) { uint8_t* e = h + 16 + 10 * a; fprintf(out, "BKE %d st=%02x cnt=%d sig=%04x start=%d n=%d pen=%d%c", a, e[0], e[1], e[2] | (e[3] << 8), e[4] | (e[5] << 8), e[6] | (e[7] << 8), e[9], 10); } }
           if (in) fclose(in); fclose(out);
           z80 = Z; memcpy(blk, saveblk, sizeof blk);
           if (getenv("TS_PROBEQUIT")) { finished = true; break; }
@@ -521,6 +537,7 @@ int main(int argc, char** argv) {
     }
     if (sym.count("sm_ok1") && z80.pc.w == (unsigned)sym["sm_ok1"] && getenv("TS_OVCHK")) {     // TS_OVCHK=1: las paginas de los overlays tras cargar (primeros bytes y suma)
       for (int pg : {46, 47, 48, 49, 15}) { unsigned sum = 0; for (int i = 0; i < 8192; i++) sum = sum * 31 + ram[pg][i]; printf("pagina %d: %02X %02X %02X %02X %02X %02X, suma %08X%c", pg, ram[pg][0], ram[pg][1], ram[pg][2], ram[pg][3], ram[pg][4], ram[pg][5], sum, 10); } }
+    if (getenv("TS_PGDUMP") && a_frame_done && z80.pc.w == a_frame_done) { int pg = 0, f1 = 0, f2 = 0; sscanf(getenv("TS_PGDUMP"), "%d,%d,%d", &pg, &f1, &f2); if (frames_done >= f1 && frames_done <= f2) { char nm[64]; snprintf(nm, sizeof nm, "build/pg%d_%d.bin", pg, frames_done); FILE* q = fopen(nm, "wb"); if (q) { fwrite(ram[pg], 1, 8192, q); fclose(q); } } }   // TS_PGDUMP=pagina,f1,f2: la pagina fisica al final de cada fotograma en [f1, f2]
     if (getenv("TS_P15") && a_frame_done && z80.pc.w == a_frame_done && frames_done == 1) { FILE* q = fopen("build/p15.bin", "wb"); fwrite(ram[15], 1, 8192, q); fclose(q); }
     if (getenv("TS_P15") && a_frame_done && z80.pc.w == a_frame_done) { static int lastv = -1; int v = ram[15][198] | (ram[15][199] << 8); if (v != lastv) { printf("f=%d: pagina 15, ancho de la sala 6 = %d%c", frames_done, v, 10); lastv = v; } }
     if (a_boot_done && z80.pc.w == a_boot_done && dig) { frame = 0; fprintf(dig, "%s\n", digest().c_str()); }

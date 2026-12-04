@@ -16,6 +16,7 @@
                 jp ovd_uibox            ; OVD_UIBOX (+18): 10g-3: drawBox en la zona de los verbos
                 IF DEFINED V4
                 jp ovd_setbox           ; OVD_SETBOX (+21): V4: setBox con setupActorScale (C = caja)
+                jp ovd_patch            ; OVD_PATCH (+24): V4: el parche de fondo del .GFX de la sala (ovd_patch.asm)
                 ENDIF
 
                 include "geom.asm"
@@ -23,6 +24,7 @@
                 IF DEFINED V4
 ovd_setbox:     ld a,c
                 jp set_box4
+                include "ovd_patch.asm"
                 ENDIF
                 IF PROGRAM
                 IF DEFINED V4

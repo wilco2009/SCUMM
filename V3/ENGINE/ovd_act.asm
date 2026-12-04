@@ -53,6 +53,13 @@ ar_z:           ld (hl),a
                 ld a,(aq_hold)          ; sala nueva: los sprites siguen apagados hasta saber donde va la camara
                 or a
                 jr z,au_run
+                IF DEFINED V4
+                cp 2
+                jr nz,aq_h1
+                ld hl,aq_pat            ; sala nueva: el parche de fondo se vuelve a aplicar
+                ld (hl),0
+aq_h1:
+                ENDIF
                 dec a
                 ld (aq_hold),a
                 jp au_hide
@@ -128,6 +135,25 @@ p1_l:           ld a,(aq_li)
                 ld a,(hl)
                 ld (aq_id),a
                 call actor_ix
+                IF DEFINED V4
+                ld a,(aq_pat)           ; el parche de fondo de la sala (V4/TOOLS/gfx_patch.py): cuando sale el actor del caso (sala PAT_ROOM, traje PAT_COST)
+                or a
+                jr nz,p1_np
+                ld a,(CURROOM)
+                cp PAT_ROOM
+                jr nz,p1_np
+                ld a,(ix+A_COST+1)
+                or a
+                jr nz,p1_np
+                ld a,(ix+A_COST)
+                cp PAT_COST
+                jr nz,p1_np
+                ld a,1
+                ld (aq_pat),a
+                ld hl,OVD_PATCH
+                call call_ovd
+p1_np:
+                ENDIF
                 call aq_sel             ; NC: IY = su fotograma
                 push af
                 call aq_aent            ; HL = su entrada de ASEL
@@ -283,8 +309,12 @@ aq_load:        call aq_aent
                 ld a,(hl)
                 ld (aq_id),a
                 call actor_ix
+                IF DEFINED V4
+                jp aq_mapc
+                ELSE
                 ld a,(aq_cpage)
                 jp map_page
+                ENDIF
 
 ; A = el primer sprite de lo que se va a dibujar: el siguiente normal o, en los extra, 64 + el siguiente extra
 aq_cur:         ld a,(aq_xm)
@@ -455,9 +485,15 @@ as_cnt:         ld a,(ix+A_COST+1)
                 jr nc,as_found
                 ld a,(ix+A_STAND)       ; el fotograma pedido no esta en el traje: el de quieto
                 cp (ix+A_FRAME)
+                IF DEFINED V4
+                jp z,as_none
+                call aq_find
+                jp c,as_none
+                ELSE
                 jr z,as_none
                 call aq_find
                 jr c,as_none
+                ENDIF
 as_found:       ld a,(hl)               ; pasos de la animacion (bit 7: de una sola vez)
                 and $7F
                 jr z,as_none
@@ -519,10 +555,64 @@ as_md:          add a,a
                 ld (aq_fr),hl
                 push hl
                 pop iy
+                IF DEFINED V4
+                call aq_scale           ; M3-6 etapa 3: actor escalado: su fotograma escalado (ovf_scale.asm)
+                ld a,(aq_scl)
+                cp 255
+                jp nz,sc_get
+                ld a,(aq_scl+1)
+                cp 255
+                jp nz,sc_get
+                ENDIF
                 or a
                 ret
 as_none:        scf
                 ret
+
+                IF DEFINED V4
+; aq_scale: la escala con la que se dibuja el actor IX -> aq_scl (x, y). Como Actor::prepareDrawActorCostume (version 4): si la caja del actor saca
+; la escala de una ranura (BXSC bit 15), se recalcula con la posicion ACTUAL (getScaleFromSlot); si no, la de _scalex / _scaley (setupActorScale)
+aq_scale:       ld a,(ix+A_SCX)
+                ld (aq_scl),a
+                ld a,(ix+A_SCY)
+                ld (aq_scl+1),a
+                ld a,(NBOXES)
+                or a
+                ret z
+                ld a,(ix+A_WBOX)
+                cp $FF
+                ret z
+                ld hl,NBOXES
+                cp (hl)
+                jr c,asl_i
+                ret nz
+                dec a
+asl_i:          ld e,a
+                ld d,0
+                ld hl,BXSC
+                add hl,de
+                add hl,de
+                ld a,(hl)
+                inc hl
+                ld h,(hl)
+                ld l,a
+                bit 7,h
+                ret z
+                res 7,h
+                ld a,h
+                or a
+                ret nz
+                ld c,l
+                inc c                   ; ranura = resto + 1
+                push iy
+                ld hl,OVE_SLOTSC
+                call call_ove           ; HL = escala (1-255)
+                pop iy
+                ld a,l
+                ld (aq_scl),a
+                ld (aq_scl+1),a
+                ret
+                ENDIF
 
 ; A = fotograma -> NC y HL = la lista de pasos de la animacion (con el blob en la ventana de datos: aq_blob, aq_cpage), o carry. Busca en el blob
 ; principal del traje (COSTDIR) y, si la animacion no esta, en el extra (COSTDIR2) y su cadena (10l). Animacion = fotograma * 4 + direccion antigua (aq_dir)
@@ -798,11 +888,18 @@ ac4_cell:       ld a,b
                 ld (aq_pos),a
                 ld c,a
                 inc hl
+                ld a,(aq_cpage)         ; (en un fotograma escalado, de W2: solo posicion e indice)
+                cp SC_MARK
+                jr z,ac4_s2
                 ld e,(hl)
                 inc hl
                 ld d,(hl)
                 inc hl
-                ld (aq_nx),hl
+                jr ac4_s3
+ac4_s2:         ld d,(hl)
+                inc hl
+                ld e,0
+ac4_s3:         ld (aq_nx),hl
                 push bc
                 push de                 ; E = fondo, D = indice
                 ld a,c
@@ -839,7 +936,38 @@ ac4_cell:       ld a,b
                 jp c,ac4_skp
                 pop hl                  ; L = fondo, H = indice
                 push de                 ; la celda de la hoja
-                ld c,h                  ; C = indice
+                ld a,(aq_cpage)
+                cp SC_MARK
+                jr nz,ac4_ns
+                ld l,h                  ; fotograma escalado: la celda de 40 B en W2 = bufer + SC_CELL0 + 40 * indice; el transparente, en bufer + SC_TRO
+                ld h,0
+                ld e,l
+                ld d,h
+                add hl,hl
+                add hl,hl
+                add hl,de
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                ld de,(aq_fr)
+                add hl,de
+                ld de,SC_CELL0
+                add hl,de
+                ld a,(aq_fr+1)
+                ld d,a
+                ld a,(aq_fr)
+                add a,SC_TRO
+                ld e,a
+                jr nc,ac4_sd
+                inc d
+ac4_sd:         ld a,(de)
+                add a,a
+                add a,a
+                add a,a
+                add a,a
+                ld (aq_fl),a
+                jr ac4_fl
+ac4_ns:         ld c,h                  ; C = indice
                 ld h,0
                 ld e,l
                 ld d,h
@@ -867,7 +995,7 @@ ac4_cell:       ld a,b
                 ld a,(hl)
                 inc hl
                 ld (aq_fl),a
-                ld a,(aq_pal)           ; color transparente: con paleta propia el que ella no da; si no, el de la celda (nibble alto de las banderas)
+ac4_fl:         ld a,(aq_pal)           ; color transparente: con paleta propia el que ella no da; si no, el de la celda (nibble alto de las banderas)
                 or a
                 ld a,(aq_ptr)
                 jr nz,ac4_t
@@ -935,8 +1063,7 @@ ac4_sh:         ld de,aq_mt             ; la forma -> mascara (con la de la sala
                 call acd_mput
                 jr ac4_nx
 ac4_skp:        pop de
-ac4_nx:         ld a,(aq_cpage)         ; las referencias estan en la pagina del grupo
-                call map_page
+ac4_nx:         call aq_mapc            ; las referencias estan en la pagina del grupo (o en W2)
                 ld hl,(aq_nx)
                 pop bc
                 dec b
@@ -1120,8 +1247,13 @@ acd_skip:       ld hl,(aq_nx)
                 dec b
                 jp acd_cell
                 ENDIF
-acd_end:        ld a,(aq_cpage)         ; la mascara de la sala movio la ventana: el traje vuelve
+acd_end:
+                IF DEFINED V4
+                jp aq_mapc
+                ELSE
+                ld a,(aq_cpage)         ; la mascara de la sala movio la ventana: el traje vuelve
                 jp map_page
+                ENDIF
 acd_ff:         ld a,$FF                ; 8 bytes desde HL con A ($FF en acd_ff)
 acd_fa:         ld (hl),a
                 inc hl
@@ -1431,8 +1563,12 @@ mk_next:        ld hl,(aq_dd)
                 ld a,1
                 ld (aq_mk),a
                 call mk_objs            ; 10g-3: las mascaras de los objetos que se dibujan sustituyen a la de la sala bajo ellos
+                IF DEFINED V4
+                jp aq_mapc              ; el traje (o W2, con un actor escalado) vuelve a la ventana de datos
+                ELSE
                 ld a,(aq_cpage)         ; el traje vuelve a la ventana de datos
                 jp map_page
+                ENDIF
 
 ; 10g-3 (el fallo 3 de la placa: Indy pasaba por delante de las cartas del despacho, sala 2). Mascaras de los objetos, copiado de V2 (ENGINE/mask_px.inc):
 ; Gdi::decodeMask de ScummVM: al dibujar un objeto, su mascara SUSTITUYE (decompressMaskImg; en EGA transpStrip es siempre falso) a la de la sala en sus
@@ -1870,6 +2006,12 @@ ash_1:          cp 76
                 ret
 ash_2:          add a,148
                 ret
+; la pagina del traje del actor que se dibuja (aq_cpage) a la ventana de datos; con SC_MARK (actor escalado), la pagina de trabajo W2. Conserva HL y DE
+aq_mapc:        ld a,(aq_cpage)
+                cp SC_MARK
+                jp nz,map_page
+                ld a,OVS_PAGE
+                jp map_phys
 ; aq_pal != 0: aq_ptr = el primer codigo de 0-15 que la paleta del actor (AQ_PT) no da: su color transparente
 aq_ptr4:        ld a,(aq_pal)
                 or a

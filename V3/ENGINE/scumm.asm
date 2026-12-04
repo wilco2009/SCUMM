@@ -70,6 +70,7 @@ OVE_WTADIST     equ 21                  ; walkActorToActor con escala: IX = el o
 OVE_MATRIX      equ 18                  ; matrixOps (b_matrixOps del overlay C entra aqui con DE = el puntero del script)
 OVE_SETSC       equ 15                  ; actorOps 17: C = escala
 OVD_SETBOX      equ 21                  ; setBox con setupActorScale: IX = actor, C = caja
+OVD_PATCH       equ 24                  ; V4: parche de fondo del .GFX (ovd_patch.asm)
 OVF_RUN         equ 0                   ; V4: entradas del overlay F (ovlf.asm): los sprites de los actores
 OVE_DD          equ 0                   ; V4: entradas del overlay E (ovle.asm): displayDialog con la espera de la camara
                 ENDIF

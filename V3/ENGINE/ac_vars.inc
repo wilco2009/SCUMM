@@ -77,7 +77,11 @@ AQ_PT           equ $F500               ; 10n: 16 B (alineada a 256): el codigo 
 aq_pal          equ AQ_PT+16            ; 10n: 0 si la paleta del actor que se dibuja es la identidad (los colores van tal cual)
 aq_ptr          equ aq_pal+1            ; V4 (formato B): el color transparente con paleta propia (aq_ptr4)
 aq_xh           equ aq_pal+2            ; V4: palabra: la direccion del byte alto de x del sprite que se escribe (su nibble alto es el transparente)
-AC4_END         equ aq_pal+4
+PAT_ROOM        equ 28                  ; V4: el caso del parche de fondo: sala $1C y traje 24 (los piratas importantes; ver V4/TOOLS/gfx_patch.py)
+PAT_COST        equ 24
+aq_pat          equ aq_pal+6            ; V4: 1 = el parche de fondo de la sala ya se ha aplicado (ovd_patch.asm; se borra al entrar en una sala)
+aq_scl          equ aq_pal+4            ; V4: 2 B: escala (x, y) con la que se dibuja el actor (prepareDrawActorCostume: la de la ranura con la posicion actual)
+AC4_END         equ aq_pal+7
                 IF AC3_END > AQ_PT
                 defb LAS_VARIABLES_DE_LOS_ACTORES_PISAN_AQ_PT
                 ENDIF

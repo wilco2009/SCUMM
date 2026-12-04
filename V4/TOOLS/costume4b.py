@@ -28,6 +28,63 @@ GAME = os.path.join(HERE, '..', 'Monkey Island')
 LIMIT = 6100
 
 
+# Trajes con cuerpos pegados al fondo (gfx_patch.py): por traje, la y (relativa al actor, como gy de los fotogramas) bajo la que se quitan las celdas: solo quedan las que
+# EMPIEZAN por encima (las cabezas, que siguen siendo sprites). Piratas importantes de la sala $1C (traje 24: tres miembros, 79 celdas, mas de los 78 sprites)
+CUT_Y = {24: -33}       # 3 filas de celdas (sombrero y cara): las cabezas se animan al hablar, asi que no se pueden dejar quietas, pero 4 filas con Guybrush delante pasaban de 12 por linea
+
+
+MAX_ROW = 12            # sprites por linea del hardware
+_DYN = {}
+
+
+def pixmap(parts, emap):
+    """Los pixeles de una postura (x, y relativos al actor) -> codigo de Chroma (emap, con la paleta del traje: pal16 en gfx_patch.py)."""
+    pix = {}
+    for px, py, p in parts:
+        for y, row in enumerate(p):
+            for x, c in enumerate(row):
+                if c:
+                    pix[(px + x, py + y)] = emap[c]
+    return pix
+
+
+def dyn_of(cost, poses, emap):
+    """Por direccion (clave % 4) los pixeles que NO son iguales en todas las posturas de esa direccion (la boca de los piratas): solo esos necesitan sprites; el
+    resto es estatico y va al parche de fondo (gfx_patch.py). Una direccion con una sola postura no tiene: se corta por altura (CUT_Y)."""
+    cid = cost.cid
+    if cid not in _DYN:
+        out = {}
+        for d in range(4):
+            maps = [pixmap(parts, emap) for k, steps in poses.items() if k % 4 == d for parts in steps]
+            if len(maps) < 2:
+                continue
+            allp = set().union(*[set(m) for m in maps])
+            out[d] = {p for p in allp if len({m.get(p) for m in maps}) > 1}
+        _DYN[cid] = out
+    return _DYN[cid]
+
+
+def cut_cells(cid, gx, gy, cells, dyn=None):
+    """Las celdas que se quedan como sprites. Con `dyn` (los pixeles que cambian entre posturas): las que contienen alguno. Sin el: las que empiezan por encima de
+    la linea de corte (CUT_Y). En los dos casos, en una fila con mas de MAX_ROW (limite por linea del hardware) sobran las de la izquierda (van al parche)."""
+    y = CUT_Y.get(cid)
+    if y is None:
+        return cells
+    if dyn:
+        keep = [c for c in cells if any((gx + (c[0] & 15) * 8 + i, gy + (c[0] >> 4) * 8 + j) in dyn for i in range(8) for j in range(8))]
+    else:
+        keep = [c for c in cells if gy + (c[0] >> 4) * 8 < y]
+    rows = {}
+    for c in keep:
+        rows.setdefault(c[0] >> 4, []).append(c)
+    drop = set()
+    for r, cs in rows.items():
+        cs = sorted(cs, key=lambda c: c[0] & 15)
+        for c in cs[:max(0, len(cs) - MAX_ROW)]:
+            drop.add(c[0])
+    return [c for c in keep if c[0] not in drop]
+
+
 REST = True             # tambien los fotogramas que define el traje y ningun script pide con un valor literal (la cadena de costume3)
 
 
@@ -56,6 +113,7 @@ def pack(cost, info, walk=4):
                 frs.append(None)
                 continue
             gx, gy, cw, ch, cells = fr
+            cells = cut_cells(cost.cid, gx, gy, cells, None)
             refs = []
             for p, pix, shape in cells:
                 rec = C2.cell_rec4(pix, shape)
@@ -150,6 +208,8 @@ def verify(cost, groups, pool_blobs, directory, poses):
                 bad += fr is not None
                 continue
             gx, gy, cw, ch, cnt = struct.unpack_from('<bbBBB', blob, off)
+            if fr is not None:
+                fr = (fr[0], fr[1], fr[2], fr[3], cut_cells(cost.cid, fr[0], fr[1], fr[4], None))
             if fr is None or (gx, gy, cw, ch, len(fr[4])) != (max(-128, min(127, fr[0])), max(-128, min(127, fr[1])), fr[2], fr[3], cnt):
                 bad += 1
                 continue
