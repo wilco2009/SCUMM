@@ -488,6 +488,35 @@ clear_owner_of: push hl
                 ld (hl),a
                 dec hl
                 ld (hl),a
+                IF DEFINED V4
+; v4+ (object.cpp clearOwnerOf, version >= 4): se rellena el hueco que deja (una pasada: si la ranura j esta libre y la j + 1 no, la baja)
+                ld hl,INVSL
+                ld b,NINV-1
+cog_l:          ld a,(hl)
+                inc hl
+                or (hl)
+                inc hl                  ; HL = ranura j + 1
+                jr nz,cog_n
+                ld e,(hl)
+                inc hl
+                ld d,(hl)
+                dec hl
+                ld a,d
+                or e
+                jr z,cog_n
+                xor a
+                ld (hl),a
+                inc hl
+                ld (hl),a               ; la j + 1 queda libre
+                dec hl
+                dec hl
+                ld (hl),d
+                dec hl
+                ld (hl),e               ; la j recibe el objeto
+                inc hl
+                inc hl
+cog_n:          djnz cog_l
+                ENDIF
                 ret
 
 b_setOwnerOf:   call rd_vw1
