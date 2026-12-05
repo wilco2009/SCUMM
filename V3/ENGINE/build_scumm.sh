@@ -23,7 +23,7 @@ pasmo $EQ ${T10M:+--equ T10M=1} scumm.asm $B/scumm.bin $B/scumm.sym 2>&1 | grep 
 [ -s $B/scumm.bin ] || exit 1
 cp $B/scumm.sym $B/vm.sym
 OVS="b c d"
-[ "$G" = monkey ] && OVS="b c d e f"   # los overlays E y F solo existen en V4
+[ "$G" = monkey ] && OVS="b c d e f g"   # los overlays E, F y G solo existen en V4
 for o in $OVS; do
   pasmo $EQ -I $B ovl$o.asm $B/ovl$o.bin $B/ovl$o.sym 2>&1 | grep -v WARNING
   [ -s $B/ovl$o.bin ] || exit 1
@@ -31,4 +31,5 @@ done
 S=$B/scumm.sym
 echo "$G: residente (codigo): \$4200 - $(grep -i '^code_end' $S | awk '{print $3}');  tablas: hasta $(grep -i '^tables_end' $S | awk '{print $3}');  overlay B: $(stat -c %s $B/ovlb.bin) B (codigo hasta $(grep -i '^ovb_code_end' $B/ovlb.sym | awk '{print $3}'));  overlay C: $(stat -c %s $B/ovlc.bin) B (codigo hasta $(grep -i '^ovc_code_end' $B/ovlc.sym | awk '{print $3}'));  overlay D: $(stat -c %s $B/ovld.bin) B"
 [ "$G" = monkey ] && echo "overlay E: $(stat -c %s $B/ovle.bin) B (codigo hasta $(grep -i '^ove_code_end' $B/ovle.sym | awk '{print $3}'))"
+[ "$G" = monkey ] && echo "overlay G: $(stat -c %s $B/ovlg.bin) B (codigo hasta $(grep -i '^ovg_code_end' $B/ovlg.sym | awk '{print $3}'))"
 [ "$G" = monkey ] && echo "overlay F: $(stat -c %s $B/ovlf.bin) B (codigo hasta $(grep -i '^ovf_code_end' $B/ovlf.sym | awk '{print $3}'))"

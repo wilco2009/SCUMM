@@ -96,6 +96,10 @@ if "%G%"=="MONKEY" (
   if exist %B%\ovlf.bin del %B%\ovlf.bin
   pasmo %EQ% -I %B% ovlf.asm %B%\ovlf.bin %B%\ovlf.sym || goto error
   if not exist %B%\ovlf.bin goto error
+  rem el overlay G, M3-7: el menu de guardar y cargar
+  if exist %B%\ovlg.bin del %B%\ovlg.bin
+  pasmo %EQ% -I %B% ovlg.asm %B%\ovlg.bin %B%\ovlg.sym || goto error
+  if not exist %B%\ovlg.bin goto error
 )
 rem los datos: DATA.BIN se regenera siempre para que un cambio en el perfil o en los .LFL llegue a la SD
 if "%G%"=="MONKEY" goto packm
@@ -120,6 +124,7 @@ copy /y %B%\ovlc.bin "%D%\OVLC.BIN" >nul || goto error
 copy /y %B%\ovld.bin "%D%\OVLD.BIN" >nul || goto error
 if "%G%"=="MONKEY" copy /y %B%\ovle.bin "%D%\OVLE.BIN" >nul || goto error
 if "%G%"=="MONKEY" copy /y %B%\ovlf.bin "%D%\OVLF.BIN" >nul || goto error
+if "%G%"=="MONKEY" copy /y %B%\ovlg.bin "%D%\OVLG.BIN" >nul || goto error
 copy /y %P%\gfx\*.GFX "%D%" >nul || goto error
 if exist %P%\snd\*.VGM copy /y %P%\snd\*.VGM "%D%\SND" >nul
 echo Carpeta lista: %OUT%  (copiala a la raiz de la SD)

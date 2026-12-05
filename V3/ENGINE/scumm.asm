@@ -62,7 +62,6 @@ OVE_SLOTSC      equ 30                  ; getScaleFromSlot (C = ranura, IX = act
 OVE_UIBOX       equ 27                  ; drawBox en la zona de los verbos
 OVE_MSGTICK     equ 48                  ; una vez por fotograma: el mensaje pendiente o redibujado por la camara (ui4m.asm)
 OVE_CBM         equ 54                  ; createBoxMatrix sin script (sl_load, ove_cbm)
-OVE_SLKEY       equ 57                  ; V4: la tecla que sigue a SHIFT + S / SHIFT + L (ove_slkey)
 OVE_SETPAL      equ 51                  ; actorOps 11 de v4 (ove_setpal): C entra aqui con DE = el puntero del script, IX = actor
 OVE_MSGCLR      equ 45                  ; el mensaje de la sala desaparece (ui4m.asm)
 OVE_MSG         equ 42                  ; una pagina de mensaje sobre la sala (ui4m.asm)
@@ -74,6 +73,7 @@ OVE_MATRIX      equ 18                  ; matrixOps (b_matrixOps del overlay C e
 OVE_SETSC       equ 15                  ; actorOps 17: C = escala
 OVD_SETBOX      equ 21                  ; setBox con setupActorScale: IX = actor, C = caja
 OVD_PATCH       equ 24                  ; V4: parche de fondo del .GFX (ovd_patch.asm)
+OVG_MENU        equ 0                   ; V4: entrada del overlay G (ovlg.asm): el menu de guardar y cargar
 OVF_RUN         equ 0                   ; V4: entradas del overlay F (ovlf.asm): los sprites de los actores
 OVE_DD          equ 0                   ; V4: entradas del overlay E (ovle.asm): displayDialog con la espera de la camara
                 ENDIF
@@ -541,8 +541,16 @@ ov_load_all:    ld hl,ovn_b
                 ld a,OVE_PAGE
                 call ov_load
                 ret c
-                ld hl,ovn_f
+                ld a,'F'
+                ld (ovn_e+8),a
+                ld hl,ovn_e
                 ld a,OVF_PAGE
+                call ov_load
+                ret c
+                ld a,'G'
+                ld (ovn_e+8),a
+                ld hl,ovn_e
+                ld a,OVG_PAGE
                 call ov_load
                 ret c
                 ENDIF
@@ -878,8 +886,7 @@ ovn_b:          defb "DATA/OVLB.BIN",0
 ovn_c:          defb "DATA/OVLC.BIN",0
 ovn_d:          defb "DATA/OVLD.BIN",0
                 IF DEFINED V4
-ovn_e:          defb "DATA/OVLE.BIN",0
-ovn_f:          defb "DATA/OVLF.BIN",0
+ovn_e:          defb "DATA/OVLE.BIN",0  ; (la letra, en +8, se cambia por F y G en ov_load_all: no caben tres nombres en las tablas)
                 ENDIF
 ov_stat:        defs 4
 pause_txt:      defb "GAME PAUSED - PRESS SPACE",0

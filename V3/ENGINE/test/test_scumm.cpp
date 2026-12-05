@@ -428,6 +428,14 @@ int main(int argc, char** argv) {
   size_t ki = 0;
   static int hist[256]; static int hi = 0;           // ultimos PC, para ver como se escapa el programa
   while (!finished) {
+    { static const char* tp = getenv("TS_TICKPC"); static unsigned tick_pc = tp ? (unsigned)strtol(tp, 0, 16) : 0;   // TS_TICKPC=direccion (hex): el menu modal de ovlg.asm (og_loop) cuenta un fotograma cada vez que pasa por ahi: teclas (ZX81_MATRIX), pokes, volcados (TS_DUMPS) y limite
+      if (tick_pc && z80.pc.w == tick_pc && blk[0] == 42) {
+        frames_done++; g_fr = frames_done;
+        { static const char* ts_dumps = getenv("TS_DUMPS"); if (ts_dumps) { const char* q = ts_dumps; while (*q) { char* e; long v = strtol(q, &e, 10); if (e == q) break; if (v == frames_done) { char nm[512]; snprintf(nm, sizeof nm, "%s.%ld", argv[5], v); dump(nm); } q = *e ? e + 1 : e; } } }
+        if (const char* pk = getenv("TS_POKE")) { unsigned f, a, v; const char* p = pk; while (sscanf(p, "%u:%x:%x", &f, &a, &v) == 3) { if ((int)f == frames_done) wr(a, v); p = strchr(p, ','); if (!p) break; p++; } }
+        for (size_t k = 0; k < mscript.size(); k++) if (mscript[k].frame == frames_done) memcpy(mat, mscript[k].m, 8);
+        if (frames_done > frame_limit) { finished = true; break; }
+      } }
     if (z80.pc.w == main_loop_addr || (wait_frame_addr && z80.pc.w == wait_frame_addr)) {
       motor_tick(true);
       { static const char* ts_dumps = getenv("TS_DUMPS"); static int last_dumped = -1;       // TS_DUMPS=f1,f2,...: ademas del volcado final, uno al empezar la vuelta que sigue a esos fotogramas (fase 8: los sprites de los actores); el fichero lleva el numero detras

@@ -186,7 +186,11 @@ sln_t:          inc b
 sl_tpl:         defb "SAVE00.SAV",0
 
 ; SL_NM = el nombre de la partida de la ranura: la cadena 9 + ranura (hasta 31 caracteres), o vacio
-sl_getname:     ld hl,SL_NM
+sl_getname:
+                IF DEFINED V4
+                ret                     ; V4: el nombre ya esta en SL_NM (lo escribe el menu de guardar de ovlg.asm antes de llamar)
+                ENDIF
+                ld hl,SL_NM
                 ld de,SL_NM+1
                 ld bc,31
                 ld (hl),0

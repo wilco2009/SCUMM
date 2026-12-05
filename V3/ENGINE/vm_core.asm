@@ -76,6 +76,7 @@ OVD_PAGE        equ 46          ; overlay D (fase 6): geometria de las cajas y c
 OVW_PAGE        equ 44          ; V4: pagina de trabajo W (RAM, de la cache): createBoxMatrix (y mas adelante el escalado). Como bloque 1 mientras se usa
 OVS_PAGE        equ 51          ; V4: pagina de trabajo del escalado de actores (M3-6 etapa 3: tablas, recetas, variables y 5 bufferes de posturas escaladas; RAM, bloque 1 mientras se usa). Sale de la cache
 OVF_PAGE        equ 43          ; V4: overlay F (M3-6: los actores en formato B, 4 bpp; ovlf.asm). Sale de la cache (DP_SKIP0 de dp_cache.inc)
+OVG_PAGE        equ 42          ; V4: overlay G (M3-7: el menu de guardar y cargar; ovlg.asm). Sale de la cache (DP_SKIP0 de dp_cache.inc)
 OVE_PAGE        equ 45          ; V4: overlay E (M3: displayDialog con la camara, escalado, matrices de cajas...). Sale de la cache (DP_SKIP0 de dp_cache.inc)
                 ENDIF
 TABPG           equ 15          ; pagina fisica con las tablas frias de DATA.BIN (ROOMDIR, ODIR, OBJROOM, COSTDIR, COSTDIR2)
@@ -769,7 +770,6 @@ SCSLOT          equ $8530       ; 20 ranuras de escala (_scaleSlots[1..20]) de 1
 MKIN            equ SCSLOT+200  ; Dial-A-Pirate (ove_prot): fotogramas en la sala 90 (satura en 255)
 MKDG            equ SCSLOT+201  ; digitos del codigo ya tecleados
 PROTON          equ SCSLOT+202  ; 1 = saltar la proteccion (PROF+255; lo copia ove_init)
-SLARM           equ SCSLOT+204  ; V4: 1 = SHIFT + S (guardar) pulsado, 2 = SHIFT + L (cargar): la siguiente tecla elige la ranura (ove_slkey; no se guarda en la partida)
 MATNEW          equ SCSLOT+203  ; 1 = la matriz de cajas de la sala la hizo createBoxMatrix (ove_cbm); se guarda en la partida y al cargarla se vuelve a hacer (la pagina W no se guarda)
 BXSC            equ $8640       ; escala de cada caja (hasta 64 palabras; el bit 15 = ranura), tras ARECT ($8600 + 52)
                 ENDIF
@@ -1322,6 +1322,10 @@ call_ove:       ld a,(OVLCUR)
 call_ovf:       ld a,(OVLCUR)
                 push af
                 ld a,OVF_PAGE
+                jr call_ovx
+call_ovg:       ld a,(OVLCUR)
+                push af
+                ld a,OVG_PAGE
 call_ovx:       call map_blk0
                 call jp_hl
                 pop af
