@@ -37,8 +37,8 @@ ove_msgclr:     xor a
                 ret z
                 xor a
                 ld (mm_vis),a
-                ld a,(hv_cam)           ; columnas de la sala = hv_cam + byte de pantalla
-                ld c,a
+                ld a,(mm_hc)            ; columnas de la sala = hv_cam con el que se dibujo + byte de pantalla (no el hv_cam de ahora: si la camara se ha
+                ld c,a                  ; movido y el texto nuevo llega antes de que ove_msgtick lo redibuje, se borraba desplazado y quedaba un trozo)
                 ld a,(mm_x1)
                 add a,c
                 ld b,a
