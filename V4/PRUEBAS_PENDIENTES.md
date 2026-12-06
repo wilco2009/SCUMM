@@ -37,11 +37,11 @@ Si alguno sale mal de posicion o tamano, se cambia la escala en `SCALE_COST` de 
 
 | # | Traje | Cuando | Como probarlo | Bien / mal |
 |---|-------|--------|---------------|------------|
-| 9 | 86: agujero con Guybrush tumbado y luego de pie (sala 53, `room-53-local-203`) | PARTIDA LARGA (o forzar la sala 53: `DBG_ROOM` = 53, luego `DBG_START` = 203, y llevar la camara a x ~ 280) | Ver la escena del retrato / agujero | Bien: desde el primer fotograma el agujero con Guybrush tumbado, y al llegar la ultima postura Guybrush de pie junto al marco. Mal: nada, recuadro en otro sitio o parpadeo; al salir y volver a entrar la sala sale limpia |
+| 9 | 86: cuadro, agujero con Guybrush tumbado y Guybrush de pie (sala 53, `room-53-local-203`), repartidos por igual en el tiempo de la animacion | PARTIDA LARGA (o forzar la sala 53: `DBG_ROOM` = 53, luego `DBG_START` = 203, y llevar la camara a x ~ 280) | Ver la escena del retrato / agujero | Bien: primero el cuadro, luego el agujero con Guybrush tumbado y al final Guybrush de pie junto al marco, cada uno un tercio del tiempo. Mal: nada, recuadro en otro sitio o parpadeo; al salir y volver a entrar la sala sale limpia |
 | 10 | 16: verja de la sala 37 | PENDIENTE (decision del usuario al llegar a ese punto) | - | Sin parche por ahora |
 | 11 | 24 (piratas, sala 28) tras generalizar el parche | AHORA (si se llega a la sala 28) | Entrar en la sala 28 con los piratas | Igual que antes: cuerpos en el fondo, cabezas con sprites; el parche (716 B) sale igual |
 
-Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` de la SD pesa 30.371 B (llevan la tabla) y que `COST086.*` es el nuevo (sin sprites en la animacion 26).
+Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` de la SD pesa 32.285 B (llevan la tabla) y que `COST086.*` es el nuevo (sin sprites en la animacion 26).
 
 
 ## Sin arreglo todavia (para que se sepa que se vera mal)

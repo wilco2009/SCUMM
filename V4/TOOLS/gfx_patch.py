@@ -44,10 +44,11 @@ CASES = [
     dict(room=28, cost=24, x=440, y=132, elev=0, dir=2, cut=True,
          poses=[dict(frame=255, anim=6, step=0, group=0, counters=(0, 255))]),
     # M3-8 H4, traje 86 (actor 8 de la sala 53, room-53-local-203: putActor 8 en (280, 116), animateActor 6 = fotograma 6 mirando a 180 = animacion 26, de una sola vez, 6 pasos).
-    # Decision del usuario 2026-12-06: la postura 5 de V4/H4_trajes/traje86.png (agujero con Guybrush tumbado, paso 4) sale desde el primer fotograma y dura hasta que llega la 6
-    # (Guybrush de pie, paso 5); las demas (1-4) no se dibujan.
+    # Decision del usuario 2026-12-06: las posturas 1, 5 y 6 de V4/H4_trajes/traje86.png (pasos 0, 4 y 5) repartidas por igual en el tiempo total de la animacion
+    # (contadores 0-8 de aq_sel; la ultima se queda): 0-2, 3-5 y 6 en adelante. Las 2, 3 y 4 no se dibujan.
     dict(room=53, cost=86, x=280, y=116, elev=0, dir=2, cut=False,
-         poses=[dict(frame=6, anim=26, step=4, group=0, counters=(0, 6)), dict(frame=6, anim=26, step=5, group=0)]),
+         poses=[dict(frame=6, anim=26, step=0, group=0, counters=(0, 2)), dict(frame=6, anim=26, step=4, group=0, counters=(3, 5)),
+                dict(frame=6, anim=26, step=5, group=0, counters=(6, 255))]),
     # Traje 16 (verja de la sala 37, actores 3 y 4: room-37-local-200/201, mitades de arriba y abajo = fotogramas 6 y 7 en (376, 100)): PENDIENTE hasta que el usuario llegue a ese punto
     # del juego y vea que sale (decision 2026-12-06). Sin caso aqui no se parchea la sala 37.
 ]
