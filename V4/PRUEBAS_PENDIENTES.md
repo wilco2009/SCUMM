@@ -33,6 +33,17 @@ Forzar una sala sin jugar: ayuda de depuracion de sala (`DBG_ROOM`, POKE de la d
 
 Si alguno sale mal de posicion o tamano, se cambia la escala en `SCALE_COST` de `V4/TOOLS/costume4b.py` y se borran los `COSTnnn.*` de ese traje en `preview_hr4\cost4`.
 
+## M3-8, H4: trajes 86 y 16 con parche de fondo (2026-12-06; `compila_scumm.bat monkey` rehace los parches de ROOM28/37/53 siempre; el traje 86 hay que regenerarlo: `costume4b.py --walk 2 --sin-resto --salida ..\preview_hr4\cost4 86`, ya hecho)
+
+| # | Traje | Cuando | Como probarlo | Bien / mal |
+|---|-------|--------|---------------|------------|
+| 9 | 86: retrato que se vuelve a colgar y agujero con Guybrush (sala 53, `room-53-local-203`) | PARTIDA LARGA (o forzar la sala 53: `DBG_ROOM` = 53, luego `DBG_START` = 203, y llevar la camara a x ~ 280) | Ver la escena del retrato / agujero | Bien: sale el cuadro del retrato colgado; luego el agujero y Guybrush tumbado (un instante) y Guybrush de pie junto al marco. Mal: nada, el recuadro en otro sitio o parpadeo; el resto de la sala debe quedar intacto y al salir y volver a entrar la sala sale limpia |
+| 10 | 16: verja de madera con travesanos en X (sala 37, `room-37-local-201`) | PARTIDA LARGA | Llegar a la escena de la verja (actores 3 y 4 en (376, 100)) | Bien: se ve la verja entera (arriba y abajo cuadran) en su sitio. Mal: solo media verja, desplazada o con las X invertidas (entonces cambiar `x, y, dir` en `CASES` de `V4/TOOLS/gfx_patch.py`) |
+| 11 | 24 (piratas, sala 28) tras generalizar el parche | AHORA (si se llega a la sala 28) | Entrar en la sala 28 con los piratas | Igual que antes: cuerpos en el fondo, cabezas con sprites; el parche (716 B) sale igual |
+
+Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` / `ROOM37.GFX` de la SD pesan 32.285 / 30.483 B (llevan la tabla) y que `COST086.*` es el nuevo (sin sprites en la animacion 26).
+
+
 ## Sin arreglo todavia (para que se sepa que se vera mal)
-- Traje 83 (Guybrush grande), 86, 59, 16, 107, 113 y 116 (KABOOM): los fotogramas de mas de 63 celdas no se dibujan (actor invisible en esa escena). Opciones y medidas en PLAN_M3 (H4 y 116). Decision pendiente.
+- Traje 59 (nubes de tormenta, sala 10): se deja sin dibujar (decision 2026-12-06). Traje 86: las posturas 2, 3 y 4 no se dibujan (decision 2026-12-06).
 - Textos con otra fuente (`InitCharset`: titulos, creditos, "Meanwhile..."): salen siempre con la fuente de 6 px. Decision pendiente.

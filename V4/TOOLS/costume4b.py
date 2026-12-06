@@ -34,6 +34,10 @@ LIMIT = 6100
 # (celdas por fotograma al mayor: 83 = 110 -> 50, 107 = 72 -> 44, 113 = 70 -> 42, 116 = 173 -> 51).
 SCALE_COST = {83: (5, 8), 107: (3, 4), 113: (3, 4), 116: (1, 2)}
 
+# Animaciones que van enteras al parche de fondo (gfx_patch.py, M3-8 H4): se empaquetan SIN sprites (todos los pasos "sin imagen", $FFFF) pero con su entrada en el traje: asi aq_sel sigue el
+# contador de la animacion (de una sola vez: se queda en 8) y ovd_patch elige el parche por ese contador. Traje 86 (sala 53): animacion 26 = fotograma 6 mirando a 180.
+NOSPR = {86: (26,)}
+
 CUT_Y = {24: -33}       # 3 filas de celdas (sombrero y cara): las cabezas se animan al hablar, asi que no se pueden dejar quietas, pero 4 filas con Guybrush delante pasaban de 12 por linea
 
 
@@ -130,7 +134,7 @@ def pack(cost, info, walk=4):
     for key in order:
         frs = []
         for parts in poses[key]:
-            fr = C2.cells4(parts, emap)
+            fr = None if key in NOSPR.get(cost.cid, ()) else C2.cells4(parts, emap)
             if fr is None:
                 frs.append(None)
                 continue
@@ -221,6 +225,11 @@ def verify(cost, groups, pool_blobs, directory, poses):
     bad = 0
     for key, steps in poses.items():
         blob = byk[key]
+        if key in NOSPR.get(cost.cid, ()):
+            lo = struct.unpack_from('<H', blob, 3 + 2 * key)[0]
+            n = blob[lo] & 0x7F
+            bad += sum(struct.unpack_from('<H', blob, lo + 1 + 2 * s)[0] != 0xFFFF for s in range(n)) + (n != len(steps))
+            continue
         lo = struct.unpack_from('<H', blob, 3 + 2 * key)[0]
         n = blob[lo] & 0x7F
         for s in range(n):

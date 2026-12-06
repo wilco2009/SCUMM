@@ -135,26 +135,12 @@ p1_l:           ld a,(aq_li)
                 ld a,(hl)
                 ld (aq_id),a
                 call actor_ix
-                IF DEFINED V4
-                ld a,(aq_pat)           ; el parche de fondo de la sala (V4/TOOLS/gfx_patch.py): cuando sale el actor del caso (sala PAT_ROOM, traje PAT_COST)
-                or a
-                jr nz,p1_np
-                ld a,(CURROOM)
-                cp PAT_ROOM
-                jr nz,p1_np
-                ld a,(ix+A_COST+1)
-                or a
-                jr nz,p1_np
-                ld a,(ix+A_COST)
-                cp PAT_COST
-                jr nz,p1_np
-                ld a,1
-                ld (aq_pat),a
-                ld hl,OVD_PATCH
-                call call_ovd
-p1_np:
-                ENDIF
                 call aq_sel             ; NC: IY = su fotograma
+                IF DEFINED V4
+                push af                 ; los parches de fondo de la sala (V4/TOOLS/gfx_patch.py, ovd_patch.asm): despues de aq_sel, que ya ha puesto el contador de la animacion
+                call aq_patch
+                pop af
+                ENDIF
                 push af
                 call aq_aent            ; HL = su entrada de ASEL
                 pop af
@@ -570,6 +556,34 @@ as_none:        scf
                 ret
 
                 IF DEFINED V4
+; aq_patch: (V4) la clave del actor IX (traje, fotograma, contador de su animacion) a aq_pk y ovd_patch (overlay D) aplica el parche de fondo que le toque. Conserva IY
+aq_patch:       ld a,(aq_pat)
+                cp 1
+                ret z                   ; la sala no lleva parches
+                ld a,(ix+A_COST+1)
+                or a
+                ret nz
+                ld a,(ix+A_COST)
+                or a
+                ret z
+                ld (aq_pk),a
+                ld a,(ix+A_FRAME)
+                ld (aq_pk+1),a
+                ld a,(aq_id)
+                add a,a
+                inc a
+                ld e,a
+                ld d,0
+                ld hl,ACCNT
+                add hl,de
+                ld a,(hl)
+                ld (aq_pk+2),a
+                push iy
+                ld hl,OVD_PATCH
+                call call_ovd
+                pop iy
+                ret
+
 ; aq_scale: la escala con la que se dibuja el actor IX -> aq_scl (x, y). Como Actor::prepareDrawActorCostume (version 4): si la caja del actor saca
 ; la escala de una ranura (BXSC bit 15), se recalcula con la posicion ACTUAL (getScaleFromSlot); si no, la de _scalex / _scaley (setupActorScale)
 aq_scale:       ld a,(ix+A_SCX)

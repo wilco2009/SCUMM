@@ -10,11 +10,13 @@ mascara de profundidad de la sala: la mesa tapa a los piratas), reduce cada fran
 regla de lfl3hr.py) y escribe las franjas cambiadas al FINAL del .GFX. El motor (ovd_patch.asm, overlay D) las copia sobre las columnas de la sala
 cuando aparece el actor (sala + traje de bk_tbl en ovd_act.asm); al recargar la sala vuelve el fondo limpio.
 
-Formato (se anade tras la seccion de objetos; la cabecera +14 = u16 desplazamiento del parche, 0 = no hay):
-   u8 columnas; por columna: u8 columna de la sala, u8 primera linea, u8 lineas n, n bytes de bitmap, n de atributos
+Formato (se anade tras la seccion de objetos; la cabecera +14 = u16 desplazamiento de la tabla, 0 = no hay), ver ovd_patch.asm:
+   tabla: u8 n; n x (traje, fotograma (255 = cualquiera), contador minimo, contador maximo, grupo, u16 desplazamiento del parche)
+   parche: u8 columnas; por columna: u8 columna de la sala, u8 primera linea, u8 lineas n, n bytes de bitmap, n de atributos
+Cada caso (CASES) es un actor fijo de una sala; sus posturas son parches de un grupo que cubren todos la union de la region (uno sustituye al anterior).
 
-Uso (desde SCUMM/V4/TOOLS): python -I gfx_patch.py [--png fichero.png] [--gfx preview_hr/gfx/ROOM28.GFX] [--dir "../Monkey Island"]
-Es idempotente: si el .GFX ya lleva parche lo rehace desde el fondo limpio (lo recorta por el desplazamiento de +14).
+Uso (desde SCUMM/V4/TOOLS): python -I gfx_patch.py [--png carpeta] [--gfxdir preview_hr/gfx] [--dir "../Monkey Island"] [--room N]
+Es idempotente: si el .GFX ya lleva parches los rehace desde el fondo limpio (lo recorta por el desplazamiento de +14).
 """
 import os
 import struct
@@ -31,9 +33,26 @@ import lfl2gfx as L         # noqa: E402
 sys.path.insert(0, HERE)
 import costume4b as CB      # noqa: E402
 
-# El caso (sala, traje, donde esta el actor y la postura de los cuerpos). Lo mide el arnes (TS_ACTLOG: x, y, elevacion, direccion, fotograma)
+# Los casos. Cada uno es un actor FIJO de una sala (posicion y orientacion medidas con el arnes y los scripts de la sala) cuyo traje no cabe en los sprites. `poses`: las
+# posturas que se pintan en el fondo; cada una es un parche (la tabla de ovd_patch.asm: traje, fotograma, contador min-max, grupo, desplazamiento). Los parches de un mismo
+# `group` cubren la UNION de la region de todas sus posturas, cada uno compuesto con el fondo limpio, asi que uno sustituye al anterior sin deshacer.
+#   frame: el fotograma que pide el script (animateActor); la animacion es frame * 4 + direccion antigua (dir)
+#   step: la postura (paso) de la animacion; cmin-cmax: contadores de la animacion (ACCNT, ovd_act.asm aq_sel) en los que se pinta. step None = el unico paso; counters None = lo calcula
+#         counter_range (el reparto de aq_sel de los pasos de la animacion) o todos (255 = cualquiera si la animacion no tiene pasos)
 CASES = [
-    dict(room=28, cost=24, x=440, y=132, elev=0, anim=6, ycut=CB.CUT_Y.get(24), pal=None),   # anim 6 = fotograma 1 (init), direccion 2 (la del arnes: facing 180)
+    # piratas importantes de la sala $1C (traje 24): cuerpos en el fondo, cabezas con sprites (costume4b.CUT_Y); posicion y orientacion medidas con TS_ACTLOG
+    dict(room=28, cost=24, x=440, y=132, elev=0, dir=2, cut=True,
+         poses=[dict(frame=255, anim=6, step=0, group=0, counters=(0, 255))]),
+    # M3-8 H4, traje 86 (actor 8 de la sala 53, room-53-local-203: putActor 8 en (280, 116), animateActor 6 = fotograma 6 mirando a 180 = animacion 26, de una sola vez, 6 pasos).
+    # Decision del usuario 2026-12-06: solo las posturas 1, 5 y 6 de V4/H4_trajes/traje86.png (pasos 0, 4 y 5); las 2, 3 y 4 no se dibujan (se queda la anterior)
+    dict(room=53, cost=86, x=280, y=116, elev=0, dir=2, cut=False,
+         poses=[dict(frame=6, anim=26, step=0, group=0), dict(frame=6, anim=26, step=4, group=0), dict(frame=6, anim=26, step=5, group=0)]),
+    # M3-8 H4, traje 16 (verja de la sala 37: room-37-local-200 le pone el traje 16 a los actores 3 y 4; room-37-local-201 los pone en (376, 100) y les da los fotogramas 6 y 7
+    # (mitad de arriba y mitad de abajo de la verja, 84 celdas cada una), mirando a 180)
+    dict(room=37, cost=16, x=376, y=100, elev=0, dir=2, cut=False,
+         poses=[dict(frame=6, anim=26, step=0, group=0, counters=(0, 255))]),
+    dict(room=37, cost=16, x=376, y=100, elev=0, dir=2, cut=False,
+         poses=[dict(frame=7, anim=30, step=0, group=1, counters=(0, 255))]),
 ]
 PNG_E2C = [(0, 0, 0), (0, 0, 170), (0, 170, 0), (0, 170, 170), (170, 0, 0), (170, 0, 170), (170, 85, 0), (170, 170, 170),
            (85, 85, 85), (85, 85, 255), (85, 255, 85), (85, 255, 255), (255, 85, 85), (255, 85, 255), (255, 255, 85), (255, 255, 255)]
@@ -77,131 +96,189 @@ def clean_end(b):
     return patch if patch else len(b)
 
 
-def poses_parts(cost, case):
-    cls, ex = C.wanted_frames(cost, case['by'])
-    return C.costume_poses(cost, cls, ex, 2, True, 2)[case['anim']][0]
+def counter_step(c, n, once):
+    """El paso que dibuja aq_sel (ovd_act.asm) con el contador c de una animacion de n pasos."""
+    if once and c >= 8:
+        return n - 1
+    return ((c * n) >> 3) % n
 
 
-def compose(cost, case, emap):
-    cls, ex = C.wanted_frames(cost, case['by'])
-    poses = C.costume_poses(cost, cls, ex, 2, True, 2)
-    parts = poses[case['anim']][0]
-    x0, y0, x1, y1 = C2.bounds(parts)
+def counter_ranges(n, once):
+    """{paso: (contador minimo, maximo)} de los contadores 0-255; el ultimo paso de una animacion de una sola vez llega a 255."""
+    out = {}
+    for c in range(256):
+        st = counter_step(c, n, once) if (once or c < 256) else 0
+        lo, hi = out.get(st, (c, c))
+        out[st] = (min(lo, c), max(hi, c))
+    for st, (lo, hi) in out.items():
+        if hi - lo + 1 != sum(1 for c in range(256) if counter_step(c, n, once) == st):
+            raise SystemExit('el paso %d no tiene contadores contiguos' % st)
+    return out
+
+
+def case_poses(ix, by, case):
+    """Las posturas (partes) de cada pose del caso, con los pasos que empaqueta el conversor (costume_poses: especiales con cover_steps), y la paleta del traje."""
+    cost = C.load_costume(ix.resource('costume', case['cost']))
+    cost.cid = case['cost']
+    info = by.get(case['cost'], {})
+    cls, ex = C.wanted_frames(cost, info)
+    frames = {p['anim'] // 4 for p in case['poses']}
+    special = list(ex) + [f for f in sorted(frames) if f not in cls and f not in ex]
+    allp = C.costume_poses(cost, cls, special, 2, True, 2)
+    return cost, allp
+
+
+def pose_pixels(cost, parts, emap, pal):
     pix = {}
     for px, py, p in parts:
         for y, row in enumerate(p):
             for x, c in enumerate(row):
                 if c:
                     pix[(px + x, py + y)] = emap[c]
+    if pal and any(pal):       # la paleta del actor (ovd_pal.asm aq_ptab): AQ_PT[k] = ega2chroma[P[ega2chroma[k]]]
+        P = []
+        for j in range(8):
+            P += [(pal[j] & 15) ^ (2 * j), (pal[j] >> 4) ^ (2 * j + 1)]
+        pix = {p: E2C[P[E2C[c]]] for p, c in pix.items()}
     return pix
 
 
-def main():
-    gfx = os.path.join(HERE, '..', 'preview_hr', 'gfx', 'ROOM28.GFX')
-    gdir = os.path.join(HERE, '..', 'Monkey Island')
-    png = None
-    a = sys.argv[1:]
-    while a:
-        k = a.pop(0)
-        if k == '--png':
-            png = a.pop(0)
-        elif k == '--gfx':
-            gfx = a.pop(0)
-        elif k == '--dir':
-            gdir = a.pop(0)
-        elif k == '--anim':
-            CASES[0]['anim'] = int(a.pop(0))
-        elif k == '--pal':           # los 8 bytes de ACTPAL del actor (arnes, TS_ACTLOG, linea PAL): byte j = (P[2j] xor 2j) | (P[2j+1] xor 2j+1) << 4
-            CASES[0]['pal'] = [int(v, 16) for v in a.pop(0).split(',')]
-        elif k == '--ycut':
-            CASES[0]['ycut'] = int(a.pop(0))
-        elif k == '--at':
-            CASES[0]['x'], CASES[0]['y'] = [int(v) for v in a.pop(0).split(',')]
+def strips_of(img, after, k, y0, y1, b, h, cpp):
+    """Las franjas (bitmap, atributo) de la columna k, lineas y0..y1 de la imagen `after`; las que no cambian respecto al fondo limpio se dejan como estaban."""
+    bm, at = bytearray(), bytearray()
+    for y in range(y0, y1 + 1):
+        row = after[y][k * 8:k * 8 + 8]
+        off = 256 + (k // cpp) * 8192 + (k % cpp) * 2 * h
+        if row == img[y][k * 8:k * 8 + 8]:
+            bm.append(b[off + y])
+            at.append(b[off + h + y])
+            continue
+        render, (bits, pa, pb) = L.row_spec(tuple(row))
+        byte = 0
+        for x in range(8):
+            if (bits >> x) & 1:
+                byte |= 0x80 >> x
+        if pa == pb:
+            byte = 0
+        bm.append(byte)
+        at.append((pa << 4) | pb)
+    return bm, at
+
+
+def patch_room(room, gfx, gdir, png=None):
     b0 = open(gfx, 'rb').read()
     b = b0[:clean_end(b0)]
     cols, h, nobj, sec, cpp, img = read_gfx(b)
     ix = R.Index(gdir)
     by = C.frames_by_costume(C.scan_frames(ix))
-    patch_cols = {}
-    after = [r[:] for r in img]
-    for case in CASES:
-        cost = C.load_costume(ix.resource('costume', case['cost']))
-        cost.cid = case['cost']
-        case['by'] = by.get(case['cost'], {})
-        if case['anim'] is None:
-            raise SystemExit('falta --anim (fotograma * 4 + direccion)')
-        emap = CB.cost_emap(cost)
-        pix = compose(cost, case, emap)
-        # (la paleta del traje, pal16, ya va en emap: costume4b.cost_emap)
-        if case['pal'] and any(case['pal']):       # la paleta del actor (ovd_pal.asm aq_ptab): AQ_PT[k] = ega2chroma[P[ega2chroma[k]]]
-            P = []
-            for j in range(8):
-                P += [(case['pal'][j] & 15) ^ (2 * j), (case['pal'][j] >> 4) ^ (2 * j + 1)]
-            pix = {p: E2C[P[E2C[c]]] for p, c in pix.items()}
-        room = R.Room(ix, case['room'])
-        planes = room.mask_planes()
-        mask = [room.room_mask(p) for p in range(1, planes + 1)]
-        # el parche lleva lo que la postura de los sprites NO lleva: las celdas de la rejilla del fotograma que costume4b.cut_cells quita (los cuerpos y, en las filas
-        # con mas de 12 celdas, la de la izquierda)
-        fr = C2.cells4(poses_parts(cost, case), emap)
-        gx, gy, cw, ch, cells = fr
-        cls, ex = C.wanted_frames(cost, case['by'])
-        allposes = C.costume_poses(cost, cls, ex, 2, True, 2)
-        dyn = None
-        kept = {c[0] for c in CB.cut_cells(case['cost'], gx, gy, cells, dyn)}
-        print('celdas de la postura: %d, sprites: %d' % (len(cells), len(kept)))
-        for (px, py), c in pix.items():
-            if (((px - gx) // 8) | (((py - gy) // 8) << 4)) in kept:
-                continue
-            X, Y = case['x'] + px, case['y'] - case['elev'] + py
-            if not (0 <= X < cols * 8 and 0 <= Y < h):
-                continue
-            if any(m[Y][X // 8] >> (7 - X % 8) & 1 for m in mask):
-                continue                      # la mascara de la sala tapa al actor (la mesa)
-            after[Y][X] = c
-    # reduccion a 2 colores por franja y recogida de las franjas que cambian
+    rm = R.Room(ix, room)
+    planes = rm.mask_planes()
+    mask = [rm.room_mask(p) for p in range(1, planes + 1)]
     L.COLW.clear()
-    changed = {}
-    for Y in range(h):
-        for k in range(cols):
-            row = after[Y][k * 8:k * 8 + 8]
-            if row == img[Y][k * 8:k * 8 + 8]:
-                continue
-            render, (bits, pa, pb) = L.row_spec(tuple(row))
-            byte = 0
-            for x in range(8):
-                if (bits >> x) & 1:
-                    byte |= 0x80 >> x
-            if pa == pb:
-                byte = 0
-            changed[(k, Y)] = (byte, (pa << 4) | pb, render)
-    if not changed:
-        raise SystemExit('el parche no cambia nada')
-    ks = sorted({k for k, _ in changed})
-    out = bytearray([len(ks)])
-    for k in ks:
-        ys = [y for kk, y in changed if kk == k]
-        y0, y1 = min(ys), max(ys)
-        n = y1 - y0 + 1
-        bm, at = bytearray(), bytearray()
-        for y in range(y0, y1 + 1):
-            if (k, y) in changed:
-                bm.append(changed[(k, y)][0])
-                at.append(changed[(k, y)][1])
-            else:                              # una linea sin cambios dentro del trozo: la original
-                row = img[y][k * 8:k * 8 + 8]
-                off = 256 + (k // cpp) * 8192 + (k % cpp) * 2 * h
-                bm.append(b[off + y])
-                at.append(b[off + h + y])
-        out += bytes([k, y0, n]) + bm + at
+    entries = []          # (traje, fotograma, cmin, cmax, grupo, bytes del parche)
+    groups = {}
+    for case in [c for c in CASES if c['room'] == room]:
+        cost, allp = case_poses(ix, by, case)
+        emap = CB.cost_emap(cost)
+        built = []
+        for pose in case['poses']:
+            steps = allp.get(pose['anim'])
+            if not steps:
+                raise SystemExit('el traje %d no tiene la animacion %d' % (case['cost'], pose['anim']))
+            if pose['step'] >= len(steps):
+                raise SystemExit('la animacion %d del traje %d tiene %d pasos' % (pose['anim'], case['cost'], len(steps)))
+            parts = steps[pose['step']]
+            pix = pose_pixels(cost, parts, emap, case.get('pal'))
+            kept = None
+            if case['cut']:      # el parche lleva lo que los sprites NO llevan: las celdas que costume4b.cut_cells quita
+                gx, gy, cw, ch, cells = C2.cells4(parts, emap)
+                kept = {c[0] for c in CB.cut_cells(case['cost'], gx, gy, cells, None)}
+                print('celdas de la postura: %d, sprites: %d' % (len(cells), len(kept)))
+            after = [r[:] for r in img]
+            for (px, py), c in pix.items():
+                if kept is not None and (((px - gx) // 8) | (((py - gy) // 8) << 4)) in kept:
+                    continue
+                X, Y = case['x'] + px, case['y'] - case['elev'] + py
+                if not (0 <= X < cols * 8 and 0 <= Y < h):
+                    continue
+                if any(m[Y][X // 8] >> (7 - X % 8) & 1 for m in mask):
+                    continue                      # la mascara de la sala tapa al actor
+                after[Y][X] = c
+            if pose.get('counters'):
+                cr = pose['counters']
+            else:
+                n, once = len(steps), bool(getattr(steps, 'once', False))
+                cr = counter_ranges(n, once).get(pose['step'])
+                if cr is None:
+                    raise SystemExit('ningun contador da el paso %d de la animacion %d' % (pose['step'], pose['anim']))
+            built.append((pose, cr, after, pix))
+        # la union de la region del grupo: por columna, de la primera a la ultima linea tocada por alguna postura
+        for pose, cr, after, pix in built:
+            g = groups.setdefault((case['room'], case['cost'], pose['group']), [])
+            g.append((case, pose, cr, after))
+    out_entries = []
+    for key, items in sorted(groups.items(), key=lambda kv: kv[0][2]):
+        reg = {}
+        for case, pose, cr, after in items:
+            for Y in range(h):
+                for k in range(cols):
+                    if after[Y][k * 8:k * 8 + 8] != img[Y][k * 8:k * 8 + 8]:
+                        lo, hi = reg.get(k, (Y, Y))
+                        reg[k] = (min(lo, Y), max(hi, Y))
+        if not reg:
+            raise SystemExit('el grupo %s no cambia nada' % (key,))
+        for case, pose, cr, after in items:
+            data = bytearray([len(reg)])
+            for k in sorted(reg):
+                y0, y1 = reg[k]
+                bm, at = strips_of(img, after, k, y0, y1, b, h, cpp)
+                data += bytes([k, y0, y1 - y0 + 1]) + bm + at
+            out_entries.append((case['cost'], pose['frame'], cr[0], cr[1], pose['group'], bytes(data)))
+            if png:
+                os.makedirs(png, exist_ok=True)
+                write_png(os.path.join(png, 'patch_room%02d_cost%d_f%d_s%d.png' % (room, case['cost'], pose['frame'], pose['step'])),
+                          [[after[y][x] for x in range(cols * 8)] for y in range(h)], 1)
+    n = len(out_entries)
+    if n > 8:
+        raise SystemExit('mas de 8 parches en la sala %d (pt_tab de ovd_patch.asm)' % room)
     nb = bytearray(b)
-    struct.pack_into('<H', nb, 14, len(nb))
-    nb += out
+    tab_off = len(nb)
+    struct.pack_into('<H', nb, 14, tab_off)
+    tab = bytearray([n])
+    pos = tab_off + 1 + 7 * n
+    body = bytearray()
+    for cost, frame, cmin, cmax, grp, data in out_entries:
+        tab += bytes([cost, frame, cmin, cmax, grp]) + struct.pack('<H', pos + len(body))
+        body += data
+    nb += tab + body
     open(gfx, 'wb').write(nb)
-    print('parche: %d columnas, %d bytes (el .GFX pasa de %d a %d B)' % (len(ks), len(out), len(b), len(nb)))
-    if png:
-        pre = [[after[y][x] for x in range(cols * 8)] for y in range(h)]
-        write_png(png, pre)
+    print('sala %d: %d parches, %d bytes (el .GFX pasa de %d a %d B)' % (room, n, len(tab) + len(body), len(b), len(nb)))
+    for cost, frame, cmin, cmax, grp, data in out_entries:
+        print('   traje %d fotograma %d contador %d-%d grupo %d: %d columnas, %d B' % (cost, frame, cmin, cmax, grp, data[0], len(data)))
+    return len(nb)
+
+
+def main():
+    gfxdir = os.path.join(HERE, '..', 'preview_hr', 'gfx')
+    gdir = os.path.join(HERE, '..', 'Monkey Island')
+    png = None
+    only = None
+    a = sys.argv[1:]
+    while a:
+        k = a.pop(0)
+        if k == '--png':
+            png = a.pop(0)
+        elif k == '--gfxdir':
+            gfxdir = a.pop(0)
+        elif k == '--dir':
+            gdir = a.pop(0)
+        elif k == '--room':
+            only = int(a.pop(0))
+        else:
+            raise SystemExit('opcion desconocida: ' + k)
+    for room in sorted({c['room'] for c in CASES}):
+        if only is None or room == only:
+            patch_room(room, os.path.join(gfxdir, 'ROOM%02d.GFX' % room), gdir, png)
 
 
 if __name__ == '__main__':

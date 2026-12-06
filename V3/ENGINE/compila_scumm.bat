@@ -108,8 +108,8 @@ goto packed
 :packm
 rem Monkey: trajes de 4 bpp (M3-6; costume4b.py tarda ~2 min: solo si falta la carpeta; borra ..\..\V4\preview_hr4\cost4 para rehacerlos)
 if not exist ..\..\V4\preview_hr4\cost4\COST001.D4 python -I ..\..\V4\TOOLS\costume4b.py --walk 2 --sin-resto --salida ..\..\V4\preview_hr4\cost4 >nul || goto error
-rem parche de fondo de los piratas de la sala $1C (cuerpos pegados al fondo; las cabezas son sprites): V4\TOOLS\gfx_patch.py, sobre %P%\gfx\ROOM28.GFX (idempotente: rehace el parche desde el fondo limpio)
-python -I ..\..\V4\TOOLS\gfx_patch.py --gfx %P%\gfx\ROOM28.GFX --dir "%GAMEDIR%" >nul || goto error
+rem parches de fondo (V4\TOOLS\gfx_patch.py, sobre %P%\gfx\ROOM28, ROOM37 y ROOM53.GFX; idempotente: rehace los parches desde el fondo limpio): piratas de la sala $1C (cuerpos; las cabezas son sprites), verja de la sala 37 (traje 16) y retrato / agujero de la sala 53 (traje 86)
+python -I ..\..\V4\TOOLS\gfx_patch.py --gfxdir %P%\gfx --dir "%GAMEDIR%" >nul || goto error
 python -I ..\TOOLS\pack_data3.py "%GAMEDIR%" %P%\DATA.BIN --game %CFG% --costumes4 ..\..\V4\preview_hr4\cost4 --sounds %P%\snd >nul || goto error
 :packed
 rem solo se rehace la carpeta de este juego (y, con Indy3, SCUMM.BIN de V3): la del otro juego se queda como estaba
