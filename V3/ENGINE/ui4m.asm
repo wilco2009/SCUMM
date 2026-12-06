@@ -7,9 +7,9 @@
 ;  siguiente) se marcan esas columnas y lineas como sucias (ov_mark) y hr_objupd las vuelve a componer desde la sala. Incluido desde ovle.asm (solo el programa).
 ; =====================================================================
 mm_vis          equ UIV+53              ; 1: hay un mensaje dibujado
-mm_x0           equ UIV+54              ; su rectangulo: bytes (columnas 0-31) y lineas (la primera y la siguiente a la ultima)
-mm_x1           equ UIV+55
-mm_y0           equ UIV+56
+mm_rx0          equ UIV+47              ; su rectangulo: columnas de la SALA sin recortar a la pantalla (el motor de scroll guarda la columna que sale en el bufer
+mm_rx1          equ UIV+48              ; de ese lado y la vuelve a meter al volver: recortado a 0-31, el texto que habia salido no se borraba y volvia a aparecer)
+mm_y0           equ UIV+56              ; y lineas (la primera y la siguiente a la ultima)
 mm_y1           equ UIV+57
 mm_len          equ UIV+58              ; caracteres de la pagina (PGBUF)
 mm_cen          equ UIV+59              ; (persistentes hasta que el mensaje desaparece)
@@ -39,13 +39,9 @@ ove_msgclr:     xor a
                 ret z
                 xor a
                 ld (mm_vis),a
-                ld a,(mm_hc)            ; columnas de la sala = hv_cam con el que se dibujo + byte de pantalla (no el hv_cam de ahora: si la camara se ha
-                ld c,a                  ; movido y el texto nuevo llega antes de que ove_msgtick lo redibuje, se borraba desplazado y quedaba un trozo)
-                ld a,(mm_x1)
-                add a,c
+                ld a,(mm_rx1)           ; columnas de la sala (hr_objupd recompone las de la pantalla y los dos bufers)
                 ld b,a
-                ld a,(mm_x0)
-                add a,c
+                ld a,(mm_rx0)
                 ld c,a                  ; C = primera
                 ld a,(hv_ytop)
                 ld l,a
@@ -215,6 +211,11 @@ mt_d:           push ix
                 ld (mm_hc),a
                 xor a
                 ld (mm_vis),a           ; (el rectangulo se calcula de nuevo)
+                ld (mm_rx1),a
+                ld (mm_y1),a
+                dec a
+                ld (mm_rx0),a
+                ld (mm_y0),a
                 ld hl,(hv_cam)          ; x de memoria = x de SCUMM + mm_ol - 8 * hv_cam (el ov_left de cuando llego la pagina)
                 add hl,hl
                 add hl,hl
@@ -380,7 +381,10 @@ tdr_we:          ld hl,(mm_xp)           ; x de la linea: xpos, o centrada: xpos
                 bit 7,h
                 jr z,tdr_x
                 ld hl,0
-tdr_x:           ld de,(mm_k)            ; a x de memoria
+tdr_x:           push hl
+                call tm_rext            ; el rectangulo crece con esta linea (aunque no se vea)
+                pop hl
+                ld de,(mm_k)            ; a x de memoria
                 add hl,de
                 ld (ue_x),hl
                 ld de,(mm_lwd)          ; sus bytes: [x >> 3, (x + anchura - 1) >> 3] recortados a 0-31
@@ -415,7 +419,6 @@ tdr_r2:          ld c,a                  ; C = byte derecho
                 jr tdr_l1
 tdr_l0:          xor a
 tdr_l1:          ld b,a                  ; B = byte izquierdo
-                call tm_union           ; (primero: tm_strip destruye B y C)
                 call tm_strip           ; la franja negra de esta linea (B..C)
                 ld a,(mm_lnl)
                 or a
@@ -487,44 +490,53 @@ tdr_sa:          ld (hl),a
                 djnz tdr_sl
                 ret
 
-; el rectangulo del mensaje (mm_x0..mm_y1) crece con esta linea: bytes B..C, lineas ue_y .. ue_y + ue_rows
-tm_union:       ld a,(ue_y)
-                ld d,a
+; el rectangulo del mensaje crece con esta linea: HL = su x de SCUMM; columnas de la sala [(x + mm_ol) >> 3, (x + mm_ol + anchura - 1) >> 3], lineas ue_y .. ue_y + ue_rows
+tm_rext:        ld de,(mm_lwd)
+                ld a,d
+                or e
+                ret z
+                ld de,(mm_ol)
+                add hl,de
+                push hl
+                ld de,(mm_lwd)
+                add hl,de
+                dec hl
+                call tm_col
+                ld hl,mm_rx1
+                cp (hl)
+                jr c,tre_1
+                ld (hl),a
+tre_1:          pop hl
+                call tm_col
+                ld hl,mm_rx0
+                cp (hl)
+                jr nc,tre_2
+                ld (hl),a
+tre_2:          ld a,(ue_y)
+                ld hl,mm_y0
+                cp (hl)
+                jr nc,tre_3
+                ld (hl),a
+tre_3:          ld b,a
                 ld a,(ue_rows)
-                add a,d
-                ld e,a                  ; E = linea siguiente a la ultima
-                ld a,(mm_vis)
-                or a
-                jr nz,tu_g
-                ld a,1
+                add a,b
+                ld hl,mm_y1
+                cp (hl)
+                jr c,tre_4
+                ld (hl),a
+tre_4:          ld a,1
                 ld (mm_vis),a
-                ld a,b
-                ld (mm_x0),a
-                ld a,c
-                ld (mm_x1),a
-                ld a,d
-                ld (mm_y0),a
-                ld a,e
-                ld (mm_y1),a
                 ret
-tu_g:           ld a,(mm_x0)
-                cp b
-                jr c,tu_1
-                ld a,b
-                ld (mm_x0),a
-tu_1:           ld a,(mm_x1)
-                cp c
-                jr nc,tu_2
-                ld a,c
-                ld (mm_x1),a
-tu_2:           ld a,(mm_y0)
-                cp d
-                jr c,tu_3
-                ld a,d
-                ld (mm_y0),a
-tu_3:           ld a,(mm_y1)
-                cp e
+; HL = x de la sala -> A = su columna (255 como mucho)
+tm_col:         ld a,h
+                cp 8
+                ld a,255
                 ret nc
-                ld a,e
-                ld (mm_y1),a
+                srl h
+                rr l
+                srl h
+                rr l
+                srl h
+                rr l
+                ld a,l
                 ret
