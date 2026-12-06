@@ -622,7 +622,7 @@ tdr_x:           ld de,(mm_k)            ; a x de memoria
                 ld de,(mm_lwd)          ; sus bytes: [x >> 3, (x + anchura - 1) >> 3] recortados a 0-31
                 ld a,d
                 or e
-                jr z,tdr_nx
+                jp z,tdr_nx
                 push hl
                 add hl,de
                 dec hl
@@ -652,6 +652,16 @@ tdr_r2:          ld c,a                  ; C = byte derecho
 tdr_l0:          xor a
 tdr_l1:          ld b,a                  ; B = byte izquierdo
                 call tm_union           ; (primero: tm_strip destruye B y C; el rectangulo es el del mensaje entero)
+                ld a,(ue_y)             ; las lineas por debajo de la sala (hv_ymax: la interfaz) no las mueve el scroll del hardware: el texto se queda donde esta
+                ld hl,hv_ymax           ; (como en ScummVM, que lo tiene fijo a la pantalla) y con la camara en movimiento no se toca
+                cp (hl)
+                jr c,tdr_sc
+                ld a,(mm_wh)            ; (con la ventana entera, 0-31, si: es el dibujo del mensaje)
+                xor 31
+                ld hl,mm_wl
+                or (hl)
+                jp nz,tdr_nx
+tdr_sc:
                 ld a,(mm_wl)            ; solo la franja que cae en la ventana de dibujo
                 cp b
                 jr c,tdr_w1
