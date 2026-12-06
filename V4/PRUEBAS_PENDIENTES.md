@@ -37,11 +37,11 @@ Si alguno sale mal de posicion o tamano, se cambia la escala en `SCALE_COST` de 
 
 | # | Traje | Cuando | Como probarlo | Bien / mal |
 |---|-------|--------|---------------|------------|
-| 9 | 86: retrato que se vuelve a colgar y agujero con Guybrush (sala 53, `room-53-local-203`) | PARTIDA LARGA (o forzar la sala 53: `DBG_ROOM` = 53, luego `DBG_START` = 203, y llevar la camara a x ~ 280) | Ver la escena del retrato / agujero | Bien: sale el cuadro del retrato colgado; luego el agujero y Guybrush tumbado (un instante) y Guybrush de pie junto al marco. Mal: nada, el recuadro en otro sitio o parpadeo; el resto de la sala debe quedar intacto y al salir y volver a entrar la sala sale limpia |
-| 10 | 16: verja de madera con travesanos en X (sala 37, `room-37-local-201`) | PARTIDA LARGA | Llegar a la escena de la verja (actores 3 y 4 en (376, 100)) | Bien: se ve la verja entera (arriba y abajo cuadran) en su sitio. Mal: solo media verja, desplazada o con las X invertidas (entonces cambiar `x, y, dir` en `CASES` de `V4/TOOLS/gfx_patch.py`) |
+| 9 | 86: agujero con Guybrush tumbado y luego de pie (sala 53, `room-53-local-203`) | PARTIDA LARGA (o forzar la sala 53: `DBG_ROOM` = 53, luego `DBG_START` = 203, y llevar la camara a x ~ 280) | Ver la escena del retrato / agujero | Bien: desde el primer fotograma el agujero con Guybrush tumbado, y al llegar la ultima postura Guybrush de pie junto al marco. Mal: nada, recuadro en otro sitio o parpadeo; al salir y volver a entrar la sala sale limpia |
+| 10 | 16: verja de la sala 37 | PENDIENTE (decision del usuario al llegar a ese punto) | - | Sin parche por ahora |
 | 11 | 24 (piratas, sala 28) tras generalizar el parche | AHORA (si se llega a la sala 28) | Entrar en la sala 28 con los piratas | Igual que antes: cuerpos en el fondo, cabezas con sprites; el parche (716 B) sale igual |
 
-Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` / `ROOM37.GFX` de la SD pesan 32.285 / 30.483 B (llevan la tabla) y que `COST086.*` es el nuevo (sin sprites en la animacion 26).
+Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` de la SD pesa 30.371 B (llevan la tabla) y que `COST086.*` es el nuevo (sin sprites en la animacion 26).
 
 
 ## Sin arreglo todavia (para que se sepa que se vera mal)

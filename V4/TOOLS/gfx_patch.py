@@ -44,15 +44,12 @@ CASES = [
     dict(room=28, cost=24, x=440, y=132, elev=0, dir=2, cut=True,
          poses=[dict(frame=255, anim=6, step=0, group=0, counters=(0, 255))]),
     # M3-8 H4, traje 86 (actor 8 de la sala 53, room-53-local-203: putActor 8 en (280, 116), animateActor 6 = fotograma 6 mirando a 180 = animacion 26, de una sola vez, 6 pasos).
-    # Decision del usuario 2026-12-06: solo las posturas 1, 5 y 6 de V4/H4_trajes/traje86.png (pasos 0, 4 y 5); las 2, 3 y 4 no se dibujan (se queda la anterior)
+    # Decision del usuario 2026-12-06: la postura 5 de V4/H4_trajes/traje86.png (agujero con Guybrush tumbado, paso 4) sale desde el primer fotograma y dura hasta que llega la 6
+    # (Guybrush de pie, paso 5); las demas (1-4) no se dibujan.
     dict(room=53, cost=86, x=280, y=116, elev=0, dir=2, cut=False,
-         poses=[dict(frame=6, anim=26, step=0, group=0), dict(frame=6, anim=26, step=4, group=0), dict(frame=6, anim=26, step=5, group=0)]),
-    # M3-8 H4, traje 16 (verja de la sala 37: room-37-local-200 le pone el traje 16 a los actores 3 y 4; room-37-local-201 los pone en (376, 100) y les da los fotogramas 6 y 7
-    # (mitad de arriba y mitad de abajo de la verja, 84 celdas cada una), mirando a 180)
-    dict(room=37, cost=16, x=376, y=100, elev=0, dir=2, cut=False,
-         poses=[dict(frame=6, anim=26, step=0, group=0, counters=(0, 255))]),
-    dict(room=37, cost=16, x=376, y=100, elev=0, dir=2, cut=False,
-         poses=[dict(frame=7, anim=30, step=0, group=1, counters=(0, 255))]),
+         poses=[dict(frame=6, anim=26, step=4, group=0, counters=(0, 6)), dict(frame=6, anim=26, step=5, group=0)]),
+    # Traje 16 (verja de la sala 37, actores 3 y 4: room-37-local-200/201, mitades de arriba y abajo = fotogramas 6 y 7 en (376, 100)): PENDIENTE hasta que el usuario llegue a ese punto
+    # del juego y vea que sale (decision 2026-12-06). Sin caso aqui no se parchea la sala 37.
 ]
 PNG_E2C = [(0, 0, 0), (0, 0, 170), (0, 170, 0), (0, 170, 170), (170, 0, 0), (170, 0, 170), (170, 85, 0), (170, 170, 170),
            (85, 85, 85), (85, 85, 255), (85, 255, 85), (85, 255, 255), (255, 85, 85), (255, 85, 255), (255, 255, 85), (255, 255, 255)]
