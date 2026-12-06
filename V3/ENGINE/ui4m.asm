@@ -16,6 +16,8 @@ mm_cen          equ UIV+59              ; (persistentes hasta que el mensaje des
 mm_yt           equ UIV+60              ; linea de la primera fila
 mm_xps          equ UIV+61              ; palabra: xpos (pantalla de SCUMM)
 mm_hc           equ UIV+63              ; hv_cam (byte bajo) con el que se dibujo
+mm_ol           equ UIV+45              ; palabra: ov_left cuando llego la pagina: el texto queda fijo en la sala (se mueve con el fondo al hacer scroll). Con el
+                                        ; ov_left de cada momento se quedaba fijo en la pantalla y la copia anterior, que el scroll desplaza, no se borraba: quedaba un trozo
 mm_pend         equ UIV+44              ; 1: hay que dibujar el mensaje en cuanto la sala se haya recompuesto (ove_msgtick). En UIV (persistente): en UEV+41 lo pisaba el byte alto de WSNF (walk.asm: nextFacing es un angulo, 256-359 = 1 al andar) y el ultimo mensaje se repintaba solo
 mm_cw           equ UEV+11              ; palabra: curw (tm_wrap)
 mm_ls           equ UEV+13              ; palabra: lastspace
@@ -62,6 +64,8 @@ tmc_y:           ld e,a
 ove_msg:        call ove_msgclr         ; (la pagina anterior sale)
                 push ix
                 push iy
+                ld hl,(ov_left)
+                ld (mm_ol),hl
                 ld hl,(hv_cam)          ; x de memoria = x de SCUMM + ov_left - 8 * hv_cam
                 add hl,hl
                 add hl,hl
@@ -211,12 +215,12 @@ mt_d:           push ix
                 ld (mm_hc),a
                 xor a
                 ld (mm_vis),a           ; (el rectangulo se calcula de nuevo)
-                ld hl,(hv_cam)          ; x de memoria = x de SCUMM + ov_left - 8 * hv_cam
+                ld hl,(hv_cam)          ; x de memoria = x de SCUMM + mm_ol - 8 * hv_cam (el ov_left de cuando llego la pagina)
                 add hl,hl
                 add hl,hl
                 add hl,hl
                 ex de,hl
-                ld hl,(ov_left)
+                ld hl,(mm_ol)
                 or a
                 sbc hl,de
                 ld (mm_k),hl
