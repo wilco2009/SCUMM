@@ -1,0 +1,23 @@
+# Monkey Island (SCUMM v4): pruebas pendientes en placa / emulador
+
+Lista viva. Cada arreglo dice QUE cambia, COMO y CUANDO se puede probar (ahora = con una partida corta; larga = hace falta avanzar en el juego), y
+que se vera si va bien / mal. Cuando el usuario prueba algo, se pasa a "Probado" con la fecha. Todo lo de abajo esta commiteado en `git -C SCUMM`
+y pasado por el arnes de PC (Z80 contra modelo en Python); lo que falta es SOLO verlo en el interface o en EightyOne.
+
+Estado de "commiteado" comprobado el 2026-12-06 contra `git log`: todas las etapas de M3-1 a M3-7 estan commiteadas (el PLAN_M3 decia "sin commit"
+por error en los titulos; corregido).
+
+## M3-8 (2026-12-06)
+
+| # | Arreglo | Cuando | Como probarlo | Bien / mal |
+|---|---------|--------|---------------|------------|
+| 1 | Inventario: al perder un objeto en medio, los de detras suben y no queda hueco (`clearOwnerOf`, commit 47bb597) | AHORA | Coger 3 o mas objetos (p. ej. en la cocina del Scumm Bar), abrir el inventario, usar/dar/perder el del medio | Bien: la lista queda sin hueco. Mal: un hueco vacio o un objeto repetido/perdido |
+| 2 | `VAR_FIXEDDISK` = 1 al arrancar: el juego no pide "inserte el disco N" (commit a250b74) | AHORA | Arrancar Monkey, pasar la intro y moverse entre salas (Scumm Bar, calle, tienda...) | Bien: nunca sale un mensaje pidiendo un disco. Mal: aparece ese texto y espera una tecla |
+| 3 | Menu de la pelea de insultos (`verbOps` subcomando 20: el verbo toma su nombre de una cadena, commit a250b74) | PARTIDA LARGA | Pelear con un pirata (calle de Melee Island) y llegar al intercambio de insultos | Bien: aparece la lista de insultos/respuestas (una linea por verbo, texto completo hasta ~49 caracteres) y se elige con el raton/teclas. Mal: la pelea se cuelga, sale un error del interprete o las lineas salen vacias |
+| 4 | `VAR_SCROLL_SCRIPT` (variable 27): el script de scroll de la sala 53 se ejecuta cada vez que se mueve la camara (setCameraAt y fin normal de moveCamera) | PARTIDA LARGA (o forzar la sala 53) | Entrar en la sala 53 (640 de ancho) y mover la camara andando de un lado a otro; salir de la sala | Bien: la sala se desplaza igual que antes y no se cuelga (el script de scroll pone las capas/objetos al ritmo de la camara; no se ha identificado el efecto visual exacto). Mal: se cuelga, objetos que no siguen a la camara o error del interprete. La prueba fuerte la hizo el arnes con los scripts reales de la sala 53 (mutacion detectada) |
+
+Forzar una sala sin jugar: ayuda de depuracion de sala (`DBG_ROOM`, POKE de la direccion que da `scumm.sym` de la compilacion actual; la nota antigua de V3 era 34756).
+
+## Probado
+
+(vacio por ahora; mover aqui las filas con la fecha de la prueba)

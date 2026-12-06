@@ -1910,7 +1910,12 @@ class GameMixin:
             cam['cur'] = self.vars[VAR_CAMERA_MIN_X]
         if cam['cur'] > self.vars[VAR_CAMERA_MAX_X]:
             cam['cur'] = self.vars[VAR_CAMERA_MAX_X]
-        # VAR_SCROLL_SCRIPT no existe en v3
+        self._scroll_script()
+
+    def _scroll_script(self):
+        if DIS.GAME == 'monkey' and self.vars[VAR_SCROLL_SCRIPT]:       # v4: setCameraAt y el final normal de moveCamera (camera.cpp)
+            self.vars[VAR_CAMERA_POS_X] = s16(self.cam['cur'])
+            self.run_script(self.vars[VAR_SCROLL_SCRIPT])
 
     def set_camera_follows(self, a, set_camera=False):
         cam = self.cam
@@ -1997,6 +2002,8 @@ class GameMixin:
             cam['moving_to_actor'] = False
         self.camera_moved()
         self._camera_event(pos)
+        if cam['cur'] != pos:
+            self._scroll_script()
 
     def _camera_event(self, pos):
         if self.cam['cur'] != pos:

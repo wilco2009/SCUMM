@@ -692,10 +692,17 @@ sca_skip:       ld (CAMDEST),bc
 sca_1:          ld hl,(VAR_CAMERA_MAX_X)
                 ld de,(CAMCUR)
                 call sless
+IF DEFINED V4
+                jp nc,scroll_hook
+                ld hl,(VAR_CAMERA_MAX_X)
+                ld (CAMCUR),hl
+                jp scroll_hook
+ELSE
                 ret nc
                 ld hl,(VAR_CAMERA_MAX_X)
                 ld (CAMCUR),hl
                 ret
+ENDIF
 
 b_setCameraAt:  call rd_vw1
                 ld (SPTR),de

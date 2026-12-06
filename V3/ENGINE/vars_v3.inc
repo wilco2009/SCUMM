@@ -27,6 +27,7 @@ VAR_LAST_SOUND             equ VARS+46        ; 23
 VAR_CUTSCENEEXIT_KEY       equ VARS+48        ; 24
 VAR_TALK_ACTOR             equ VARS+50        ; 25
 VAR_CAMERA_FAST_X          equ VARS+52        ; 26
+VAR_SCROLL_SCRIPT          equ VARS+54        ; 27
 VAR_ENTRY_SCRIPT           equ VARS+56        ; 28
 VAR_ENTRY_SCRIPT2          equ VARS+58        ; 29
 VAR_EXIT_SCRIPT            equ VARS+60        ; 30

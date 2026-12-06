@@ -3145,6 +3145,12 @@ def make_scenarios_core(world, seeds=1, rooms=None, scripts=True, objects=True):
                      + _ss(24, 'x' * 60) + _vn(0x6a, 24, 16, 72)                # mas larga que el pozo: se recorta a 49 caracteres
                      + '7a00' + '1418' + '00' + 'ff' + '00')                    # el verbo 0 (ranura 0): sin nombre
             sc.append(('cverbstr.s%d' % seed, gl + ['CODE ' + vcode, 'FRAMES 3 2']))
+        if DIS.GAME == 'monkey' and world.rooms:      # M3-8 (H7): VAR_SCROLL_SCRIPT (var 27): setCameraAt siempre; moveCamera solo si cur cambio. El script suma 1 a la var 250
+            r0 = sorted(world.rooms)[0]
+            sc.append(('cscroll.s%d' % seed, gl + ['SETVAR %d 0' % VAR_CAMERA_FAST_X, 'SETVAR %d 1' % VAR_EGO, 'SETVAR 250 0', 'SYNTH 198 5afa0001000000',
+                                                  'ROOM %d 1' % r0, 'FRAMES 3 2', 'SETVAR %d 198' % VAR_SCROLL_SCRIPT, 'CODE 32c80000', 'FRAMES 3 3',
+                                                  'CODE 33a0002003010032900100', 'FRAMES 3 8', 'CODE 32900100', 'FRAMES 3 3', 'SETVAR %d 0' % VAR_SCROLL_SCRIPT,
+                                                  'CODE 32c80000', 'FRAMES 3 3']))
         #  - cgapcam (moveCamera, sala 1, 960 de ancho): setCameraAt(100) deja el destino por debajo del minimo (moveCamera lo acota); roomOps 1 (400, 500) deja
         #    la camara por debajo del minimo (avanza de 8 en 8) y roomOps 1 (160, 200) por encima del maximo (retrocede); despues, con la camara en 400
         #    (_screenStartStrip = 30), el actor 1 en x = 316 (columna 39: t = 9, justo por debajo de _leftTrigger = 10) y actorFollowCamera(1)

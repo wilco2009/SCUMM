@@ -1984,6 +1984,22 @@ isr_n:          push de
 isr_y:          ld a,1
                 ret
 
+IF DEFINED V4
+; VAR_SCROLL_SCRIPT (v4): VAR_CAMERA_POS_X = CAMCUR y runScript(var 27, 0, 0) si la variable no es 0. Conserva nada (se llama como ultima accion).
+scroll_hook:    ld hl,(VAR_SCROLL_SCRIPT)
+                ld a,h
+                or l
+                ret z
+                ld de,(CAMCUR)
+                ld (VAR_CAMERA_POS_X),de
+                push ix                 ; set_cam_follows sigue usando IX despues de set_camera_at
+                xor a
+                ld (VACNT),a
+                call run_script
+                pop ix
+                ret
+ENDIF
+
 ; runScript: HL = numero, A = banderas (bit 5 freezeResistant, bit 6 recursive); VACNT valores de VARARG van a los locales
 run_script:     ld (APIFL),a
                 ld a,h

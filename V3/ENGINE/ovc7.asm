@@ -26,7 +26,7 @@ ovc_movecam:    ld hl,(CAMCUR)
 mc_a:           ld de,8
                 add hl,de
 mc_aset:        ld (CAMCUR),hl
-                jp mc_done
+                jp mc_done_e
 mc_1:           ld hl,(VAR_CAMERA_MAX_X)
                 ld de,(CAMCUR)
                 call sless              ; MAX_X < cur ?
@@ -40,7 +40,7 @@ mc_1:           ld hl,(VAR_CAMERA_MAX_X)
 mc_b:           ld de,-8
                 add hl,de
 mc_bset:        ld (CAMCUR),hl
-                jp mc_done
+                jp mc_done_e
 mc_2:           ld a,(CAMMODE)
                 cp CAM_FOLLOW
                 jr nz,mc_3
@@ -147,7 +147,20 @@ mc_8:           ld a,(CAMMOV)
                 jr nz,mc_done
                 xor a
                 ld (CAMMOV),a
-mc_done:        call camera_moved
+mc_done:
+IF DEFINED V4
+                call camera_moved
+                ld hl,(SC+0)
+                ld de,(CAMCUR)
+                or a
+                sbc hl,de
+                ret z
+                ld (EVARGS),de
+                ld a,EV_CAMERA
+                call ev_emit
+                jp scroll_hook          ; camera.cpp: solo en el final normal de moveCamera y si cur cambio
+ENDIF
+mc_done_e:      call camera_moved
                 ld hl,(SC+0)
                 ld de,(CAMCUR)
                 or a
