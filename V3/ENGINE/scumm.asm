@@ -62,6 +62,7 @@ OVE_SLOTSC      equ 30                  ; getScaleFromSlot (C = ranura, IX = act
 OVE_UIBOX       equ 27                  ; drawBox en la zona de los verbos
 OVE_MSGTICK     equ 48                  ; una vez por fotograma: el mensaje pendiente o redibujado por la camara (ui4m.asm)
 OVE_CBM         equ 54                  ; createBoxMatrix sin script (sl_load, ove_cbm)
+OVE_CURCMD      equ 60                  ; cursorCommand 10, 11, 13 y 14 (InitCharset: ove_curcmd en el overlay E)
 OVE_VNSTR       equ 57                  ; verbOps 20: nombre de verbo desde una cadena (ui4v.asm)
 OVE_SETPAL      equ 51                  ; actorOps 11 de v4 (ove_setpal): C entra aqui con DE = el puntero del script, IX = actor
 OVE_MSGCLR      equ 45                  ; el mensaje de la sala desaparece (ui4m.asm)
@@ -74,6 +75,7 @@ OVE_MATRIX      equ 18                  ; matrixOps (b_matrixOps del overlay C e
 OVE_SETSC       equ 15                  ; actorOps 17: C = escala
 OVD_SETBOX      equ 21                  ; setBox con setupActorScale: IX = actor, C = caja
 OVD_PATCH       equ 24                  ; V4: parche de fondo del .GFX (ovd_patch.asm)
+OVG_FONT        equ 3                   ; V4: entrada del overlay G: leer la fuente B (3 o 4) de la SD a la pagina CSF_PAGE (og_font; ove_curcmd la llama)
 OVG_MENU        equ 0                   ; V4: entrada del overlay G (ovlg.asm): el menu de guardar y cargar
 OVF_RUN         equ 0                   ; V4: entradas del overlay F (ovlf.asm): los sprites de los actores
 OVE_DD          equ 0                   ; V4: entradas del overlay E (ovle.asm): displayDialog con la espera de la camara

@@ -93,7 +93,7 @@ M3-8 (ver `PLAN_M3.md`, seccion "M3-8: casos especiales, revision (2026-12-06, p
 | `melee` (85), `cu-naviga` (86), mapa 63, recipe 84 | Sin diferencias en el arnes. El mapa y la navegacion solo dependen de `InitCharset` (H5) |
 | `lights` (4 usos) | Sin trabajo |
 | Inventario v4 (`clearOwnerOf`) | **Fallo real encontrado y arreglado** (commit 47bb597) |
-| `InitCharset` | **Pendiente de decision** (H5) |
+| `InitCharset` | **Hecho para las fuentes 3 y 4** (2026-12-06; la 1 ya es la de la interfaz, la 2 sigue con la nuestra): ver PLAN_M3.md, ultima seccion (H5) |
 | Traje 116 KABOOM | **Pendiente de decision** (H6) |
 
 **Sin dueno en ninguna fase** (lo que M3-8/M3-9 NO cubren): **H1** (verbOps 20, y es el hueco que impide la pelea), **H2** (FIXEDDISK), **H3** (fotogramas por variable), **H4** (trajes de mas de 63 celdas salvo 116 y 24), **H7** (scroll script), H8, H9, y la

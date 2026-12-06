@@ -125,6 +125,9 @@ copy /y %B%\ovld.bin "%D%\OVLD.BIN" >nul || goto error
 if "%G%"=="MONKEY" copy /y %B%\ovle.bin "%D%\OVLE.BIN" >nul || goto error
 if "%G%"=="MONKEY" copy /y %B%\ovlf.bin "%D%\OVLF.BIN" >nul || goto error
 if "%G%"=="MONKEY" copy /y %B%\ovlg.bin "%D%\OVLG.BIN" >nul || goto error
+rem las fuentes de InitCharset (903.LFL y 904.LFL tal cual; ove_curcmd las lee de la SD bajo demanda; [juego] charsets del perfil)
+if "%G%"=="MONKEY" copy /y "%GAMEDIR%\903.LFL" "%D%\FONT3.BIN" >nul || goto error
+if "%G%"=="MONKEY" copy /y "%GAMEDIR%\904.LFL" "%D%\FONT4.BIN" >nul || goto error
 copy /y %P%\gfx\*.GFX "%D%" >nul || goto error
 if exist %P%\snd\*.VGM copy /y %P%\snd\*.VGM "%D%\SND" >nul
 echo Carpeta lista: %OUT%  (copiala a la raiz de la SD)

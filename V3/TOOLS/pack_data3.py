@@ -517,6 +517,7 @@ def build(ix, costumes_dir=None, sounds=None, game=None, first_page=16, costumes
     if game:                                  # extension de v3: PROF+255 = 1 si el perfil pide saltar la proteccion anticopia ([juego] proteccion = 0; D2)
         cfg = gameprofile.parse(game).get('juego', {})
         prof[255] = 1 if cfg.get('proteccion', '1').strip() == '0' else 0
+        prof[254] = 0 if cfg.get('charsets', '1').strip() == '0' else 1      # V4: PROF+254 = 1 si InitCharset de las fuentes 3 y 4 cambia el dibujo ([juego] charsets = 0 lo apaga; ove_curcmd)
     t['PROFILE'][:] = bytes(prof)
     npages = len(pk.pages)
     jcfg = gameprofile.parse(game).get('juego', {}) if game else {}

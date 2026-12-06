@@ -28,6 +28,15 @@ mm_k            equ UEV+34              ; palabra: borde izquierdo de SCUMM meno
 mm_xp           equ UEV+36              ; palabra: xpos (pantalla de SCUMM)
 mm_yp           equ UEV+38              ; la linea de la siguiente fila de texto
 mm_mw           equ UEV+39              ; palabra: ancho maximo
+mb_bp           equ UEV+9               ; (= ue_n) mt_char con la fuente cargada, en bytes de UEV que los mensajes no usan: bits por pixel
+mb_x            equ UEV+24              ; palabra: x del pixel
+mb_rp           equ UEV+26              ; palabra: la fila de bitmap
+mb_ry           equ UEV+28              ; la fila del glifo en la franja (con signo)
+mb_bits         equ UEV+29              ; los bits que quedan del byte
+mb_nb           equ UEV+30              ; cuantos
+mb_cl           equ UEV+31              ; columnas que quedan de la fila
+mb_h            equ UEV+32              ; filas que quedan
+mb_w            equ UEV+33              ; ancho
 
 ; OVE_MSGCLR (+45): el mensaje desaparece
 ove_msgclr:     xor a
@@ -62,6 +71,8 @@ tmc_y:           ld e,a
 ove_msg:        call ove_msgclr         ; (la pagina anterior sale)
                 push ix
                 push iy
+                ld a,(CSID)             ; la fuente de InitCharset en este momento: es la del mensaje hasta que desaparezca (se redibuja con la camara despues de volver a la 2)
+                ld (MFS),a
                 ld hl,(hv_cam)          ; x de memoria = x de SCUMM + ov_left - 8 * hv_cam
                 add hl,hl
                 add hl,hl
@@ -173,7 +184,7 @@ tm_mw:          bit 7,h
                 jr z,tm_mo
                 ld hl,1
 tm_mo:          ld (mm_mw),hl
-                call tm_wrap
+                call mt_wrap
                 ld hl,(mm_xp)           ; el mensaje se dibuja en ove_msgtick, cuando hr_objupd haya recompuesto lo que borro el anterior
                 ld (mm_xps),hl
                 ld a,(mm_yp)
@@ -230,11 +241,208 @@ mt_d:           push ix
                 ld hl,PGBUF
                 add hl,de
                 ld (mm_end),hl
-                call tm_draw
+                call mt_draw
                 pop iy
                 pop ix
                 ret
 
+; la fuente del mensaje (MFS): 0 = font4 (la de la interfaz); 3 o 4 = la de la pagina CSF_PAGE (903.LFL / 904.LFL tal cual: cabecera de 21 bytes, bpp, alto, numero
+; de caracteres, desplazamientos u32, y cada caracter ancho, alto, offsX, offsY y las filas); esa pagina se pone en la ventana de datos mientras se parte y se dibuja
+mt_wrap:        ld a,(MFS)
+                or a
+                jp z,tm_wrap
+                ld hl,tm_wrap
+                jr mt_run
+mt_draw:        ld a,(MFS)
+                or a
+                jp z,tm_draw
+                ld hl,tm_draw
+mt_run:         ld a,(WINPG)            ; (map_phys la actualiza)
+                push af
+                ld a,CSF_PAGE
+                call map_phys
+                call mt_jh
+                pop af
+                jp map_phys
+mt_jh:          jp (hl)
+
+; -> A = el alto de la fuente (conserva BC)
+mt_fh:          ld a,(MFS)
+                or a
+                ld a,8
+                ret z
+                ld a,(WINDOW+22)
+                ret
+
+; A = caracter -> A = su avance (ancho + offsX); 0 si la fuente no lo tiene (destruye HL, DE)
+mt_adv:         ld e,a
+                ld a,(MFS)
+                or a
+                ld a,e
+                jr nz,mb_adv
+                call ue_fp
+                ld a,(hl)
+                ret
+mb_adv:         call mb_gp
+                ret z
+                ld a,(hl)
+                inc hl
+                inc hl
+                add a,(hl)
+                ret
+
+; A = caracter -> HL = su cabecera (ancho, alto, offsX, offsY) en la fuente cargada, Z (y A = 0) si no existe
+mb_gp:          ld l,a
+                ld h,0
+                add hl,hl
+                add hl,hl
+                ld de,WINDOW+21+4
+                add hl,de
+                ld e,(hl)
+                inc hl
+                ld d,(hl)
+                ld a,d
+                or e
+                ret z
+                ld hl,WINDOW+21
+                add hl,de
+                ret
+
+; el caracter A en (ue_x, ue_y) con la fuente del mensaje; avanza ue_x. Con la fuente cargada, pixel a pixel (1 o 2 bits por pixel: solo el valor 1 es tinta; el 2 es el
+; contorno, que ScummVM pinta con el color 0 = negro, el papel de la franja)
+mt_char:        ld e,a
+                ld a,(MFS)
+                or a
+                ld a,e
+                jp z,ue_char
+                call mb_gp
+                ret z
+                push hl                 ; (para el avance)
+                ld a,(hl)
+                ld (mb_w),a
+                inc hl
+                ld a,(hl)
+                ld (mb_h),a
+                inc hl
+                ld a,(hl)               ; offsX (con signo)
+                inc hl
+                ld e,a
+                add a,a
+                sbc a,a
+                ld d,a
+                ld a,(hl)               ; offsY (con signo)
+                inc hl
+                push hl
+                pop iy                  ; IY = las filas
+                ld (mb_ry),a
+                ld hl,(ue_x)
+                add hl,de
+                ld (mm_ls),hl           ; x del primer pixel de cada fila
+                ld e,a
+                add a,a
+                sbc a,a
+                ld d,a                  ; DE = offsY
+                ex de,hl
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                ld de,(ue_rb)
+                add hl,de
+                ld (mb_rp),hl           ; la fila de bitmap de la primera fila del glifo
+                ld a,(WINDOW+21)
+                ld (mb_bp),a
+                ld a,(iy+0)
+                inc iy
+                ld (mb_bits),a
+                ld a,8
+                ld (mb_nb),a
+mb_row:         ld hl,(mm_ls)
+                ld (mb_x),hl
+                ld a,(mb_w)
+                ld (mb_cl),a
+mb_col:         ld a,(mb_bits)          ; el valor del pixel: los bpp bits de arriba
+                ld c,a
+                ld a,(mb_bp)
+                ld b,a
+                xor a
+mb_v:           sla c
+                rla
+                djnz mb_v
+                ld e,a                  ; E = valor
+                ld a,c
+                ld (mb_bits),a
+                ld a,(mb_nb)
+                ld hl,mb_bp
+                sub (hl)
+                jr nz,mb_nr
+                ld a,(iy+0)             ; se acabaron los 8 bits: el byte siguiente
+                inc iy
+                ld (mb_bits),a
+                ld a,8
+mb_nr:          ld (mb_nb),a
+                dec e
+                jr nz,mb_nx             ; solo el valor 1 se dibuja
+                ld a,(mb_ry)            ; la fila cabe en la franja (0 - ue_rows - 1; con signo: negativa = no)
+                ld hl,ue_rows
+                cp (hl)
+                jr nc,mb_nx
+                ld hl,(mb_x)
+                ld a,h
+                or a
+                jr nz,mb_nx             ; fuera de 0-255
+                ld a,l
+                and 7
+                ld b,a
+                ld a,$80
+                jr z,mb_ms
+mb_ml:          rrca
+                djnz mb_ml
+mb_ms:          ld c,a                  ; C = el bit
+                ld a,l
+                rrca
+                rrca
+                rrca
+                and 31
+                ld e,a
+                ld d,0
+                ld hl,(mb_rp)
+                add hl,de
+                ld a,(hl)
+                or c
+                ld (hl),a
+                ld a,h
+                add a,$20               ; HR_ATT = HR_BM + $2000
+                ld h,a
+                ld a,(ue_att)
+                ld (hl),a
+mb_nx:          ld hl,(mb_x)
+                inc hl
+                ld (mb_x),hl
+                ld hl,mb_cl
+                dec (hl)
+                jr nz,mb_col
+                ld hl,(mb_rp)
+                ld de,32
+                add hl,de
+                ld (mb_rp),hl
+                ld hl,mb_ry
+                inc (hl)
+                ld hl,mb_h
+                dec (hl)
+                jp nz,mb_row
+                pop hl                  ; el avance
+                ld a,(hl)
+                inc hl
+                inc hl
+                add a,(hl)
+                ld e,a
+                ld d,0
+                ld hl,(ue_x)
+                add hl,de
+                ld (ue_x),hl
+                ret
 ; CharsetRenderer::addLinebreaks: en PGBUF, la ultima palabra que no cabe pasa a la linea siguiente (el espacio anterior se vuelve 13)
 tm_wrap:        ld hl,PGBUF
                 ld (mm_pos),hl
@@ -268,8 +476,7 @@ tw_1:           cp ' '
                 ld (mm_ls),hl
                 ld a,' '
 tw_2:
-                call ue_fp              ; HL = la entrada del caracter en font4
-                ld a,(hl)               ; avance
+                call mt_adv             ; A = el avance del caracter en la fuente del mensaje
                 ld hl,(mm_cw)
                 ld e,a
                 ld d,0
@@ -320,9 +527,11 @@ tdr_line:        ld hl,(mm_pos)
                 ld c,a
                 ld a,192
                 sub c
-                cp 8
+                ld b,a
+                call mt_fh              ; el alto de la fuente
+                cp b
                 jr c,tdr_r
-                ld a,8
+                ld a,b
 tdr_r:           ld (ue_rows),a
                 ld l,c                  ; HR_BM + 32 * y
                 ld h,0
@@ -356,8 +565,7 @@ tdr_wl:          ld hl,(mm_ln)
                 jr z,tdr_we
                 ld hl,mm_lnl
                 inc (hl)
-                call ue_fp
-                ld a,(hl)
+                call mt_adv
                 ld hl,(mm_lwd)
                 ld e,a
                 ld d,0
@@ -422,7 +630,7 @@ tdr_ch:          ld a,(hl)
                 inc hl
                 push hl
                 push bc
-                call ue_char
+                call mt_char
                 pop bc
                 pop hl
                 djnz tdr_ch
@@ -441,8 +649,10 @@ tdr_nx:          ld hl,(mm_ln)           ; el principio de la siguiente: tras la
                 jr nc,tdr_np
                 inc hl                  ; (el 13)
 tdr_np:          ld (mm_pos),hl
+                call mt_fh
+                ld b,a
                 ld a,(mm_yp)
-                add a,8
+                add a,b
                 jr nc,tdr_yo
                 ld a,255
 tdr_yo:          ld (mm_yp),a

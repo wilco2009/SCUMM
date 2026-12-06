@@ -18,6 +18,18 @@ por error en los titulos; corregido).
 
 Forzar una sala sin jugar: ayuda de depuracion de sala (`DBG_ROOM`, POKE de la direccion que da `scumm.sym` de la compilacion actual; la nota antigua de V3 era 34756).
 
+
+## M3-8: `InitCharset` de las fuentes 3 y 4 (2026-12-06; hay que copiar `DATA/FONT3.BIN` y `FONT4.BIN` a la SD: lo hace `compila_scumm.bat`; y volver a empaquetar `DATA.BIN` para el interruptor)
+
+| # | Arreglo | Cuando | Como probarlo | Bien / mal |
+|---|---------|--------|---------------|------------|
+| 12 | Rotulos con la fuente original (904.LFL, serif de 15 px): "Meanwhile...", "Days pass...", "Hours later...", creditos | AHORA (la proteccion y los creditos salen al arrancar) / PARTIDA LARGA (cortinillas) | Arrancar Monkey: el texto de la pantalla de la proteccion y los creditos del titulo; mas adelante las cortinillas | Bien: letra serif grande sobre franja negra de 15 lineas. Mal: la fuente de 6 px de siempre (comprobar que `DATA/FONT4.BIN` esta en la SD y `charsets = 1`) o letras rotas |
+| 13 | **Latencia**: la lectura de `FONT4.BIN` (4.368 B) y `FONT3.BIN` (2.019 B) y el dibujo pixel a pixel | AHORA | Cronometrar desde que sale el primer rotulo con la fuente nueva; repetir con `charsets = 0` (volver a empaquetar `DATA.BIN`) y comparar. La primera vez de cada fuente lee de la SD; pedir la misma otra vez no lee | Bien: el rotulo aparece en menos de ~0,5 s sin parar el sonido ni la animacion. Mal: pausa larga -> `charsets = 0` en `V4/games/monkey.cfg` y volver a empaquetar (sin tocar el programa) |
+| 14 | Interruptor `charsets = 0` | AHORA | `V4/games/monkey.cfg` -> `[juego] charsets = 0`, `compila_scumm.bat monkey`, arrancar | Bien: todo el texto con la fuente de 6 px y no se lee ningun `FONT*.BIN`; igual que antes de esta mejora |
+| 15 | Fuente 3 (boca abajo: sala 51, script local 207) | PARTIDA LARGA | Llegar a la sala 51 | Bien: el texto sale con la fuente de 8 px boca abajo (como el original). Mal: sale con la normal |
+| 16 | El rotulo ancho se sale por la derecha (la fuente original mide mas de 256 px) | AHORA | Mirar "...let's have a quick history quiz." en la proteccion | Conocido: pierde la ultima palabra a la derecha con `charsets = 1`. Si molesta, `charsets = 0` |
+| 17 | La cache pierde una pagina (la 41 es de la fuente): de 37 a 36 paginas de 6 KB | AHORA | Jugar un rato fijandose en tirones nuevos al cambiar de sala (mas lecturas de SD) | Bien: sin cambio apreciable |
+
 ## Probado
 
 (vacio por ahora; mover aqui las filas con la fecha de la prueba)
@@ -46,4 +58,4 @@ Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` de la SD pes
 
 ## Sin arreglo todavia (para que se sepa que se vera mal)
 - Traje 59 (nubes de tormenta, sala 10): se deja sin dibujar (decision 2026-12-06). Traje 86: las posturas 2, 3 y 4 no se dibujan (decision 2026-12-06).
-- Textos con otra fuente (`InitCharset`: titulos, creditos, "Meanwhile..."): salen siempre con la fuente de 6 px. Decision pendiente.
+- `InitCharset` de la fuente 2 (dialogos, `902.LFL`): sigue con la fuente de 6 px (decision 2026-12-06). La 1 ya es la de la interfaz.

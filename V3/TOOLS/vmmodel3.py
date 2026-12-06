@@ -197,6 +197,7 @@ class VM(GameMixin):
         self.vlines, self.vlay, self.wh, self.ytop = 0, 0, 128, 0      # 10k-2: la disposicion de la pantalla del programa (layout)
         self.cur_py = 64                                                # 10k-2: cur_y del programa (ui3.asm lo pone a 64 al arrancar)
         self.charset_color = 15
+        self.charset = 0                                              # V4: fuente de InitCharset activa (0 = la nuestra, 3 o 4; ove_curcmd, CSID)
         self.game_reset(self.soundcard)
         self.reset_vars_v3()
 
@@ -1445,6 +1446,8 @@ class VM(GameMixin):
             args.append(i)
         elif k == 13:
             args.append(self.vb(P1))
+            if DIS.GAME == 'monkey':                                 # InitCharset: solo las fuentes 3 y 4 cambian el dibujo (V4/PLAN_M3.md); las demas, la nuestra (0)
+                self.charset = args[1] if args[1] in (3, 4) else 0
         elif k == 14:
             if DIS.GAME == 'monkey':                                 # v4: una lista (getWordVararg) de 16 colores del juego de caracteres (script_v5.cpp)
                 args += self.vararg()
@@ -2565,13 +2568,13 @@ class CoreVM(VM):
         inv = crc16(b''.join(struct.pack('<H', x) for x in self.inventory))
         nn = crc16(b''.join(struct.pack('<H', x & 0xFFFF) for x in self.new_names))
         cam = self.cam
-        return ('D f=%d V=%04X L=%04X K=%d,%04X A=%04X O=%04X I=%04X N=%04X M=%d,%d,%d,%d,%d X=%d,%d,%d,%d,%04X,%04X C=%d,%d,%d,%d,%d U=%d,%d,%d,%d W=%04X T=%04X P=%04X Q=%d,%04X R=%d,%d,%04X,%d,%04X Y=%04X G=%s S=%s' % (
+        return ('D f=%d V=%04X L=%04X K=%d,%04X A=%04X O=%04X I=%04X N=%04X M=%d,%d,%d,%d,%d X=%d,%d,%d,%d,%04X,%04X C=%d,%d,%d,%d,%d U=%d,%d,%d,%d W=%04X T=%04X P=%04X Q=%d,%04X R=%d,%d,%04X,%d,%04X Y=%04X H=%d G=%s S=%s' % (
             self.frame, v, lc, self.cut_sp, k, a, o, inv, nn, self.have_msg, self.talk_delay, int(self.keep_text), self.cur_room,
             s16(self.last_sound), int(self.use_talk_anims), self.msg_count, self.charset_pos, self.charset_color,
             crc16(self.charset_buf), self.slots_crc(), s16(cam['cur']), s16(cam['dest']), cam['mode'], cam['follows'], int(cam['moving_to_actor']),
             s16(self.user_put), s16(self.cursor_state), s16(self.main_top), s16(self.main_h), self.verbs_crc(), self.strings_crc(),
             self.actor_names_crc(), len(self.sentence), self.sentence_crc(), len(self.boxes), self.room_nobj(), self.room_crc(),
-            int(self.ego_positioned), self.resmap_crc(), crc16(bytes(self.room_pal + self.shadow_pal) + b''.join(x.pal_pack() for x in self.actors)), self.walk_trace(), ' '.join(sl)))
+            int(self.ego_positioned), self.resmap_crc(), crc16(bytes(self.room_pal + self.shadow_pal) + b''.join(x.pal_pack() for x in self.actors)), self.charset, self.walk_trace(), ' '.join(sl)))
 
     def walk_trace(self):
         """fase 6: posicion de cada actor de la sala en uso (n:x,y,caja,moving), para seguir la caminata fotograma a fotograma."""
