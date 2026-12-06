@@ -19,9 +19,15 @@ pt_min          equ PT+6
 pt_max          equ PT+7
 pt_tab          equ PT+16               ; la tabla (hasta 8 entradas: 1 + 56 B)
 
+; hr_fcopy deja una pagina de la sala en la ventana de datos: TODA salida tiene que devolver la que habia (hr_unmap). Desde M3-8 H4 (477b107) esto se llama por
+; cada actor y cada fotograma y casi siempre sale sin aplicar nada: sin el hr_unmap, los actores siguientes se dibujaban con la ventana equivocada (sala $1C sin sprites).
 ovd_patch:      ld a,(aq_pat)
                 cp 1
-                ret z                   ; la sala no lleva parches
+                ret z                   ; la sala no lleva parches (aun no se ha mapeado nada)
+                call op_main
+                jp hr_unmap
+
+op_main:        ld a,(aq_pat)
                 or a
                 jr nz,op_tab
                 ld hl,14                ; primera vez en la sala: lleva tabla?
