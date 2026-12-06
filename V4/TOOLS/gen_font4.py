@@ -43,9 +43,6 @@ def main():
     with open(out, 'wb') as f:
         f.write(blob)
     print('font4.bin: %d bytes' % len(blob))
-    # font4e.bin: solo los caracteres 0-136 (del 137 al 255 la fuente esta vacia): es la que lleva el overlay E (ui4w.asm), 1.071 B menos
-    with open(os.path.splitext(out)[0] + 'e.bin', 'wb') as f:
-        f.write(blob[:137 * 9])
 
 
 main()

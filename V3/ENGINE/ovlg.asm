@@ -58,34 +58,6 @@ EV_PGUP         equ 8
 EV_PGDN         equ 9
                 org $0000
                 jp og_menu              ; OVG_MENU (+0): el menu de guardar y cargar (se vuelve al juego al acabar)
-                jp og_fload              ; OVG_FONT (+3): la fuente de InitCharset (ove_curcmd, overlay E)
-
-; B = 3 o 4: lee DATA/FONT3.BIN o FONT4.BIN (903.LFL / 904.LFL tal cual) a la pagina CSF_PAGE; CSLD = B si se ha podido, 0 si no. El nombre se arma en UIBUF (un
-; overlay es de solo lectura). La ventana de datos vuelve a la pagina que tenia (ov_load la deja en la de la fuente). Destruye A (call_ovg), BC, DE y HL.
-og_fload:        ld a,b
-                push af
-                ld hl,ogf_n
-                ld de,UIBUF
-                ld bc,15
-                ldir
-                pop af
-                push af
-                add a,'0'
-                ld (UIBUF+9),a
-                ld a,(WINPG)
-                push af
-                ld hl,UIBUF
-                ld a,CSF_PAGE
-                call ov_load            ; C = no se ha podido abrir
-                pop de                  ; D = la pagina que habia en la ventana
-                pop bc                  ; B = el id
-                ld a,0
-                jr c,ogf_s
-                ld a,b
-ogf_s:          ld (CSLD),a
-                ld a,d
-                jp map_phys
-ogf_n:          defb "DATA/FONT0.BIN",0
 
 ; ---------------------------------------------------------------- entrada
 og_menu:        ld hl,(VARS+100)        ; VAR_MAINMENU_KEY (variable 50): 0 = el menu esta desactivado

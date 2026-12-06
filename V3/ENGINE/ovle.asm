@@ -57,7 +57,6 @@ ITN             equ $3000
                 jp ove_setpal           ; OVE_SETPAL (+51): actorOps 11 (Actor::setPalette) con la paleta del traje de v4
                 jp ove_cbm              ; OVE_CBM (+54): createBoxMatrix sin script (al cargar una partida con la matriz hecha por createBoxMatrix)
                 jp ove_vnstr            ; OVE_VNSTR (+57): verbOps 20 (nombre de verbo desde una cadena; ui4v.asm)
-                jp ove_curcmd           ; OVE_CURCMD (+60): cursorCommand 10, 11, 13 y 14 (InitCharset)
 
 ; displayDialog (ScummEngine::displayDialog, version >= 4): no hace nada mientras la camara se mueve: dest / 8 != cur / 8 o cur != _last (la camara
 ; de este fotograma no es la del anterior). Despues, si hay mensaje y no queda espera (TALKDLY), llama al overlay B. Al final CAMLAST = CAMCUR (el modelo
@@ -94,56 +93,13 @@ ove_chk:        ld a,(HAVEMSG)
 ; ---------------------------------------------------------------- escalas de v4
 ove_init:       ld hl,SCSLOT
                 ld de,SCSLOT+1
-                ld bc,207
+                ld bc,204
                 ld (hl),0
-                ldir                    ; (SCSLOT, MKIN, MKDG, PROTON, MATNEW, CSID, CSLD y MFS)
+                ldir                    ; (SCSLOT, MKIN, MKDG, PROTON y MATNEW)
                 IF PROGRAM
                 ld a,(PROF+255)         ; el perfil pide saltar la proteccion
                 ld (PROTON),a
                 ENDIF
-                ret
-
-; ---------------------------------------------------------------- InitCharset (cursorCommand 13; ScummEngine::initCharset, string.cpp)
-; Entra el overlay B con ARGS = [k, id]. Solo cambian el dibujo las fuentes 3 y 4 (903.LFL y 904.LFL, V4/PLAN_M3.md: la 1 es la de la interfaz, ya residente (font4.bin),
-; y la 2, la de los dialogos, sigue siendo la nuestra): CSID = 3 o 4, y 0 con cualquier otro id. Como ScummEngine_v4::loadCharset, la fuente se lee de la SD solo si no
-; esta ya en su pagina (CSLD). Con la opcion del perfil apagada ([juego] charsets = 0: PROF+254) o si la lectura falla, CSID = 0 (la nuestra, como antes de InitCharset).
-; En el arnes (sin SD ni perfil) la fuente "se carga" siempre.
-ove_curcmd:     ld a,(ARGS)
-                cp 13
-                ret nz
-                ld hl,(ARGS+2)
-                ld a,h
-                or a
-                jr nz,oc_off
-                ld a,l
-                cp 3
-                jr z,oc_on
-                cp 4
-                jr nz,oc_off
-oc_on:          ld b,a
-                IF PROGRAM
-                ld a,(PROF+254)
-                or a
-                jr z,oc_off
-                ld a,(CSLD)
-                cp b
-                jr z,oc_set             ; la ultima fuente pedida sigue en la pagina
-                push bc
-                ld hl,OVG_FONT         ; el overlay G la lee de la SD (CSLD = B, o 0 si no ha podido)
-                call call_ovg
-                pop bc
-                ld a,(CSLD)
-                or a
-                jr z,oc_off
-                ELSE
-                ld a,b
-                ld (CSLD),a
-                ENDIF
-oc_set:         ld a,b
-                ld (CSID),a
-                ret
-oc_off:         xor a
-                ld (CSID),a
                 ret
 
 ; ove_rscale: tras cargar las cajas de la sala, el bloque de la matriz (pack_data3.matrix_blob: u16 tamano, matriz, una palabra de escala por caja y

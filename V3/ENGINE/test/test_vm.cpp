@@ -426,13 +426,13 @@ static std::string digest() {
   std::vector<uint8_t> rm;
   for (int i = 0; i < 128; i++) rm.push_back(rd(RESMAP + i));
   char b[1000];
-  snprintf(b, sizeof b, "D f=%d V=%04X L=%04X K=%d,%04X A=%04X O=%04X I=%04X N=%04X M=%d,%d,%d,%d,%d X=%d,%d,%d,%d,%04X,%04X C=%d,%d,%d,%d,%d U=%d,%d,%d,%d W=%04X T=%04X P=%04X Q=%d,%04X R=%d,%d,%04X,%d,%04X Y=%04X H=%d G=%s S=", frame,
+  snprintf(b, sizeof b, "D f=%d V=%04X L=%04X K=%d,%04X A=%04X O=%04X I=%04X N=%04X M=%d,%d,%d,%d,%d X=%d,%d,%d,%d,%04X,%04X C=%d,%d,%d,%d,%d U=%d,%d,%d,%d W=%04X T=%04X P=%04X Q=%d,%04X R=%d,%d,%04X,%d,%04X Y=%04X G=%s S=", frame,
            crc16(v.data(), v.size()), crc16(l.data(), l.size()), rd(CUTSP), crc16(k.data(), k.size()), crc16(a.data(), a.size()),
            crc16(o.data(), o.size()), crc16(inv.data(), inv.size()), crc16(nn.data(), nn.size()), rd(HAVEMSG), (int16_t)rd16(TALKDLY), rd(KEEPTXT),
            rd(CURROOM), (int16_t)rd16(LASTSND), rd(USETALK), rd16(MSGCNT), rd16(MSGPTR) - MSGBUF, rd(CHARCOL), crc16(mb.data(), mb.size()),
            crc16(sl.data(), sl.size()), (int16_t)rd16(CAMCUR), (int16_t)rd16(CAMDEST), rd(CAMMODE), rd(CAMFOL), rd(CAMMOV),
            (int16_t)rd16(USERPUT), (int16_t)rd16(CURSTATE), (int16_t)rd16(MAINTOP), (int16_t)rd16(MAINH), verbs_crc(), strings_crc(), actor_names_crc(),
-           ns, crc16(sq.data(), sq.size()), nb, no, crc16(rb.data(), rb.size()), rd(S("EGOPOS")), crc16(rm.data(), rm.size()), crc16(pal.data(), pal.size()), sym.count("CSID") ? rd(sym["CSID"]) : 0, walk_trace().c_str());
+           ns, crc16(sq.data(), sq.size()), nb, no, crc16(rb.data(), rb.size()), rd(S("EGOPOS")), crc16(rm.data(), rm.size()), crc16(pal.data(), pal.size()), walk_trace().c_str());
   std::string s = b;
   bool first = true;
   for (int i = 0; i < NSLOT; i++) {
@@ -565,7 +565,7 @@ int main(int argc, char** argv) {
       memset(synth_scr, 0, sizeof synth_scr);
       for (int i = 0; i < 8; i++) blk[i] = i;
       init_world();
-      if (v4()) for (int i = 0; i < 207; i++) wr(S("SCSLOT") + i, 0);       // V4: las ranuras de escala (las limpia OVE_INIT en el programa)
+      if (v4()) for (int i = 0; i < 203; i++) wr(S("SCSLOT") + i, 0);       // V4: las ranuras de escala (las limpia OVE_INIT en el programa)
       if (!run_call(API_INIT, out)) { aborted = true; continue; }
       wr(HOSTSTUB, 0xD3); wr(HOSTSTUB + 1, 0xF1); wr(HOSTSTUB + 2, 0xC9);      // OUT ($F1),A / RET
       wr16(HOSTVEC, HOSTSTUB);

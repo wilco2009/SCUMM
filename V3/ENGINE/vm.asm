@@ -38,7 +38,6 @@ OVE_SLOTSC      equ 30                  ; getScaleFromSlot (C = ranura, IX = act
 OVE_UIBOX       equ 27                  ; drawBox en la zona de los verbos
 OVE_MSGTICK     equ 48                  ; una vez por fotograma: el mensaje pendiente o redibujado por la camara (ui4m.asm)
 OVE_CBM         equ 54                  ; createBoxMatrix sin script (sl_load, ove_cbm)
-OVE_CURCMD       equ 60                  ; cursorCommand 10, 11, 13 y 14 (InitCharset: ove_curcmd; el overlay B entra aqui con ARGS ya decodificados)
 OVE_VNSTR       equ 57                  ; verbOps 20: nombre de verbo desde una cadena (ui4v.asm)
 OVE_SETPAL      equ 51                  ; actorOps 11 de v4 (ove_setpal): C entra aqui con DE = el puntero del script, IX = actor
 OVE_MSGCLR      equ 45                  ; el mensaje de la sala desaparece (ui4m.asm)

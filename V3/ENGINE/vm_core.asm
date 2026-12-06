@@ -76,7 +76,6 @@ OVD_PAGE        equ 46          ; overlay D (fase 6): geometria de las cajas y c
 OVW_PAGE        equ 44          ; V4: pagina de trabajo W (RAM, de la cache): createBoxMatrix (y mas adelante el escalado). Como bloque 1 mientras se usa
 OVS_PAGE        equ 51          ; V4: pagina de trabajo del escalado de actores (M3-6 etapa 3: tablas, recetas, variables y 5 bufferes de posturas escaladas; RAM, bloque 1 mientras se usa). Sale de la cache
 OVF_PAGE        equ 43          ; V4: overlay F (M3-6: los actores en formato B, 4 bpp; ovlf.asm). Sale de la cache (DP_SKIP0 de dp_cache.inc)
-CSF_PAGE        equ 41          ; V4: la fuente de InitCharset (903.LFL o 904.LFL tal cual, de DATA/FONT3.BIN y FONT4.BIN; ove_curcmd). Sale de la cache (DP_SKIP0 de dp_cache.inc)
 OVG_PAGE        equ 42          ; V4: overlay G (M3-7: el menu de guardar y cargar; ovlg.asm). Sale de la cache (DP_SKIP0 de dp_cache.inc)
 OVE_PAGE        equ 45          ; V4: overlay E (M3: displayDialog con la camara, escalado, matrices de cajas...). Sale de la cache (DP_SKIP0 de dp_cache.inc)
                 ENDIF
@@ -781,9 +780,6 @@ SCSLOT          equ $8530       ; 20 ranuras de escala (_scaleSlots[1..20]) de 1
 MKIN            equ SCSLOT+200  ; Dial-A-Pirate (ove_prot): fotogramas en la sala 90 (satura en 255)
 MKDG            equ SCSLOT+201  ; digitos del codigo ya tecleados
 PROTON          equ SCSLOT+202  ; 1 = saltar la proteccion (PROF+255; lo copia ove_init)
-CSID            equ SCSLOT+204  ; InitCharset (cursorCommand 13): la fuente que usa el texto de print: 0 = la nuestra (901.LFL), 3 o 4 = la fuente cargada en la pagina CSF_PAGE (ove_curcmd, ovle.asm)
-CSLD            equ SCSLOT+205  ; la fuente que tiene cargada la pagina CSF_PAGE (0 = ninguna): la cache de la ultima fuente pedida
-MFS             equ SCSLOT+206  ; la fuente con la que se partio y se dibuja el mensaje en pantalla (CSID al llegar la pagina: ui4m.asm)
 MATNEW          equ SCSLOT+203  ; 1 = la matriz de cajas de la sala la hizo createBoxMatrix (ove_cbm); se guarda en la partida y al cargarla se vuelve a hacer (la pagina W no se guarda)
 BXSC            equ $8640       ; escala de cada caja (hasta 64 palabras; el bit 15 = ranura), tras ARECT ($8600 + 52)
                 ENDIF

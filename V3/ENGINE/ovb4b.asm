@@ -822,11 +822,7 @@ b_cursorCommand:
                 cp 12
                 jr z,cc_12
                 cp 9
-                IF DEFINED V4
-                jp nc,cc_e              ; 10, 11, 13 y 14: InitCharset (13) en el overlay E, y el anfitrion
-                ELSE
                 jp nc,host_call         ; 10, 11, 13, 14 y los demas: solo el anfitrion
-                ENDIF
                 or a
                 jp z,host_call
                 dec a                   ; k - 1 = 0..7: bit 1: 0 cursor, 1 userPut; 0, 1, 2, 3: poner 1 o 0; 4..7: sumar o restar 1
@@ -856,11 +852,6 @@ cc_w:           ld (hl),d
                 dec hl
                 ld (hl),e
                 jp host_call
-                IF DEFINED V4
-cc_e:           ld hl,OVE_CURCMD
-                call call_ove
-                jp host_call
-                ENDIF
 cc_12:          ld hl,(ARGS+2)          ; SO_CURSOR_SET: 0..3
                 ld a,h
                 or a
