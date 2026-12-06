@@ -33,7 +33,10 @@ xw_n:           djnz xw_l
                 ret
 
 ; A = caracter (0-127) -> HL = su entrada en font4 (avance y 8 filas)
-ue_fp:          ld l,a
+ue_fp:          cp 137                  ; font4 solo lleva los caracteres 0-136 (los demas de gen_font4.py estan en blanco): el resto, el 0 (sin avance)
+                jr c,ufp_c
+                xor a
+ufp_c:          ld l,a
                 ld h,0
                 ld e,a
                 ld d,h
@@ -56,4 +59,4 @@ ove_vwidth:     call ue_width
                 ld l,e
                 ret
 
-font4:          incbin "font4.bin"      ; V4/TOOLS/gen_font4.py: 128 caracteres x (avance + 8 filas)
+font4:          incbin "font4e.bin"     ; V4/TOOLS/gen_font4.py: caracteres 0-136 x (avance + 8 filas); del 137 al 255 font4.bin solo tiene entradas vacias (liberan 1.071 B del overlay E)

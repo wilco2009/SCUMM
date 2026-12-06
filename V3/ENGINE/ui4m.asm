@@ -17,6 +17,9 @@ mm_yt           equ UIV+60              ; linea de la primera fila
 mm_xps          equ UIV+61              ; palabra: xpos (pantalla de SCUMM)
 mm_hc           equ UIV+63              ; hv_cam (byte bajo) con el que se dibujo
 mm_pend         equ UIV+44              ; 1: hay que dibujar el mensaje en cuanto la sala se haya recompuesto (ove_msgtick). En UIV (persistente): en UEV+41 lo pisaba el byte alto de WSNF (walk.asm: nextFacing es un angulo, 256-359 = 1 al andar) y el ultimo mensaje se repintaba solo
+mm_ol           equ UIV+45              ; palabra: ov_left con el que se coloco el mensaje (el texto va anclado a la sala: viaja con la imagen al hacer scroll, no se redibuja entero)
+mm_wl           equ UIV+47              ; ventana de bytes (0-31) en la que mt_draw pinta: todo (0-31) al dibujar el mensaje, y solo las columnas que entran al cambiar hv_cam
+mm_wh           equ UIV+48
 mm_cw           equ UEV+11              ; palabra: curw (tm_wrap)
 mm_ls           equ UEV+13              ; palabra: lastspace
 mm_pos          equ UEV+15              ; palabra: puntero en PGBUF
@@ -79,6 +82,7 @@ ove_msg:        call ove_msgclr         ; (la pagina anterior sale)
                 add hl,hl
                 ex de,hl
                 ld hl,(ov_left)
+                ld (mm_ol),hl
                 or a
                 sbc hl,de
                 ld (mm_k),hl
@@ -208,6 +212,10 @@ ove_msgtick:    ld a,(mm_pend)
                 ret nz                  ; aun hay columnas sucias
                 xor a
                 ld (mm_pend),a
+mv_f:           xor a                   ; dibujo completo: ventana de 0 a 31
+                ld (mm_wl),a
+                ld a,31
+                ld (mm_wh),a
                 jr mt_d
 mt_v:           ld a,(mm_vis)
                 or a
@@ -216,6 +224,30 @@ mt_v:           ld a,(mm_vis)
                 ld hl,mm_hc
                 cp (hl)
                 ret z
+                sub (hl)                ; columnas que ha corrido la camara del hardware (con signo): el mensaje ya viaja con la imagen, solo falta lo que entra
+                ld c,a                  ; (a la derecha, hv_cam sube: los ultimos d bytes; a la izquierda, los primeros)
+                add a,a
+                sbc a,a
+                ld b,a                  ; B = $FF si baja
+                xor c
+                sub b                   ; |d|
+                cp 33
+                jr c,mv_a
+                ld a,32
+mv_a:           ld d,a
+                ld a,31
+                bit 7,b
+                jr z,mv_r
+                ld a,d
+                dec a
+                ld (mm_wh),a
+                xor a
+                ld (mm_wl),a
+                jr mt_d
+mv_r:           ld (mm_wh),a
+                ld a,32
+                sub d
+                ld (mm_wl),a
 mt_d:           push ix
                 push iy
                 ld a,(hv_cam)
@@ -227,7 +259,7 @@ mt_d:           push ix
                 add hl,hl
                 add hl,hl
                 ex de,hl
-                ld hl,(ov_left)
+                ld hl,(mm_ol)
                 or a
                 sbc hl,de
                 ld (mm_k),hl
@@ -619,7 +651,18 @@ tdr_r2:          ld c,a                  ; C = byte derecho
                 jr tdr_l1
 tdr_l0:          xor a
 tdr_l1:          ld b,a                  ; B = byte izquierdo
-                call tm_union           ; (primero: tm_strip destruye B y C)
+                call tm_union           ; (primero: tm_strip destruye B y C; el rectangulo es el del mensaje entero)
+                ld a,(mm_wl)            ; solo la franja que cae en la ventana de dibujo
+                cp b
+                jr c,tdr_w1
+                ld b,a
+tdr_w1:          ld a,(mm_wh)
+                cp c
+                jr nc,tdr_w2
+                ld c,a
+tdr_w2:          ld a,c
+                cp b
+                jr c,tdr_nx             ; esta linea no toca la ventana
                 call tm_strip           ; la franja negra de esta linea (B..C)
                 ld a,(mm_lnl)
                 or a
@@ -630,8 +673,20 @@ tdr_ch:          ld a,(hl)
                 inc hl
                 push hl
                 push bc
+                push af
+                call mt_adv
+                ld c,a
+                call mt_out
+                jr nc,tdr_cc
+                ld hl,(ue_x)            ; fuera de la ventana: solo se avanza
+                ld b,0
+                add hl,bc
+                ld (ue_x),hl
+                pop af
+                jr tdr_cn
+tdr_cc:          pop af
                 call mt_char
-                pop bc
+tdr_cn:          pop bc
                 pop hl
                 djnz tdr_ch
                 jr tdr_nx
@@ -657,6 +712,26 @@ tdr_np:          ld (mm_pos),hl
                 ld a,255
 tdr_yo:          ld (mm_yp),a
                 jp tdr_line
+
+; (ue_x) -> C si el caracter no toca la ventana [mm_wl, mm_wh]: u = (x + 32) / 8 (con 4 bytes de margen por la izquierda, mas que el avance y los desplazamientos de cualquier glifo)
+; tiene que caer entre wl y wh + 5 (uno de margen por la derecha); conserva BC
+mt_out:         ld hl,(ue_x)
+                ld de,32
+                add hl,de
+                srl h
+                rr l
+                srl h
+                rr l
+                srl h
+                rr l
+                ld a,l
+                ld hl,mm_wl
+                cp (hl)
+                ret c
+                ld a,(mm_wh)
+                add a,5
+                cp l
+                ret
 
 ; B = byte izquierdo, C = byte derecho: ue_rows lineas desde ue_y (ue_rb) a cero en el bitmap y la tinta (ue_att) en el atributo
 tm_strip:       ld hl,(ue_rb)
