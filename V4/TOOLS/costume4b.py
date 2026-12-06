@@ -30,6 +30,10 @@ LIMIT = 6100
 
 # Trajes con cuerpos pegados al fondo (gfx_patch.py): por traje, la y (relativa al actor, como gy de los fotogramas) bajo la que se quitan las celdas: solo quedan las que
 # EMPIEZAN por encima (las cabezas, que siguen siendo sprites). Piratas importantes de la sala $1C (traje 24: tres miembros, 79 celdas, mas de los 78 sprites)
+# Trajes de mas de 63 celdas por fotograma (H4, V4/PLAN_M3.md, decision del usuario 2026-12-06): se empaquetan a una escala menor (costume2.SCALE4) para que quepan en los 63 sprites
+# (celdas por fotograma al mayor: 83 = 110 -> 50, 107 = 72 -> 44, 113 = 70 -> 42, 116 = 173 -> 51).
+SCALE_COST = {83: (5, 8), 107: (3, 4), 113: (3, 4), 116: (1, 2)}
+
 CUT_Y = {24: -33}       # 3 filas de celdas (sombrero y cara): las cabezas se animan al hablar, asi que no se pueden dejar quietas, pero 4 filas con Guybrush delante pasaban de 12 por linea
 
 
@@ -269,14 +273,17 @@ def main():
         data = ix.resource('costume', cid)
         if not data or (only and cid not in only):
             continue
+        C2.SCALE4 = SCALE_COST.get(cid, (1, 1))
         try:
             cost = C.load_costume(data)
             cost.cid = cid
             groups, pools, dirb, poses, frames, cell_at, plist = pack(cost, by.get(cid, {}), walk)
         except Exception as e:
             print('%4d  ERROR %s: %s' % (cid, type(e).__name__, e))
+            C2.SCALE4 = (1, 1)
             continue
         bad = verify(cost, groups, pools, dirb, poses)
+        C2.SCALE4 = (1, 1)
         gb, pb = sum(len(b) for _, b in groups), sum(len(b) for b in pools)
         ncell = sum(len(p) for p in plist)
         tot[0] += gb

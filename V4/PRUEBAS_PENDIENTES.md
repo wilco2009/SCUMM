@@ -22,6 +22,17 @@ Forzar una sala sin jugar: ayuda de depuracion de sala (`DBG_ROOM`, POKE de la d
 
 (vacio por ahora; mover aqui las filas con la fecha de la prueba)
 
+## M3-8, H4: trajes grandes escalados (2026-12-06; hay que rehacer los trajes: `compila_scumm.bat` solo los rehace si falta `V4\preview_hr4\cost4`; ya estan regenerados 83, 107, 113 y 116)
+
+| # | Traje | Escala | Cuando | Como probarlo | Bien / mal |
+|---|-------|--------|--------|---------------|------------|
+| 5 | 83: primer plano de Guybrush (cara y brazos) | 5/8 (110 -> 50 celdas) | PARTIDA LARGA | Llegar a la escena de `script-104` (Guybrush en primer plano arrastrandose) | Bien: se ve la cara y los brazos, mas pequenos. Mal: no sale nada, o sale desplazado/cortado |
+| 6 | 107: catapulta con piratas | 3/4 (72 -> 44) | PARTIDA LARGA | Escena con actor 3 (`script-57`, `script-110`) | Bien: se ve la maquina entera; mal: invisible o sprites sueltos |
+| 7 | 113: fuegos artificiales del final | 3/4 (70 -> 42) | PARTIDA LARGA (final del juego) | Ver los fuegos | Bien: se ve la explosion; mal: invisible |
+| 8 | 116: calavera grande (KABOOM) | 1/2 (173 -> 51) | PARTIDA LARGA (o forzar la sala) | Ver la calavera con sombrero pirata | Bien: sale a mitad de tamano en su sitio. Mal: no sale, o descentrada |
+
+Si alguno sale mal de posicion o tamano, se cambia la escala en `SCALE_COST` de `V4/TOOLS/costume4b.py` y se borran los `COSTnnn.*` de ese traje en `preview_hr4\cost4`.
+
 ## Sin arreglo todavia (para que se sepa que se vera mal)
 - Traje 83 (Guybrush grande), 86, 59, 16, 107, 113 y 116 (KABOOM): los fotogramas de mas de 63 celdas no se dibujan (actor invisible en esa escena). Opciones y medidas en PLAN_M3 (H4 y 116). Decision pendiente.
 - Textos con otra fuente (`InitCharset`: titulos, creditos, "Meanwhile..."): salen siempre con la fuente de 6 px. Decision pendiente.
