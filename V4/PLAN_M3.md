@@ -378,3 +378,12 @@ Son fotogramas grandes de escena (no los de andar), por eso casi todos los fotog
 - B) parche de fondo como el 24 (gfx_patch.py): se pinta el fotograma entero en el bitmap de la sala; a tamano real, pero estatico (no sigue al actor ni se anima) y por sala.
 - C) sprites hasta 63 y el resto al bitmap: tamano real y sigue al actor, pero hay que borrar/repintar el fondo cada fotograma (coste en el Z80 y en el overlay D/F, que estan casi llenos).
 107 y 113 (67-71 celdas, justo por encima) se arreglarian con recortar celdas transparentes/duplicadas, sin cambiar de modelo.
+
+### M3-8: que es cada traje grande (2026-12-06; imagenes en V4/H4_trajes/trajeNN.png, 2x)
+- 83: primer plano de Guybrush (cara, pelo y brazos) colgando/arrastrandose; escena grande, 126x87 px, 3 imagenes. Sala de `script-104`.
+- 86 (actor 8, sala 53): el cuadro del retrato que se vuelve a colgar y el agujero/espejo con Guybrush; 6 imagenes de 58x56 a 76x103: es mas decorado que personaje.
+- 59 (sala 10): nubes de tormenta (2 imagenes de 122-128 x 45-55 que se alternan): decorado animado.
+- 16 (sala 37): una puerta/verja de madera con travesanos en X (2 imagenes de 90x52, espejadas): decorado.
+- 107 (actor 3): una catapulta/maquina con piratas (92-104 x 69-71): 67-71 celdas, solo 4-8 por encima del limite.
+- 113 (final): los fuegos artificiales; solo la explosion grande (74x70, 68-70 celdas) y una guirnalda pasan del limite; las otras son pequenas.
+- 116: NO es una explosion: es una calavera grande con sombrero pirata y humo/llamas azules (118x106 px, 170-173 celdas), dos imagenes espejadas.
