@@ -21,3 +21,7 @@ Forzar una sala sin jugar: ayuda de depuracion de sala (`DBG_ROOM`, POKE de la d
 ## Probado
 
 (vacio por ahora; mover aqui las filas con la fecha de la prueba)
+
+## Sin arreglo todavia (para que se sepa que se vera mal)
+- Traje 83 (Guybrush grande), 86, 59, 16, 107, 113 y 116 (KABOOM): los fotogramas de mas de 63 celdas no se dibujan (actor invisible en esa escena). Opciones y medidas en PLAN_M3 (H4 y 116). Decision pendiente.
+- Textos con otra fuente (`InitCharset`: titulos, creditos, "Meanwhile..."): salen siempre con la fuente de 6 px. Decision pendiente.

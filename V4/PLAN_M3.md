@@ -360,3 +360,21 @@ Cuenta estatica sobre 1.181 scripts / 40.109 instrucciones / 91 opcodes: todos i
 - H7: VAR_SCROLL_SCRIPT (var 27): scroll_hook residente (solo V4); se llama al final de set_camera_at y en el final normal de moveCamera si cur cambio (tras el suceso EV_CAMERA). Conserva IX (set_cam_follows lo usa despues).
 - Verificado: Indy3 identico (md5 de scumm/ovlb/ovlc/ovld); Monkey compila (residente $7EEC, B hasta $1DDA); arnes salas 53 272/272 y 33,38,85,86,39,53 216/216; mutacion en ovc7 detectada por los scripts reales de la sala 53.
 - Pruebas en placa: ver PRUEBAS_PENDIENTES.md. Pendiente de M3-8: InitCharset (decision), traje 116 (KABOOM, mitad de tamano), H4.
+
+### M3-8: H4 y 116, medida y opciones (2026-12-06, sin codigo; decision del usuario pendiente)
+Medido con las posturas que empaqueta el conversor (`costume_poses` + `cells4`; presupuesto = 63 sprites de la FPGA en total, `AC_MAXSPR`, compartidos por todos los actores de la pantalla; un fotograma que no cabe no se dibuja):
+| traje | fotogramas | > 63 celdas | celdas del mayor |
+|-------|-----------|-------------|------------------|
+| 83 (Guybrush, script-104) | 6 | **6 (todos)** | 107-110 |
+| 86 (actor 8, sala 53) | 7 | 4 | 95-101 |
+| 59 (sala 10) | 8 | 8 (todos) | 94 |
+| 16 (sala 37) | 4 | 4 (todos) | 80-84 |
+| 107 (actor 3) | 29 | 25 | 67-71 |
+| 113 (final) | 8 | 2 | 68-70 |
+| 24 (piratas sala 28) | 13 | 13 | 75-79 (ya resuelto con parche de fondo) |
+| 116 (KABOOM) | 8 | 8 (todos) | 170-173 |
+Son fotogramas grandes de escena (no los de andar), por eso casi todos los fotogramas del traje exceden. Opciones:
+- A) mitad de tamano prefabricado (la que gusto para el 116): un solo juego de celdas a escala 1/2 por fotograma; cabe el 116 (~56 celdas), y 83/86/59/16 (80-110 celdas) bajan a ~25-30. Cuesta conversor + bandera por fotograma; se ve mas pequeno.
+- B) parche de fondo como el 24 (gfx_patch.py): se pinta el fotograma entero en el bitmap de la sala; a tamano real, pero estatico (no sigue al actor ni se anima) y por sala.
+- C) sprites hasta 63 y el resto al bitmap: tamano real y sigue al actor, pero hay que borrar/repintar el fondo cada fotograma (coste en el Z80 y en el overlay D/F, que estan casi llenos).
+107 y 113 (67-71 celdas, justo por encima) se arreglarian con recortar celdas transparentes/duplicadas, sin cambiar de modelo.
