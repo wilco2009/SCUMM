@@ -1071,7 +1071,11 @@ vo_l:           ld a,(de)
                 jr z,vo_img1
                 cp 22
                 jp z,vo_img22
-                jp err_badsub           ; (el 20, nombre desde una cadena, no esta soportado: ver vmmodel3.o_verbOps)
+                IF DEFINED V4
+                cp 20
+                jp z,vo_nstr
+                ENDIF
+                jp err_badsub
 vo_col:         call rd_vb1
                 ld (ix+V_COL),c
                 jp vo_l
@@ -1141,6 +1145,12 @@ vo_name:        push ix                 ; nombre = el texto del script (pagina d
                 ld (ix+V_IMG),a
                 ld (ix+V_IMG+1),a
                 jp vo_l
+                IF DEFINED V4
+; verbOps 20 (SO_VERB_NAME_STR): el nombre es una copia de una cadena; lo hace el overlay E (ui4v.asm: OVE_VNSTR). DE = el script
+vo_nstr:        ld hl,OVE_VNSTR
+                call call_ove
+                jp vo_l
+                ENDIF
 vo_new:         ld a,(SC+0)             ; verbo nuevo: la ranura que ya tenga ese id o la primera libre
                 ld c,0
                 call verb_find

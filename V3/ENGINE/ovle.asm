@@ -56,6 +56,7 @@ ITN             equ $3000
                 jp ove_msgtick          ; OVE_MSGTICK (+48): una vez por fotograma (mensaje pendiente o camara cambiada)
                 jp ove_setpal           ; OVE_SETPAL (+51): actorOps 11 (Actor::setPalette) con la paleta del traje de v4
                 jp ove_cbm              ; OVE_CBM (+54): createBoxMatrix sin script (al cargar una partida con la matriz hecha por createBoxMatrix)
+                jp ove_vnstr            ; OVE_VNSTR (+57): verbOps 20 (nombre de verbo desde una cadena; ui4v.asm)
 
 ; displayDialog (ScummEngine::displayDialog, version >= 4): no hace nada mientras la camara se mueve: dest / 8 != cur / 8 o cur != _last (la camara
 ; de este fotograma no es la del anterior). Despues, si hay mensaje y no queda espera (TALKDLY), llama al overlay B. Al final CAMLAST = CAMCUR (el modelo
@@ -624,6 +625,7 @@ esp_ev:         srl e
                 ret
 palk:           incbin "palk.bin"       ; V4/TOOLS/gen_palk.py: el k de la paleta de cada traje (128 B)
                 include "ui4w.asm"
+                include "ui4v.asm"
                 IF PROGRAM
                 include "ovd_ui.asm"
                 include "ui4.asm"

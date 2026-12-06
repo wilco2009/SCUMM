@@ -1658,6 +1658,7 @@ class VM(GameMixin):
                     vs.type = 1
             elif k == 2:
                 vs.name = self.read_raw_string()
+                vs.pooled = False
                 vs.type = 0
                 vs.imgindex = 0
             elif k == 3:
@@ -1686,6 +1687,7 @@ class VM(GameMixin):
                 vs.color, vs.hicolor, vs.dimcolor = 2, (0 if DIS.GAME == 'monkey' else 14), 8      # script_v5.cpp: hicolor = (version == 3) ? 14 : 0
                 vs.type, vs.curmode, vs.saveid, vs.key, vs.center, vs.imgindex = 0, 0, 0, 0, 0, 0
                 vs.name = b''
+                vs.pooled = False
             elif k == 16:
                 vs.dimcolor = self.vb(P1) & 0xFF
             elif k == 17:
@@ -1694,8 +1696,22 @@ class VM(GameMixin):
                 vs.key = self.vb(P1) & 0xFF
             elif k == 19:
                 vs.center = 1
-            elif k == 20:
-                raise VMError(E_BADSUB, 'verbOps 20: nombre desde una cadena no soportado')
+            elif k == 20:                                    # SO_VERB_NAME_STR (script_v5.cpp:3237): la COPIA de la cadena (el Z80: ui4v.asm, pozo VNPOOL)
+                sid = self.vw(P1)
+                st = self.strings.get(sid) if 0 <= sid < NUM_STRINGS else None
+                if slot == 0 or not st:
+                    vs.name = b''
+                    vs.pooled = False
+                else:
+                    if not vs.pooled and sum(1 for v in self.verbs if v.pooled) >= VNN:
+                        raise VMError(E_RANGE, 'verbOps 20: pozo de nombres lleno')
+                    b = bytes(st)
+                    if b.endswith(b'\0'):
+                        b = b[:-1]
+                    vs.name = b[:VNSZ - 1] + b'\0'
+                    vs.pooled = True
+                vs.type = 0
+                vs.imgindex = 0
             elif k == 22:
                 a = self.vw(P1)
                 self.vb(P2)
@@ -3114,6 +3130,21 @@ def make_scenarios_core(world, seeds=1, rooms=None, scripts=True, objects=True):
         sc.append(('cgapdiv.s%d' % seed, gl + ['CODE 1afd00f9ff5bfd00feff1afe0007005bfe00feff00', 'FRAMES 3 1']))
         sc.append(('cgapnest.s%d' % seed, gl + ['SETVAR 250 0', 'SETVAR 251 0', 'SETVAR 252 0', 'SETVAR 253 0', 'SYNTH 198 0ac7ff1afd00010000',
                                                'CODER 48fa0000000e001afa0001000ac6ff1afb00010000' + '801afc00010000', 'FRAMES 3 2']))
+        if DIS.GAME == 'monkey':          # M3-8 (H1): verbOps 20 (nombre de verbo desde una cadena = una COPIA: la cadena cambia despues y el verbo no)
+            def _ss(sid, txt):
+                return '2701%02x' % sid + txt.encode('latin-1').hex() + '00'
+
+            def _vn(vid, sid, x, y):
+                return '7a%02x0914%02x0005%02x00%02x0006ff' % (vid, sid, x, y)
+            vcode = (_ss(24, 'Hello there') + _vn(0x65, 24, 16, 32) + _ss(24, 'Second line!') + _vn(0x66, 24, 16, 40)
+                     + _vn(0x67, 99, 16, 48)                                  # una cadena que no existe: el verbo se queda sin nombre
+                     + '7a65' + '1418' + '00' + 'ff'                          # renombrar un verbo con copia: reusa su sitio (ahora "Second line!")
+                     + _ss(24, 'Third') + '7a66' + '02' + 'Plain'.encode().hex() + '00' + 'ff'   # nombre normal (texto del script): libera su copia
+                     + _vn(0x68, 24, 16, 56) + '7a68' + '08' + 'ff'            # nuevo y borrado
+                     + _ss(24, 'A\xff\x01B') + _vn(0x69, 24, 16, 64)            # con un codigo $FF 1
+                     + _ss(24, 'x' * 60) + _vn(0x6a, 24, 16, 72)                # mas larga que el pozo: se recorta a 49 caracteres
+                     + '7a00' + '1418' + '00' + 'ff' + '00')                    # el verbo 0 (ranura 0): sin nombre
+            sc.append(('cverbstr.s%d' % seed, gl + ['CODE ' + vcode, 'FRAMES 3 2']))
         #  - cgapcam (moveCamera, sala 1, 960 de ancho): setCameraAt(100) deja el destino por debajo del minimo (moveCamera lo acota); roomOps 1 (400, 500) deja
         #    la camara por debajo del minimo (avanza de 8 en 8) y roomOps 1 (160, 200) por encima del maximo (retrocede); despues, con la camara en 400
         #    (_screenStartStrip = 30), el actor 1 en x = 316 (columna 39: t = 9, justo por debajo de _leftTrigger = 10) y actorFollowCamera(1)

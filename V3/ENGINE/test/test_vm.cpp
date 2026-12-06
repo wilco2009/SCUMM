@@ -319,6 +319,18 @@ static int slot_base_off(int st_where, int num, int page, int ptr) {
 static std::vector<uint8_t> raw_string(int page, int addr) {
   std::vector<uint8_t> out;
   if (!page) return out;
+  if (page == 0xFE) {                                       // V4: el nombre copiado de una cadena (verbOps 20) esta en RAM (el pozo VNPOOL), no en una pagina de datos
+    for (;;) {
+      uint8_t c = rd(addr++);
+      out.push_back(c);
+      if (c == 0) break;
+      if (c == 0xFF) {
+        c = rd(addr++); out.push_back(c);
+        if (c != 1 && c != 2 && c != 3 && c != 8) { out.push_back(rd(addr++)); out.push_back(rd(addr++)); }
+      }
+    }
+    return out;
+  }
   const uint8_t* p = ram[128 + page] + (addr - 0x2000);
   for (;;) {
     uint8_t c = *p++;

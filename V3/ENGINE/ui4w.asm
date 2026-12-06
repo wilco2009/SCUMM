@@ -3,8 +3,11 @@
 ;  programa) y el rectangulo de los verbos (OVE_VWIDTH, tambien en el arnes). Incluido desde ovle.asm.
 ; =====================================================================
 ; B = bytes del nombre (UIBUF) -> DE = su anchura en pixeles (suma de los avances)
-ue_width:       ld hl,UIBUF
+ue_width:       ld a,b                  ; sin bytes (un nombre vacio, p. ej. una cadena vacia de verbOps 20): anchura 0 (con B = 0 el djnz daria 256 vueltas)
+                or a
                 ld de,0
+                ret z
+                ld hl,UIBUF
 xw_l:           ld a,(hl)
                 inc hl
                 cp $FF

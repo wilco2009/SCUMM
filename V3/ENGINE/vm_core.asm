@@ -115,6 +115,12 @@ OBJOWN          equ $E5E8       ; V4: 500 B, el dueno de cada objeto en un nibbl
 RBLOB           equ $E7DC       ; V4: la sala 39 (blob de 1.992 B) necesita los 500 B que libera OBJOWN
 RB_MAX          equ 2036
 OWNSZ           equ 500         ; bytes de OBJOWN (en DATA.BIN y en las partidas)
+; V4: los nombres de verbo copiados de una cadena (verbOps 20, el menu de la pelea de insultos) viven al FINAL del hueco de RBLOB: solo la sala 39 (1.870 B)
+; llega hasta ahi y no tiene esos verbos. V_NPG = NMPOOL (pagina "no hay": map_page no hace nada) y V_NAD = la direccion de su entrada.
+NMPOOL          equ $FE
+VNN             equ 8           ; entradas
+VNSZ            equ 50          ; bytes de cada una (hasta 49 caracteres y el 0; ovb_vname recorta a 48)
+VNPOOL          equ RBLOB+RB_MAX-VNN*VNSZ
                 ELSE
 OBJOWN          equ $E5E8       ; 1000: dueno
 RBLOB           equ $E9D0       ; copia del blob de la sala (hasta RB_MAX bytes); la fase 5 lo pone con load_room_state (C)
@@ -403,6 +409,10 @@ vm_init:        ld (TOPSP),sp
                 ld (VAR_CURRENT_LIGHTS),hl
                 ld l,4
                 ld (VAR_CHARINC),hl
+                IF DEFINED V4
+                ld l,1                  ; VAR_FIXEDDISK = 1 (vars.cpp:801, version >= 4): sin esto Monkey pide cambiar de disco
+                ld (VAR_FIXEDDISK),hl
+                ENDIF
                 ld hl,160               ; game_reset: camara en el centro, sin actores, sin clases de actor
                 ld (CAMCUR),hl
                 ld (CAMDEST),hl
@@ -1280,7 +1290,12 @@ vm_err:         ld (ERR),a              ; fatal: vuelve a quien llamo a la API
                 ret
 
 ; ============================================================================================ paginas
-map_page:       jp map_page_x           ; A = pagina de datos -> ventana (bloque 1); conserva HL y DE. Programa: la cache de
+map_page:
+                IF DEFINED V4
+                cp NMPOOL               ; el nombre de un verbo copiado esta en RAM, no en una pagina de datos: la ventana se queda como esta
+                ret z
+                ENDIF
+                jp map_page_x           ; A = pagina de datos -> ventana (bloque 1); conserva HL y DE. Programa: la cache de
                                         ; dp_cache.inc; arnes (vm.asm): la pagina fisica 128 + A
 map_phys:       push bc                 ; A = pagina fisica -> bloque 1
                 ld (WINPG),a

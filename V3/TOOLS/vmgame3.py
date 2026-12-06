@@ -190,6 +190,7 @@ class Verb:
         self.imgindex = 0
         self.left = self.top = 0
         self.name = b''
+        self.pooled = False              # v4: el nombre es una copia de cadena (verbOps 20); el Z80 las guarda en VNN entradas de VNSZ bytes (vm_core.asm)
         self.length = 0                  # fase 7: columnas del texto la ultima vez que se dibujo el verbo (el rectangulo es [left, left + 8 * length))
 
 
@@ -435,6 +436,8 @@ class GameMixin:
         v[VAR_VIDEOMODE] = 13                   # setVideoModeVarToCurrentConfig: EGA, version < 6
         v[VAR_CURRENT_LIGHTS] = 3               # LIGHTMODE_actor_use_base_palette | LIGHTMODE_room_lights_on
         v[VAR_CHARINC] = 4
+        if DIS.GAME == 'monkey':
+            v[VAR_FIXEDDISK] = 1                # vars.cpp:801 (version >= 4)
         v[VAR_TALK_ACTOR] = 0                   # setTalkingActor(0)
 
     # ------------------------------------------------------------------------------------------ anfitrion
@@ -1622,6 +1625,7 @@ class GameMixin:
         vs.verbid = 0
         vs.curmode = 0
         vs.name = b''
+        vs.pooled = False
         vs.saveid = 0
         self.ev(EV_VERB, [slot, 0])
 

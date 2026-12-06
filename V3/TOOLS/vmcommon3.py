@@ -73,6 +73,8 @@ VAR_VERB_SCRIPT, VAR_SENTENCE_SCRIPT, VAR_INVENTORY_SCRIPT = 32, 33, 34
 VAR_CUTSCENE_START_SCRIPT, VAR_CUTSCENE_END_SCRIPT, VAR_CHARINC, VAR_WALKTO_OBJ = 35, 36, 37, 38
 VAR_HEAPSPACE, VAR_RESTART_KEY, VAR_PAUSE_KEY = 40, 42, 43
 VAR_MOUSE_X, VAR_MOUSE_Y, VAR_TIMER, VAR_TIMER_TOTAL, VAR_SOUNDCARD, VAR_VIDEOMODE = 44, 45, 46, 47, 48, 49
+VNN, VNSZ = 8, 50                           # v4: pozo de nombres de verbo copiados de una cadena (vm_core.asm)
+VAR_FIXEDDISK = 51                          # v4: resetScummVars lo pone a 1 (vars.cpp:801)
 VAR_CURSORSTATE, VAR_USERPUT = 52, 53        # v4 (ScummEngine_v4::setupScummVars; descumm var_names4)
 VARS_INDY3_TIMERS = (39, 40, 41)          # Indy3 PC: tres temporizadores mas (scummLoop)
 
