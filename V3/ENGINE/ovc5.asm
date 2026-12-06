@@ -1274,10 +1274,12 @@ ks_nm:          ld c,(hl)
                 jr z,ks_nn
                 push hl
                 IF DEFINED V4
+                push de                 ; E = contador: chk_obj_hl pisa DE (sin esto, tras borrar un nombre el bucle seguia 232 vueltas y leia basura: E_BADOBJ)
                 ld h,b
                 ld l,c
                 call chk_obj_hl
                 call own_get            ; (conserva DE)
+                pop de
                 ELSE
                 push de
                 ld h,b
