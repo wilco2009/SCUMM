@@ -714,7 +714,7 @@ tdr_yo:          ld (mm_yp),a
                 jp tdr_line
 
 ; (ue_x) -> C si el caracter no toca la ventana [mm_wl, mm_wh]: u = (x + 32) / 8 (con 4 bytes de margen por la izquierda, mas que el avance y los desplazamientos de cualquier glifo)
-; tiene que caer entre wl y wh + 5 (uno de margen por la derecha); conserva BC
+; tiene que caer entre wl y wh + 5 (uno de margen por la derecha); conserva BC (destruye A, DE, HL)
 mt_out:         ld hl,(ue_x)
                 ld de,32
                 add hl,de
@@ -724,13 +724,14 @@ mt_out:         ld hl,(ue_x)
                 rr l
                 srl h
                 rr l
+                ld d,l
                 ld a,l
                 ld hl,mm_wl
                 cp (hl)
                 ret c
                 ld a,(mm_wh)
                 add a,5
-                cp l
+                cp d
                 ret
 
 ; B = byte izquierdo, C = byte derecho: ue_rows lineas desde ue_y (ue_rb) a cero en el bitmap y la tinta (ue_att) en el atributo
