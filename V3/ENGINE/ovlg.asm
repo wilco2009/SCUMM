@@ -58,6 +58,8 @@ EV_PGUP         equ 8
 EV_PGDN         equ 9
                 org $0000
                 jp og_menu              ; OVG_MENU (+0): el menu de guardar y cargar (se vuelve al juego al acabar)
+                jp og_vtop              ; OVG_VTOP (+3): la linea de arriba de un verbo (ui4g.asm)
+                jp og_uenl              ; OVG_UENL (+6): salto de linea al dibujar un verbo (ui4g.asm)
 
 ; ---------------------------------------------------------------- entrada
 og_menu:        ld hl,(VARS+100)        ; VAR_MAINMENU_KEY (variable 50): 0 = el menu esta desactivado
@@ -1248,6 +1250,8 @@ t_nosave:       defb "Game not saved",0
 t_noload:       defb "Game not loaded",0
 t_help1:        defb "Q/A move  ENTER ok  SHIFT+SPC back",0
 t_help2:        defb "SHIFT 7/6 move  5/8 page  0 del",0
+                include "ui4vars.inc"
+                include "ui4g.asm"
 og_font:        incbin "font4.bin"      ; V4/TOOLS/gen_font4.py: 128 caracteres x (avance + 8 filas)
 ovg_code_end:
                 IF $ > $2000

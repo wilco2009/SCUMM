@@ -9,22 +9,12 @@
 ;  el centro de SCUMM es 160 y el de la pantalla 128, se corre 32). Incluido desde ovle.asm (solo el programa).
 ;  Atributos: la celda de 8 x 1 pixeles lleva la tinta del verbo (ega2chroma[color]) sobre papel negro; si dos verbos comparten una celda manda el ultimo.
 ; =====================================================================
-UEV             equ GW+98+120           ; variables (zona de la caminata / createBoxMatrix, que no corren a la vez que la interfaz)
-ue_x            equ UEV                 ; palabra: x de pantalla (con signo) de la siguiente letra
-ue_y            equ UEV+2               ; linea de pantalla del verbo (144-191)
-ue_att          equ UEV+3               ; atributo de la tinta
-ue_sh           equ UEV+4               ; x & 7
-ue_col          equ UEV+5               ; columna del byte de la izquierda (-1 si la letra empieza a la izquierda de la pantalla)
-ue_rows         equ UEV+6               ; lineas del verbo que se ven (<= 8)
-ue_rb           equ UEV+7               ; palabra: HR_BM + 32 * linea del verbo
-ue_n            equ UEV+9               ; bytes del nombre
-ue_ne           equ UEV+10              ; rectangulos borrados en esta pasada (7: la lista se ha desbordado: todo lo que tenga texto se repinta)
-ue_er           equ UEV+11              ; hasta 6 x (byte izquierdo, byte derecho, linea)
-ue_k            equ UEV+29              ; la ranura que se mira
-ue_sg           equ UEV+30              ; palabra: la firma
-ue_w            equ UEV+32              ; palabra: la anchura del nombre
-ue_chg          equ UEV+34              ; 7 bytes: un bit por ranura: hay que dibujarla
+                include "ui4vars.inc"   ; UEV y ue_* (las usa tambien ui4g.asm, overlay G)
 ; UIREC (5 B por ranura: x0, x1, y, firma) esta en el residente (scumm.asm, tras code_end) y UIEV (cuenta de verbos con verbOps y sus ids; 255 = todos) en los datos de encima de $8000
+
+; vtop: DE = la linea de arriba del verbo IX (ui4g.asm, overlay G: aqui no cabe; el inventario en filas de 7 lineas y las flechas)
+vtop:           ld hl,OVG_VTOP
+                jp call_ovg
 
 ove_uiredraw:   xor a
                 ld (ui_dirty),a         ; hecho (el ui_redraw de Indy3 lo ponia a 0): sin esto se redibujaba en cada fotograma
@@ -106,8 +96,8 @@ ue_want:        ld a,(ix+V_ID)
                 ret z
                 bit 1,(ix+V_FLG)
                 jr nz,xq_no             ; un verbo de imagen
-                ld l,(ix+V_TOP)
-                ld h,(ix+V_TOP+1)
+                call vtop               ; (el inventario en filas de 7 lineas)
+                ex de,hl
                 ld de,-144
                 add hl,de
                 jr nc,xq_no             ; por encima de la interfaz
@@ -227,6 +217,7 @@ ue_erase:       ld a,(iy+2)
                 ld (hl),a
                 inc hl
                 ld a,(iy+1)
+                and $1F                 ; (bits 6-7: filas de mas, ue_verb)
                 ld (hl),a
                 inc hl
                 ld a,(iy+2)
@@ -236,14 +227,23 @@ ue_erase:       ld a,(iy+2)
                 jr xe_go
 xe_ov:          ld a,7
                 ld (ue_ne),a
-xe_go:          ld a,(iy+2)             ; lineas que se ven: min(8, 192 - y)
+xe_go:          ld a,(iy+1)             ; lineas: 8 por fila (bits 6-7 de x1: filas de mas, FE 01), como mucho 192 - y
+                rlca
+                rlca
+                and 3
+                inc a
+                add a,a
+                add a,a
+                add a,a
+                ld b,a
+                ld a,(iy+2)
                 ld c,a
                 ld a,192
                 sub c
-                cp 8
-                jr c,xe_r
-                ld a,8
-xe_r:           ld b,a
+                cp b
+                jr nc,xe_r
+                ld b,a
+xe_r:
                 ld l,c                  ; HR_BM + 32 * y + x0
                 ld h,0
                 add hl,hl
@@ -257,6 +257,7 @@ xe_r:           ld b,a
                 ld d,0
                 add hl,de
                 ld a,(iy+1)             ; C = bytes
+                and $1F
                 sub (iy+0)
                 inc a
                 ld c,a
@@ -301,7 +302,8 @@ ue_pass2:       call ue_want
                 ld a,(ue_ne)
                 ld b,a
                 ld hl,ue_er
-xp2_l:          ld a,(iy+1)             ; ¿toca a lo borrado? (bytes que se pisan y menos de 8 lineas de distancia)
+xp2_l:          ld a,(iy+1)
+                and $1F                     ; ¿toca a lo borrado? (bytes que se pisan y menos de 8 lineas de distancia)
                 cp (hl)
                 jr c,xp2_n              ; x1 < x0 borrado
                 inc hl
@@ -326,11 +328,19 @@ xp2_m:          inc hl
 xp2_d:          jp ue_verb
 
 ; IX = verbo (ya sabemos que es de la interfaz), IY = su registro: lo dibuja y apunta su rectangulo (conserva IY)
-ue_verb:        push iy
+ue_verb:        xor a
+                ld (ue_w),a             ; (al acabar: los saltos de linea, FE 01)
+                push iy
                 call ue_vb2
                 pop iy
+                ld a,(ue_w)             ; las filas de mas, a los bits 6-7 del byte derecho (ue_erase borra 8 lineas por fila)
+                rrca
+                rrca
+                or (iy+1)
+                ld (iy+1),a
                 ret
-ue_vb2:         ld a,(ix+V_TOP)
+ue_vb2:         call vtop
+                ld a,e
                 sub 144
                 ld c,a
                 add a,144
@@ -395,6 +405,7 @@ xv_x:           ld a,(ix+V_ID)          ; las respuestas de un dialogo (verbos 1
                 or a
                 sbc hl,de
 xv_np:          ld (ue_x),hl
+                ld (ue_sg),hl           ; (la x de cada fila: FE 01 vuelve a ella)
                 ld de,(ue_w)            ; el rectangulo: bytes [x >> 3, (x + anchura - 1) >> 3] recortados a 0-31
                 push hl
                 add hl,de
@@ -429,7 +440,9 @@ xv_l1:          ld (iy+0),a
                 ld (iy+1),c
                 ld a,(ue_y)
                 ld (iy+2),a
-xv_dr:          ld a,(ue_n)
+xv_dr:          xor a
+                ld (ue_w),a             ; saltos de linea
+                ld a,(ue_n)
                 ld b,a
                 ld hl,UIBUF
 xv_l:           ld a,(hl)
@@ -438,10 +451,22 @@ xv_l:           ld a,(hl)
                 jr nz,xv_g
                 dec b                   ; $FF y su codigo no se dibujan
                 ret z
+                ld a,(hl)
                 inc hl
-                dec b
+                cp 1                    ; $FF 01 (FE 01 en el script): salto de linea (las flechas del inventario: 3 filas)
+                jr nz,xv_c2
+                push hl
+                push bc
+                ld hl,OVG_UENL          ; (ui4g.asm, overlay G) E = 1 si la fila ya no se ve
+                call call_ovg
+                pop bc
+                pop hl
+                dec e
+                ret z
+xv_c2:          dec b
                 jr nz,xv_l
                 ret
+
 xv_g:           push hl
                 push bc
                 call ue_char

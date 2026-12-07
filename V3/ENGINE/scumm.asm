@@ -76,6 +76,8 @@ OVE_SETSC       equ 15                  ; actorOps 17: C = escala
 OVD_SETBOX      equ 21                  ; setBox con setupActorScale: IX = actor, C = caja
 OVD_PATCH       equ 24                  ; V4: parche de fondo del .GFX (ovd_patch.asm)
 OVG_MENU        equ 0                   ; V4: entrada del overlay G (ovlg.asm): el menu de guardar y cargar
+OVG_VTOP        equ 3                   ; V4: ui4g.asm (overlay G): la linea de arriba de un verbo (el inventario de Monkey en filas de 7 lineas y sus flechas)
+OVG_UENL        equ 6                   ; V4: ui4g.asm: salto de linea (FE 01) al dibujar un verbo
 OVF_RUN         equ 0                   ; V4: entradas del overlay F (ovlf.asm): los sprites de los actores
 OVE_DD          equ 0                   ; V4: entradas del overlay E (ovle.asm): displayDialog con la espera de la camara
                 ENDIF
@@ -907,6 +909,7 @@ kbd_tab:        defb 0,'z','x','c','v'          ; $FE
 pu_cx:          defb 0                  ; 10p: pan_update: la x del cursor y la del protagonista en el fotograma anterior
 pu_ex:          defw 0
                 IF DEFINED V4
+VTH:            defw 8                  ; ui4.asm vtop -> find_verb: lineas que se pueden pulsar del verbo (24 las flechas del inventario de Monkey)
 UIEV:           defs 8                  ; cuenta de los verbOps desde el ultimo dibujo y sus ids (hasta 6; 255 = repintar todo). Es un dato: aqui (por encima de $8000) deja sitio al
                 ENDIF                   ; residente (antes iba tras UIREC, debajo de $8000)
 tables_end:

@@ -349,7 +349,12 @@ V_NAD           equ 16
 V_LEN           equ 18          ; fase 7: columnas del texto la ultima vez que se dibujo (vd_draw, overlay B): el rectangulo es [left, left + 8 * V_LEN)
 STRHEAP         equ $9B20               ; STRMAX bytes ($9B20-$9FFF; antes iba detras de VERBS, con 480 B). Hasta el bloque 5 del bitmap ($A000)
 UIBUF           equ $9A40       ; fase 7: el nombre convertido de un verbo (ovb_vname, 48 bytes) para dibujarlo (programa: ui3.asm)
+                IF DEFINED V4
+FAKESL          equ $9A70       ; V4: entre UIBUF (48 B, hasta $9A6F) y UIV. En $9AB0 su SL_PAGE (+4) caia en ui_dlg (UIV+52, ui3.asm): cada verbo dibujado lo dejaba
+                                ; distinto de 0 y los clics de la interfaz sumaban pan_px (salas con ventana movil: las flechas del inventario no respondian, 2026-12-07)
+                ELSE
 FAKESL          equ $9AB0       ; fase 7: una ranura falsa (16 bytes) para convertir el nombre de un verbo fuera de un script: solo importa SL_PAGE (ovb_vname)
+                ENDIF
 PGBUF           equ $9AC0       ; fase 7: el texto de la pagina de mensaje que escribe displayDialog (96 bytes; el programa lo pinta arriba)
 HOLE_END        equ VERBS+NVERB*VSZ     ; fin del hueco de ODIRBUF que se guarda (actores, nombres, verbos); el monton de cadenas (STRHEAP) va aparte
 ACTPAL          equ HOLE_END            ; 10n: la paleta de cada actor (Actor::_palette, GF_OLD_BUNDLE: 16 entradas), NACT x 8 bytes: el byte j lleva la entrada 2j en el

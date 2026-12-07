@@ -14,7 +14,12 @@ xw_l:           ld a,(hl)
                 jr nz,xw_c
                 dec b
                 ret z
-                inc hl
+                ld a,(hl)
+                dec a                   ; $FF 01: salto de linea: la anchura vuelve a 0 (la de la ultima fila; ScummVM se queda con la mayor, pero las flechas
+                jr nz,xw_s              ; del inventario, el unico verbo de varias filas, las tienen iguales)
+                ld d,a
+                ld e,a
+xw_s:           inc hl
                 dec b
                 jr nz,xw_l
                 ret

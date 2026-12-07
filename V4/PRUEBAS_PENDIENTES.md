@@ -45,6 +45,13 @@ Si alguno sale mal de posicion o tamano, se cambia la escala en `SCALE_COST` de 
 Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` de la SD pesa 32.285 B (llevan la tabla) y que `COST086.*` es el nuevo (sin sprites en la animacion 26).
 
 
+## Inventario en filas de 7 lineas y flechas (2026-12-07; flechas probadas en placa, frase larga pendiente)
+
+| # | Arreglo | Cuando | Como probarlo | Bien / mal |
+|---|---------|--------|---------------|------------|
+| 1 | El inventario (verbos 101-106, que el script pone en 152, 160 ... 192) se dibuja y se pulsa en 149, 156 ... 184: la sexta casilla (192) no cabia en las 192 lineas y, con 6 objetos, el script no saca las flechas (`vtop` en ui4g.asm, overlay G, OVG_VTOP) | Cuando salga una frase larga | Con 6 objetos (partida 1, sala 32) mirar la 6.a casilla; formar una frase larga ("Use ... with ...") que llegue a x=176 | Bien: se leen las 6 y la frase no estorba. Mal (el usuario cree que puede quedar feo): colas de g/j/p/q/y pisando la casilla siguiente o la frase pegada a la 1.a casilla. Alternativa del usuario si no vale: filas de 8 (5 visibles) y forzar las flechas para desplazar el inventario |
+| 2 | Flechas del inventario (verbos 107/108, 3 filas con FE 01): FE como escape (cm_run), salto de linea al dibujar, la de abajo en 168-191, se pulsan 24 lineas; FAKESL movida a $9A70 (su SL_PAGE pisaba ui_dlg y los clics de la interfaz sumaban pan_px) | PROBADO en placa 2026-12-07 | Partida 2 (7 objetos) | Funcionan con el clic nada mas cargar |
+
 ## Sin arreglo todavia (para que se sepa que se vera mal)
 - Traje 59 (nubes de tormenta, sala 10): se deja sin dibujar (decision 2026-12-06). Traje 86: las posturas 2, 3 y 4 no se dibujan (decision 2026-12-06).
 - Textos con otra fuente (`InitCharset`: titulos, creditos, "Meanwhile..."): salen siempre con la fuente de 6 px. Decision pendiente.

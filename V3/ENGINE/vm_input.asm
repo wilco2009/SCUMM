@@ -283,12 +283,22 @@ fv_l:           ld a,(ix+V_MODE)
                 ld a,(ix+V_SAVE)
                 or a
                 jr nz,fv_n
+                IF DEFINED V4
+                ld hl,OVG_VTOP          ; DE = la linea de arriba del verbo (ui4g.asm: el inventario en filas de 7 lineas y sus flechas). Solo en los clics
+                call call_ovg
+                ld hl,(MOUSEY)
+                ELSE
                 ld hl,(MOUSEY)
                 ld e,(ix+V_TOP)
                 ld d,(ix+V_TOP+1)
+                ENDIF
                 call sl16
                 jr c,fv_n               ; y < top
+                IF DEFINED V4
+                ld hl,(VTH)             ; las lineas que se pueden pulsar (vtop: 24 las flechas del inventario)
+                ELSE
                 ld hl,8
+                ENDIF
                 add hl,de
                 ex de,hl                ; DE = top + 8
                 ld hl,(MOUSEY)

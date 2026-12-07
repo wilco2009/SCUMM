@@ -289,6 +289,10 @@ cm_run:         call rd_src
                 ret z
                 cp $FF
                 jr z,cm_esc
+                IF DEFINED V4
+                cp $FE                  ; v4 (ScummVM convertMessageToString: version <= 6): $FE es un escape como $FF (las flechas del inventario: FE 01 = salto de linea)
+                jr z,cm_esc
+                ENDIF
                 cp $40
                 jr z,cm_run             ; '@' no se imprime
                 call emit_a
@@ -346,7 +350,7 @@ cm_hi:          cp 15                   ; 9, 10, 12, 13, 14: $FF, el codigo y do
                 call emit_a
                 call rd_src
                 call emit_a
-                jr cm_run
+                jp cm_run
 
 cm_verb:        ld a,b                  ; BC = verbo: el primero con ese id que no sea imagen ni guardado (el id es de un byte)
                 or a
