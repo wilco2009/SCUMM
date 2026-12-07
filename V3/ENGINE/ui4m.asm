@@ -18,7 +18,9 @@ mm_xps          equ UIV+61              ; palabra: xpos (pantalla de SCUMM)
 mm_hc           equ UIV+63              ; hv_cam (byte bajo) con el que se dibujo
 mm_ol           equ UIV+45              ; palabra: ov_left cuando llego la pagina: el texto queda fijo en la sala (se mueve con el fondo al hacer scroll). Con el
                                         ; ov_left de cada momento se quedaba fijo en la pantalla y la copia anterior, que el scroll desplaza, no se borraba: quedaba un trozo
-mm_pend         equ UIV+44              ; 1: hay que dibujar el mensaje en cuanto la sala se haya recompuesto (ove_msgtick). En UIV (persistente): en UEV+41 lo pisaba el byte alto de WSNF (walk.asm: nextFacing es un angulo, 256-359 = 1 al andar) y el ultimo mensaje se repintaba solo
+mm_clrq         equ UIV+43              ; 1: borrado pedido (ove_msgclr) que se hace en ove_msgtick si no llega antes una pagina igual
+mm_sum          equ UIV+54              ; palabra: resumen (mm_hash) de la pagina dibujada
+mm_pend         equ UIV+44             ; 1: hay que dibujar el mensaje en cuanto la sala se haya recompuesto (ove_msgtick). En UIV (persistente): en UEV+41 lo pisaba el byte alto de WSNF (walk.asm: nextFacing es un angulo, 256-359 = 1 al andar) y el ultimo mensaje se repintaba solo
 mm_cw           equ UEV+11              ; palabra: curw (tm_wrap)
 mm_ls           equ UEV+13              ; palabra: lastspace
 mm_pos          equ UEV+15              ; palabra: puntero en PGBUF
@@ -31,8 +33,16 @@ mm_xp           equ UEV+36              ; palabra: xpos (pantalla de SCUMM)
 mm_yp           equ UEV+38              ; la linea de la siguiente fila de texto
 mm_mw           equ UEV+39              ; palabra: ancho maximo
 
-; OVE_MSGCLR (+45): el mensaje desaparece
-ove_msgclr:     xor a
+; OVE_MSGCLR (+45): el mensaje desaparece. Si esta dibujado, el borrado se aplaza a ove_msgtick (final del fotograma): el mapa (sala 85) borra e
+; imprime el mismo nombre en cada fotograma, y si llega una pagina igual (ove_msg) el borrado se cancela; borrar y repintar se veia como un parpadeo
+; (ScummVM lo hace antes de volcar la pantalla; aqui se pinta en la visible)
+ove_msgclr:     ld a,(mm_vis)
+                or a
+                jr z,mm_rclr
+                ld (mm_clrq),a
+                ret
+mm_rclr:        xor a
+                ld (mm_clrq),a
                 ld (mm_pend),a
                 call tx_reset
                 ld a,(mm_vis)
@@ -58,7 +68,20 @@ tmc_y:           ld e,a
                 jp ov_mark              ; A = primera columna, B = ultima, D = primera linea, E = la siguiente a la ultima
 
 ; OVE_MSG (+42): una pagina de mensaje: PGBUF (EVARGS+8 caracteres, 96 como mucho), color CHARCOL, el que habla VAR_TALK_ACTOR
-ove_msg:        call ove_msgclr         ; (la pagina anterior sale)
+ove_msg:        call mm_hash            ; una pagina igual a la que esta dibujada (texto, posicion, color, el que habla y la camara) no se toca
+                ld a,(mm_vis)
+                or a
+                jr z,tm_new
+                ld de,(mm_sum)
+                or a
+                sbc hl,de
+                add hl,de
+                jr nz,tm_new
+                xor a
+                ld (mm_clrq),a          ; (y si se habia pedido borrarla, ya no)
+                ret
+tm_new:         ld (mm_sum),hl
+                call mm_rclr            ; (la pagina anterior sale)
                 push ix
                 push iy
                 ld hl,(ov_left)
@@ -187,7 +210,11 @@ tm_end:         pop iy
 
 ; OVE_MSGTICK (+48): una vez por fotograma. Dibuja el mensaje pendiente cuando la sala ya esta recompuesta (si no, hr_objupd borraria lo dibujado sobre las
 ; columnas marcadas) y lo dibuja otra vez si la camara del hardware ha cambiado (las columnas que entran no llevan el texto)
-ove_msgtick:    ld a,(mm_pend)
+ove_msgtick:    ld a,(mm_clrq)          ; el borrado aplazado (ove_msgclr) que no ha cancelado una pagina igual
+                or a
+                jr z,mt_p
+                call mm_rclr
+mt_p:           ld a,(mm_pend)
                 or a
                 jr z,mt_v
                 ld a,(gd_pending)
@@ -635,6 +662,72 @@ tk_n:           pop hl
                 add hl,de
                 pop bc
                 djnz tk_l
+                ret
+
+; HL = resumen de una pagina: longitud y caracteres (PGBUF), WRK0 (posicion, margen, centrado, overhead), color, el que habla, ov_left y, si es
+; overhead, la x / y del que habla (si se mueve, la pagina va a otro sitio)
+mm_hash:        ld hl,0
+                ld de,EVARGS+8
+                ld b,2
+                call mh_add
+                ld a,(EVARGS+9)
+                or a
+                ld a,96
+                jr nz,mh_n
+                ld a,(EVARGS+8)
+                cp 97
+                jr c,mh_n
+                ld a,96
+mh_n:           or a
+                jr z,mh_w
+                ld b,a
+                ld de,PGBUF
+                call mh_add
+mh_w:           ld de,WRK0
+                ld b,11
+                call mh_add
+                ld de,CHARCOL
+                ld b,1
+                call mh_add
+                ld de,VAR_TALK_ACTOR
+                ld b,2
+                call mh_add
+                ld de,ov_left
+                ld b,2
+                call mh_add
+                ld a,(WRK0+W_OVH)
+                or a
+                ret z
+                ld a,(VAR_TALK_ACTOR+1)
+                or a
+                ret nz
+                ld a,(VAR_TALK_ACTOR)
+                cp NACT
+                ret nc
+                push hl
+                push ix
+                call actor_ix
+                push ix
+                pop de
+                pop ix
+                pop hl
+                push hl
+                ld hl,A_X
+                add hl,de
+                ex de,hl
+                pop hl
+                ld b,4                  ; A_X (palabra) y A_Y (palabra)
+; HL = HL rotado un bit a la izquierda + (DE), B bytes (rotado, no desplazado: los primeros bytes no se pierden)
+mh_add:         add hl,hl
+                jr nc,mh_r
+                inc l
+mh_r:           ld a,(de)
+                add a,l
+                ld l,a
+                jr nc,mh_c
+                inc h
+mh_c:           inc de
+                djnz mh_add
                 ret
 
 tx_reset:       ld hl,TXL+1
