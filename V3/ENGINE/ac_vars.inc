@@ -81,7 +81,9 @@ aq_pat          equ aq_pal+6            ; V4: parches de fondo de la sala (ovd_p
 aq_pk           equ aq_pal+7            ; V4: 3 B: la clave del actor que se mira (traje, fotograma, contador de la animacion; ovd_act.asm -> ovd_patch)
 aq_pg           equ aq_pal+10           ; V4: 4 B: por grupo de parches, el ultimo aplicado + 1 (0 = ninguno)
 aq_scl          equ aq_pal+4            ; V4: 2 B: escala (x, y) con la que se dibuja el actor (prepareDrawActorCostume: la de la ranura con la posicion actual)
-AC4_END         equ aq_pal+14
+aq_lim          equ aq_pal+14           ; V4: sprites normales que puede usar el actor repartido (aq_spl); los demas, 63
+aq_spl          equ aq_pal+15           ; V4: 1: el primer actor de la pasada 2 se reparte entre normales (hasta aq_lim) y extra (sala 35: el trio de piratas, 47 sprites)
+AC4_END         equ aq_pal+16
                 IF AC3_END > AQ_PT
                 defb LAS_VARIABLES_DE_LOS_ACTORES_PISAN_AQ_PT
                 ENDIF

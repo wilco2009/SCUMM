@@ -129,6 +129,11 @@ ao_next:        inc b
                 ld (aq_tot),a           ; ese y todos los que van mas atras a los extra (que tienen menos prioridad que todos los normales: asi el orden de fondo se conserva)
                 ld (aq_tx),a
                 ld (aq_ovf),a
+                IF DEFINED V4
+                ld (aq_spl),a
+                ld a,AC_MAXSPR
+                ld (aq_lim),a
+                ENDIF
                 ld a,(aq_cnt)
                 ld (aq_li),a
 p1_l:           ld a,(aq_li)
@@ -145,13 +150,17 @@ p1_l:           ld a,(aq_li)
                 call aq_sel             ; NC: IY = su fotograma
                 IF DEFINED V4
                 push af                 ; los parches de fondo de la sala (V4/TOOLS/gfx_patch.py, ovd_patch.asm): despues de aq_sel, que ya ha puesto el contador de la animacion
-                call aq_patch
+                call aq_patch           ; C: el parche lleva al actor entero (grupo con el bit 7, sala 29: el humo del caldero): no se dibuja con sprites
+                pop hl                  ; (L = las banderas de aq_sel)
+                jr nc,p1_np
+                set 0,l                 ; como si aq_sel no lo dibujara (C)
+p1_np:          push hl
                 pop af
                 ENDIF
                 push af
                 call aq_aent            ; HL = su entrada de ASEL
                 pop af
-                jr c,p1_none
+                jp c,p1_none
                 push hl                 ; 10p: dx, dy, ancho y alto (celdas) del fotograma a ARECT + 4 * actor (ScummVM: _top, _bottom y los bits de uso del dibujo)
                 ld a,(aq_id)
                 add a,a
@@ -181,6 +190,10 @@ p1_l:           ld a,(aq_li)
                 ld (hl),a
                 inc hl
                 ld b,a                  ; B = sprites que pide
+                IF DEFINED V4
+                call p1_out             ; entero fuera de la ventana: no gasta sprites (sala 35: el trio, fuera de pantalla, dejaba sin sitio al pirata del loro)
+                jr c,p1_skip
+                ENDIF
                 ld a,(aq_ovf)
                 or a
                 jr nz,p1_x
@@ -193,6 +206,28 @@ p1_l:           ld a,(aq_li)
                 jr p1_next
 p1_ovf:         ld a,1
                 ld (aq_ovf),a
+                IF DEFINED V4
+                ld a,AC_MAXSPR          ; el primero que no cabe en los normales se reparte: los que quedan y el resto en los extra (que van debajo de todos
+                ld c,a                  ; los normales; el es el de mas atras de los normales). Si tampoco asi cabe, como antes (entero a los extra o nada)
+                ld a,(aq_tot)
+                neg
+                add a,c                 ; A = normales libres
+                ld c,a
+                ld a,b
+                sub c                   ; A = los que van a los extra
+                ld d,a
+                ld a,(aq_tx)
+                add a,d
+                cp AC_XMAX+1
+                jr nc,p1_x
+                ld (aq_tx),a
+                ld a,c
+                ld (aq_lim),a
+                ld a,1
+                ld (aq_spl),a
+                ld (hl),0               ; normales (repartido)
+                jr p1_next
+                ENDIF
 p1_x:           ld a,(aq_tx)
                 add a,b
                 cp AC_XMAX+1
@@ -221,6 +256,12 @@ p2_l:           call aq_aent
                 jr nz,p2_n
                 call aq_load
                 call aq_cdraw
+                IF DEFINED V4
+                xor a                   ; el repartido es el primero que se dibuja aqui (el de mas atras de los normales)
+                ld (aq_spl),a
+                ld a,AC_MAXSPR
+                ld (aq_lim),a
+                ENDIF
 p2_n:           ld a,(aq_li)
                 inc a
                 ld (aq_li),a
@@ -269,7 +310,46 @@ aq_off:         ld a,b
                 jr aq_off
 
                 IF DEFINED V4
-ar_clr:         ld hl,ARECT             ; 10p: el rectangulo de cada actor para getActorFromPos (ovb4.asm): ancho 0 (no se puede elegir) si no se dibuja
+; Carry si el fotograma IY del actor IX queda entero fuera de la ventana de 256 pixeles (x de pantalla = x - camara + dx, ancho 8 * celdas). Conserva HL y B
+p1_out:         push hl
+                ld l,(ix+A_X)
+                ld h,(ix+A_X+1)
+                ld de,(aq_cam)
+                or a
+                sbc hl,de
+                ld e,(iy+0)
+                ld d,0
+                bit 7,e
+                jr z,po_dx
+                dec d
+po_dx:          add hl,de               ; HL = x0
+                ld a,h
+                or a
+                jr z,po_in              ; 0-255: dentro
+                bit 7,h
+                jr z,po_out             ; >= 256: a la derecha
+                ld a,(iy+2)             ; x0 < 0: fuera si x0 + 8 * ancho <= 0
+                add a,a
+                add a,a
+                add a,a
+                ld e,a
+                ld d,0
+                jr nc,po_w
+                inc d
+po_w:           add hl,de
+                bit 7,h
+                jr nz,po_out
+                ld a,h
+                or l
+                jr z,po_out
+po_in:          pop hl
+                or a
+                ret
+po_out:         pop hl
+                scf
+                ret
+
+ar_clr:         ld hl,ARECT            ; 10p: el rectangulo de cada actor para getActorFromPos (ovb4.asm): ancho 0 (no se puede elegir) si no se dibuja
                 ld b,4*NACT
                 xor a
 ar_z:           ld (hl),a
@@ -463,6 +543,21 @@ aq_cdraw:       call aq_hash            ; IX = actor, IY = su fotograma, la pagi
                 ld (aq_ent),hl
                 IF NOCACHE
                 jr acc_miss
+                ENDIF
+                IF DEFINED V4
+                ld a,(aq_spl)           ; el repartido no usa la cache (su entrada solo cuenta los normales): se dibuja y la entrada queda sin valer
+                or a
+                jr z,acc_c
+                call aq_draw
+                ld hl,(aq_ent)
+                ld de,4
+                add hl,de
+                xor a
+                ld (hl),a
+                inc hl
+                ld (hl),a
+                ret
+acc_c:
                 ENDIF
                 push hl
                 ld de,4
@@ -723,6 +818,8 @@ aq_patch:       ld a,(aq_pat)
                 ld hl,OVD_PATCH
                 call call_ovd
                 pop iy
+                ld a,(aq_pk)            ; ovd_patch lo pone a 0 si la entrada del parche lleva al actor entero
+                cp 1                    ; C si es 0
                 ret
 
 ; aq_scale: la escala con la que se dibuja el actor IX -> aq_scl (x, y). Como Actor::prepareDrawActorCostume (version 4): si la caja del actor saca
@@ -995,6 +1092,11 @@ acd_dx:         add hl,de
 acd_dy:         add hl,de
                 ld (aq_ry),hl
                 ld b,(iy+4)
+                IF DEFINED V4
+                ld a,(aq_spl)           ; el repartido ya tiene sitio (pasada 1)
+                or a
+                jr nz,acd_fo
+                ENDIF
                 ld a,(aq_xm)            ; si no caben todos sus sprites no se dibuja a medias
                 or a
                 jr nz,acd_fx
@@ -2214,9 +2316,14 @@ mp_v7:          ld c,(iy+0)             ; (tira << 7) | (siguiente >> 1) = byte 
 aq_slot4:       ld a,(aq_xm)
                 or a
                 jr nz,s4_x
+                ld a,(aq_lim)
+                ld c,a
                 ld a,(aq_n)
-                cp AC_MAXSPR
+                cp c
                 jr c,s4_ok
+                ld a,(aq_spl)           ; el repartido sigue en los extra
+                or a
+                jr nz,s4_x
                 scf
                 ret
 s4_ok:          ld (2100),a

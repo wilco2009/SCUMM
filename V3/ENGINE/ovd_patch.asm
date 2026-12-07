@@ -3,7 +3,8 @@
 ;
 ;  El ROOMnn.GFX puede llevar al final parches (V4/TOOLS/gfx_patch.py): columnas de la sala con franjas de 8x1 ya compuestas con un actor que no cabe en los sprites.
 ;  +14 de la cabecera del .GFX = desplazamiento de la tabla de parches (0: no hay). Tabla: u8 n; n entradas de 7 B:
-;     traje, fotograma (255 = cualquiera), contador minimo, contador maximo (ACCNT del actor: el paso de la animacion), grupo (0-3), desplazamiento del parche (u16)
+;     traje, fotograma (255 = cualquiera), contador minimo, contador maximo (ACCNT del actor: el paso de la animacion), grupo (0-3; + 128: el parche lleva al actor
+;     entero y no se dibuja con sprites, solo en esta sala), desplazamiento del parche (u16)
 ;  Un parche: u8 columnas; por columna u8 columna de la sala, u8 primera linea, u8 lineas n, n bytes de bitmap y n de atributos. Los parches de un mismo grupo cubren
 ;  la misma region (compuesta cada uno con el fondo limpio): aplicar uno sustituye al anterior. aq_pg[grupo] guarda el ultimo aplicado + 1 para no repetirlo cada fotograma.
 ;  ovd_patch (que llama la pasada 1 de ovd_act.asm por cada actor con aq_pk = traje, fotograma, contador) copia el parche de la entrada que coincide sobre las
@@ -104,7 +105,15 @@ op_f:           inc hl
                 jr z,op_m
                 jr nc,op_n              ; contador > maximo
 op_m:           inc hl
-                ld a,(hl)               ; grupo
+                ld a,(hl)               ; grupo (bit 7: el parche lleva al actor entero, que no se dibuja con sprites: aq_pk = 0 para aq_patch de ovd_act.asm)
+                bit 7,a
+                jr z,op_g
+                and 3
+                ld e,a
+                xor a
+                ld (aq_pk),a
+                ld a,e
+op_g:
                 inc hl
                 ld e,(hl)
                 inc hl

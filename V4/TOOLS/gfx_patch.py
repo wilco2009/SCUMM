@@ -49,6 +49,11 @@ CASES = [
     dict(room=53, cost=86, x=280, y=116, elev=0, dir=2, cut=False,
          poses=[dict(frame=6, anim=26, step=0, group=0, counters=(0, 2)), dict(frame=6, anim=26, step=4, group=0, counters=(3, 5)),
                 dict(frame=6, anim=26, step=5, group=0, counters=(6, 255))]),
+    # Humo del caldero de la sala 29 (traje 76, actor 12: room-29-local-205, putActor 12 en (334, 106), elevacion en la variable 100 (5 en la partida), animateActor 6 =
+    # animacion 26, 2 pasos en bucle, 39 sprites). Con Guybrush, el actor 4 y la adivina (actor 3) pasa de 63 + 15 y la adivina no salia. Decision del usuario 2026-12-07:
+    # el humo, fijo en el fondo (paso 0). hide: grupo + 128, el motor no lo dibuja con sprites en esta sala (en las 39 y 76 el traje 76 sigue con sprites).
+    dict(room=29, cost=76, x=334, y=106, elev=5, dir=2, cut=False, hide=True,
+         poses=[dict(frame=6, anim=26, step=0, group=0, counters=(0, 255))]),
     # Traje 16 (verja de la sala 37, actores 3 y 4: room-37-local-200/201, mitades de arriba y abajo = fotogramas 6 y 7 en (376, 100)): PENDIENTE hasta que el usuario llegue a ese punto
     # del juego y vea que sale (decision 2026-12-06). Sin caso aqui no se parchea la sala 37.
 ]
@@ -231,7 +236,7 @@ def patch_room(room, gfx, gdir, png=None):
                 y0, y1 = reg[k]
                 bm, at = strips_of(img, after, k, y0, y1, b, h, cpp)
                 data += bytes([k, y0, y1 - y0 + 1]) + bm + at
-            out_entries.append((case['cost'], pose['frame'], cr[0], cr[1], pose['group'], bytes(data)))
+            out_entries.append((case['cost'], pose['frame'], cr[0], cr[1], pose['group'] | (128 if case.get('hide') else 0), bytes(data)))
             if png:
                 os.makedirs(png, exist_ok=True)
                 write_png(os.path.join(png, 'patch_room%02d_cost%d_f%d_s%d.png' % (room, case['cost'], pose['frame'], pose['step'])),
