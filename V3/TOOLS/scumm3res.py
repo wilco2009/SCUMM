@@ -416,14 +416,26 @@ class Room:
         return out
 
     def mask_planes(self):
-        """Numero de planos de mascara de la sala (1 si no hay mas)."""
-        return len(self.plane_offsets(self.image_off))
+        """Numero de planos de mascara de la sala. v3: 1 (_numZBuffer = 2). v4: _numZBuffer - 1, contado como ScummVM (ScummEngine::initRoomSubBlocks, GF_SMALL_HEADER):
+        un plano por cada enlace no nulo desde la SMAP, hasta 4, y el plano 0 es la imagen. El ultimo elemento de la cadena (enlace 0) no es un plano: antes se contaba
+        y se generaba un plano de mas con basura (la sala 10 tiene cajas con mascara 2 y un solo plano: ScummVM usa el 1). 0: la sala no tiene mascara."""
+        if not self.mtbl:
+            return 1
+        b = self.file
+        p = self.image_off
+        off = u16(b, p)
+        n = 0
+        while off and n < 4 and p + off + 2 <= len(b):
+            n += 1
+            p += off
+            off = u16(b, p)
+        return max(n - 1, 0)
 
     def room_mask(self, plane=1):
         """Mascara del plano `plane` (1..) de la sala: mask[y][strip]; ceros si el plano no existe."""
         offs = self.plane_offsets(self.image_off)
         ns = self.width // 8
-        if plane > len(offs):
+        if plane > min(len(offs), self.mask_planes()):
             return [[0] * ns for _ in range(self.height)]
         try:
             return decode_mask(self.file, offs[plane - 1], ns, self.height, self.mtbl)[0]
@@ -434,7 +446,7 @@ class Room:
         """Mascara del plano `plane` de un objeto con imagen (ver object_image); ceros si el plano no existe."""
         ns = o.width // 8
         offs = self.plane_offsets(o.obim)
-        if plane > len(offs):
+        if plane > min(len(offs), self.mask_planes()):     # los planos de un objeto son los de la sala (Gdi::getZPlanes con _numZBuffer)
             return [[0] * ns for _ in range(o.height)]
         try:
             return decode_mask(self.file, offs[plane - 1], ns, o.height, self.mtbl)[0]

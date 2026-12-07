@@ -404,3 +404,5 @@ Decision del usuario (2026-12-06): 86 = parche solo para las posturas 1, 5 y 6 d
 - **Traje 86, segunda correccion del usuario:** las tres posturas (1, 5 y 6 = pasos 0, 4 y 5) repartidas por igual en el tiempo total: contadores 0-2 (cuadro), 3-5 (agujero con Guybrush tumbado) y 6 en adelante (Guybrush de pie). 3 parches de 1.663 B; `ROOM53.GFX` 27.274 -> 32.285 B. Sustituye a lo del parrafo anterior sobre el traje 86.
 
 - **cinp37 (E 13 frente a ERR 5): era un fallo real del Z80 en Monkey** (2026-12-06). En `kill_scripts` (ovc5.asm, rama V4) `chk_obj_hl` pisaba DE, que es el contador de los 50 nombres nuevos: tras borrar un nombre de objeto (setObjectName y luego cambio de sala) el bucle daba 232 vueltas, leia basura y daba E_BADOBJ. Arreglado con push/pop de DE (solo V4). Arnes sala 37: 233/233; Indy3 identico byte a byte. En placa: cambiar de sala despues de que un script renombre un objeto de la sala (partida larga).
+
+**Decision del usuario (2026-12-06):** se mantiene la fuente de 6 px para todo; `InitCharset` (fuentes 1-4) queda descartado (revertido en 07656de).

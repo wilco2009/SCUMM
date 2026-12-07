@@ -32,11 +32,6 @@ actors_run:     ld a,(gf_have)
                 ld (aq_cnt),a
                 ld (aq_xn),a
                 ld (aq_xm),a
-                ld hl,ARECT             ; 10p: el rectangulo de cada actor para getActorFromPos (ovb4.asm): ancho 0 (no se puede elegir) si no se dibuja
-                ld b,4*NACT
-ar_z:           ld (hl),a
-                inc hl
-                djnz ar_z
                 ld a,(VAR_ROOM_RESOURCE) ; ROOMDIR +27 del RECURSO de la sala (10g-3: las pseudosalas >= 128): 1 = trajes a 3/4 (SMALL_ROOMS)
                 ld l,a
                 ld h,0
@@ -62,7 +57,7 @@ aq_h1:
                 ENDIF
                 dec a
                 ld (aq_hold),a
-                jp au_hide
+                jp au_hz
 au_run:         ld b,1                  ; actor 0 no existe
 ao_l:           push bc
                 ld a,b
@@ -117,7 +112,11 @@ ao_next:        inc b
                 jr c,ao_l
                 ld a,(aq_cnt)
                 or a
-                jp z,au_hide
+                jp z,au_hz
+                IF DEFINED V4
+                call aq_egofront        ; el protagonista, delante de los que no se le cruzan (mira los rectangulos del fotograma anterior: antes de ar_clr)
+                ENDIF
+                call ar_clr
                 xor a                   ; pasada 1, de delante a atras: cada actor elige su fotograma y se reparte: los que caben en los 63 sprites normales, y cuando uno no cabe
                 ld (aq_tot),a           ; ese y todos los que van mas atras a los extra (que tienen menos prioridad que todos los normales: asi el orden de fondo se conserva)
                 ld (aq_tx),a
@@ -238,6 +237,8 @@ p3_l:           ld a,(aq_li)
 p3_n:           ld a,(aq_li)
                 or a
                 jr nz,p3_l
+                jr au_hide
+au_hz:          call ar_clr             ; sin actores que dibujar: ninguno se puede elegir
 au_hide:        ld a,(aq_xn)            ; sprites extra en uso (POKE 2131: los que sobran dejan de mirarse)
                 ld (2131),a
                 ld a,(aq_n)             ; los sprites que sobran del fotograma anterior se apagan
@@ -254,6 +255,130 @@ aq_off:         ld a,b
                 ld (2101),a
                 inc b
                 jr aq_off
+
+ar_clr:         ld hl,ARECT             ; 10p: el rectangulo de cada actor para getActorFromPos (ovb4.asm): ancho 0 (no se puede elegir) si no se dibuja
+                ld b,4*NACT
+                xor a
+ar_z:           ld (hl),a
+                inc hl
+                djnz ar_z
+                ret
+
+                IF DEFINED V4
+; ---------------------------------------------------------------------------------------------------------------------------------
+;  El protagonista (VAR_EGO) tiene prioridad en el limite de 12 sprites por linea de la FPGA (se quedan los 12 de indice mas alto; los indices van de atras
+;  adelante): se adelanta en AL pasando a los actores de delante que no se le cruzan en x (rectangulos del fotograma anterior, ARECT, exactos: con
+;  8 pixeles de margen por lado, en la sala $1C junto al fuego Guybrush (x 484-508) se quedaba detras de los piratas de la mesa (x 376-480)), y se para detras del primero que se le cruza (o del que no tiene rectangulo), para que la profundidad entre ellos siga bien. Asi en la sala
+;  $1C pierden las lineas las cabezas de los piratas de la mesa y no Guybrush (decision del usuario 2026-12-07). Las claves y de AL dejan de estar ordenadas:
+;  despues de esto solo se usa el actor de cada lugar.
+EF_X0           equ HR_BM+$1900+80      ; (la zona de ovd_patch.asm, que no se usa hasta la pasada 1)
+EF_X1           equ EF_X0+2
+
+aq_egofront:    ld a,(VAR_EGO)
+                ld d,a
+                ld a,(aq_cnt)
+                ld b,a
+                ld c,0                  ; C = su lugar en AL
+                ld hl,AL+1
+ef_f:           ld a,(hl)
+                cp d
+                jr z,ef_got
+                inc hl
+                inc hl
+                inc c
+                djnz ef_f
+                ret                     ; no esta en la sala
+ef_got:         ld a,d
+                push bc
+                call ef_rect
+                pop bc
+                ret z                   ; no se dibujo en el fotograma anterior: el orden de siempre
+                ld (EF_X0),hl
+                ld (EF_X1),de
+ef_l:           ld a,(aq_cnt)
+                dec a
+                cp c
+                ret z                   ; ya es el de mas delante
+                ld a,c
+                call ef_al
+                inc hl
+                inc hl
+                inc hl
+                ld a,(hl)               ; el actor de delante
+                push bc
+                call ef_rect            ; HL = x0, DE = x1
+                pop bc
+                ret z
+                push de
+                ld de,(EF_X1)
+                or a
+                sbc hl,de               ; x0 de el - x1 del protagonista
+                pop de
+                bit 7,h
+                jr z,ef_sw              ; esta todo a la derecha: no se cruzan
+                ld hl,(EF_X0)
+                or a
+                sbc hl,de               ; x0 del protagonista - x1 de el
+                bit 7,h
+                ret nz                  ; se cruzan: se queda detras
+ef_sw:          ld a,c                  ; intercambia los lugares C y C + 1
+                call ef_al
+                ld d,h
+                ld e,l
+                inc de
+                inc de
+                ld b,2
+ef_s:           ld a,(de)
+                push af
+                ld a,(hl)
+                ld (de),a
+                pop af
+                ld (hl),a
+                inc hl
+                inc de
+                djnz ef_s
+                inc c
+                jr ef_l
+
+ef_al:          add a,a                 ; A = lugar -> HL = su entrada de AL
+                add a,AL mod 256
+                ld l,a
+                ld h,AL / 256
+                ret
+
+; A = actor -> HL = x0, DE = x1 de su rectangulo del fotograma anterior (ARECT: dx, dy, ancho y alto en celdas); Z si no tiene (ancho 0). Cambia BC e IX.
+ef_rect:        push af
+                call actor_ix
+                pop af
+                add a,a
+                add a,a
+                ld l,a
+                ld h,ARECT/256
+                ld e,(hl)               ; dx
+                inc hl
+                inc hl
+                ld a,(hl)               ; ancho en celdas
+                or a
+                ret z
+                add a,a
+                add a,a
+                add a,a
+                ld c,a
+                ld b,0                  ; BC = ancho en pixeles
+                ld a,e
+                add a,a
+                sbc a,a
+                ld d,a                  ; DE = dx con signo
+                ld l,(ix+A_X)
+                ld h,(ix+A_X+1)
+                add hl,de               ; HL = x0
+                push hl
+                add hl,bc
+                ex de,hl                ; DE = x1
+                pop hl
+                or 1                    ; NZ
+                ret
+                ENDIF
 
 ; ---------------------------------------------------------------------------------------------------------------------------------
 ;  Cache de firma: si un actor tiene la misma firma (camara, posicion, elevacion, fotograma del traje, sala, caja) y los mismos sprites que en el

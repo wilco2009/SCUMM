@@ -132,6 +132,8 @@ def room_mask_blob(room, plane=1):
     tabla de objetos y detras la de la sala (ROOMDIR +15 apunta a esta, 2 bytes despues). En ScummVM (Gdi::decodeMask) la mascara de un objeto dibujado sustituye a la
     de la sala bajo el, ceros incluidos: un objeto la lleva si tiene imagen y, o su mascara no es toda ceros, o cubre algo de la mascara de la sala o de la de otro
     objeto. Si no cabe en una pagina se quitan las de objeto mas grandes. None si ni la sala ni los objetos tienen mascara."""
+    if plane > room.mask_planes():                                       # v4: la sala no tiene ese plano (ScummVM: ni la sala ni sus objetos tapan con el)
+        return None
     raw = room.image()[2] if plane == 1 else room.room_mask(plane)       # v4: un blob por plano de mascara (la caja del actor elige el plano: aq_mkdec)
     h = len(raw)
     info = []

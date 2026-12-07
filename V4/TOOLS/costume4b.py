@@ -39,6 +39,9 @@ SCALE_COST = {83: (5, 8), 107: (3, 4), 113: (3, 4), 116: (1, 2)}
 NOSPR = {86: (26,)}
 
 CUT_Y = {24: -33}       # 3 filas de celdas (sombrero y cara): las cabezas se animan al hablar, asi que no se pueden dejar quietas, pero 4 filas con Guybrush delante pasaban de 12 por linea
+# Y por la izquierda (x relativa al actor, como gx): las celdas que empiezan a la izquierda tambien van al parche. Traje 24: la cabeza del pirata de azul (el de la izquierda,
+# x -64..-35) queda fija en el fondo y solo las de los otros dos (desde x -31) son sprites (decision del usuario 2026-12-07); la columna de celdas -32 ya es del de en medio.
+CUT_X = {24: -32}
 
 
 MAX_ROW = 12            # sprites por linea del hardware
@@ -82,6 +85,9 @@ def cut_cells(cid, gx, gy, cells, dyn=None):
         keep = [c for c in cells if any((gx + (c[0] & 15) * 8 + i, gy + (c[0] >> 4) * 8 + j) in dyn for i in range(8) for j in range(8))]
     else:
         keep = [c for c in cells if gy + (c[0] >> 4) * 8 < y]
+    x = CUT_X.get(cid)
+    if x is not None:
+        keep = [c for c in keep if gx + (c[0] & 15) * 8 >= x]
     rows = {}
     for c in keep:
         rows.setdefault(c[0] >> 4, []).append(c)
