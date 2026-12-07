@@ -34,6 +34,7 @@ mm_mw           equ UEV+39              ; palabra: ancho maximo
 ; OVE_MSGCLR (+45): el mensaje desaparece
 ove_msgclr:     xor a
                 ld (mm_pend),a
+                call tx_reset
                 ld a,(mm_vis)
                 or a
                 ret z
@@ -216,6 +217,7 @@ mt_d:           push ix
                 dec a
                 ld (mm_rx0),a
                 ld (mm_y0),a
+                call tx_reset           ; (las franjas tambien: tm_draw las vuelve a poner)
                 ld hl,(hv_cam)          ; x de memoria = x de SCUMM + mm_ol - 8 * hv_cam (el ov_left de cuando llego la pagina)
                 add hl,hl
                 add hl,hl
@@ -502,17 +504,22 @@ tm_rext:        ld de,(mm_lwd)
                 add hl,de
                 dec hl
                 call tm_col
+                ld b,a                  ; B = ultima columna (tm_col solo usa HL y A)
+                pop hl
+                call tm_col
+                ld c,a                  ; C = primera
                 ld hl,mm_rx1
+                ld a,b
                 cp (hl)
                 jr c,tre_1
                 ld (hl),a
-tre_1:          pop hl
-                call tm_col
-                ld hl,mm_rx0
+tre_1:          ld hl,mm_rx0
+                ld a,c
                 cp (hl)
                 jr nc,tre_2
                 ld (hl),a
-tre_2:          ld a,(ue_y)
+tre_2:          call tx_add             ; la franja de esta linea, para que los sprites no la tapen
+                ld a,(ue_y)
                 ld hl,mm_y0
                 cp (hl)
                 jr nc,tre_3
@@ -527,6 +534,118 @@ tre_3:          ld b,a
 tre_4:          ld a,1
                 ld (mm_vis),a
                 ret
+; TXL (scumm.asm): las franjas negras del mensaje, una por linea (columnas C..B de la sala, ue_rows lineas de pantalla desde ue_y). ovd_act.asm (aq_txclip) quita de la
+; mascara de cada celda de sprite los pixeles que caen en ellas: en la placa los sprites van siempre encima del bitmap, y el texto tiene que quedar delante de todo.
+; Cada cambio suma 1 a la generacion (TXL+0), que va en la firma de la cache de los actores: asi se reescriben los sprites que el texto empieza o deja de tapar.
+tx_add:         ld hl,TXL+1
+                ld a,(hl)
+                cp TXL_MAX
+                ret nc                  ; (no cabe: esa linea queda debajo de los sprites)
+                inc (hl)
+                add a,a
+                add a,a
+                ld e,a
+                ld d,0
+                inc hl
+                add hl,de
+                ld (hl),c
+                inc hl
+                ld (hl),b
+                inc hl
+                ld a,(ue_y)
+                ld (hl),a
+                inc hl
+                ld a,(ue_rows)
+                ld (hl),a
+                ld hl,TXL
+                inc (hl)
+                ret
+; OVE_TXKEEP (+60), desde hr_makecol (hm_dk, hr.asm) si hay franjas: la columna hv_w de la sala recien compuesta en HR_COLBUF / HR_CATT (indice i = linea de
+; pantalla HR_TOP + i) toma, en las lineas de las franjas que la cubren, lo que hay en pantalla: el mensaje no se borra cuando un objeto cambia de estado (las velas
+; del barco de la sala 70 lo borraban y habia que repintarlo: parpadeaba). Bajo la franja negra no se ve nada de la sala, asi que no se pierde nada. Solo columnas
+; que estan en pantalla (los bufers del scroll no llevan el mensaje: al moverse la camara ove_msgtick lo vuelve a pintar entero).
+ove_txkeep:     ld hl,(hv_w)
+                ld a,h
+                or a
+                ret nz
+                ld a,(hv_cam)
+                ld e,a
+                ld a,l
+                sub e
+                ret c
+                cp 32
+                ret nc
+                ld c,a                  ; C = columna de pantalla
+                ld a,(TXL+1)
+                ld b,a
+                ld hl,TXL+2
+tk_l:           push bc
+                push hl
+                ld a,(hv_w)
+                cp (hl)
+                jr c,tk_n               ; columna < primera de la franja
+                inc hl
+                ld e,a
+                ld a,(hl)
+                cp e
+                jr c,tk_n               ; ultima < columna
+                inc hl
+                ld e,(hl)               ; E = linea de pantalla
+                inc hl
+                ld b,(hl)               ; B = lineas (1..8)
+tk_y:           push bc
+                push de
+                ld a,e
+                sub HR_TOP
+                jr c,tk_s
+                cp 176
+                jr nc,tk_s
+                ld b,a                  ; B = indice en la columna
+                ld l,e
+                ld h,0
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                ld a,l
+                or c
+                ld l,a                  ; HL = 32 * linea + columna
+                push hl
+                ld a,h
+                add a,HR_BM>>8
+                ld h,a
+                ld a,(hl)
+                ld e,b
+                ld d,HR_COLBUF>>8
+                ld (de),a
+                pop hl
+                ld a,h
+                add a,HR_ATT>>8
+                ld h,a
+                ld a,(hl)
+                ld d,HR_CATT>>8
+                ld (de),a
+tk_s:           pop de
+                pop bc
+                inc e
+                djnz tk_y
+tk_n:           pop hl
+                ld de,4
+                add hl,de
+                pop bc
+                djnz tk_l
+                ret
+
+tx_reset:       ld hl,TXL+1
+                ld a,(hl)
+                or a
+                ret z
+                ld (hl),0
+                dec hl
+                inc (hl)
+                ret
+
 ; HL = x de la sala -> A = su columna (255 como mucho)
 tm_col:         ld a,h
                 cp 8

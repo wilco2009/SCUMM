@@ -386,9 +386,14 @@ hm_next:        ld hl,hv_j
 ; 10o: la sala a oscuras (lights): los atributos de lo que queda fuera de la linterna, a 0, antes de la capa de texto (el texto se ve, como en ScummVM)
 hm_dk:          ld a,(hv_dark)
                 or a
-                jp z,ov_apply
                 ld hl,OVC_DKMASK
-                call call_ovc
+                call nz,call_ovc
+                IF DEFINED V4
+                ld a,(TXL+1)            ; V4: hay mensaje (ui4m.asm, pintado en el bitmap): sus lineas de esta columna se quedan como estan en pantalla (si no, cada
+                or a                    ; cambio de estado de un objeto, como las velas del barco de la sala 70, lo borraba)
+                ld hl,OVE_TXKEEP
+                call nz,call_ove
+                ENDIF
                 jp ov_apply
 
 hm_zero:        ld hl,HR_COLBUF

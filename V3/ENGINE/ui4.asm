@@ -24,7 +24,7 @@ ue_k            equ UEV+29              ; la ranura que se mira
 ue_sg           equ UEV+30              ; palabra: la firma
 ue_w            equ UEV+32              ; palabra: la anchura del nombre
 ue_chg          equ UEV+34              ; 7 bytes: un bit por ranura: hay que dibujarla
-; UIREC (5 B por ranura: x0, x1, y, firma) y UIEV (cuenta de verbos con verbOps y sus ids; 255 = todos) estan en el residente (scumm.asm, tras code_end)
+; UIREC (5 B por ranura: x0, x1, y, firma) esta en el residente (scumm.asm, tras code_end) y UIEV (cuenta de verbos con verbOps y sus ids; 255 = todos) en los datos de encima de $8000
 
 ove_uiredraw:   xor a
                 ld (ui_dirty),a         ; hecho (el ui_redraw de Indy3 lo ponia a 0): sin esto se redibujaba en cada fotograma

@@ -60,7 +60,8 @@ OVE_INITACT     equ 12                  ; initActor(0) (actorOps 8)
 OVE_UITEXT      equ 24                  ; 10g-3: print en la zona de los verbos (ovd_ui.asm, en el overlay E de V4)
 OVE_SLOTSC      equ 30                  ; getScaleFromSlot (C = ranura, IX = actor) -> HL = escala
 OVE_UIBOX       equ 27                  ; drawBox en la zona de los verbos
-OVE_MSGTICK     equ 48                  ; una vez por fotograma: el mensaje pendiente o redibujado por la camara (ui4m.asm)
+OVE_TXKEEP      equ 60                  ; desde hr_makecol: la columna compuesta conserva las lineas del mensaje que hay en pantalla (ui4m.asm)
+OVE_MSGTICK     equ 48                 ; una vez por fotograma: el mensaje pendiente o redibujado por la camara (ui4m.asm)
 OVE_CBM         equ 54                  ; createBoxMatrix sin script (sl_load, ove_cbm)
 OVE_VNSTR       equ 57                  ; verbOps 20: nombre de verbo desde una cadena (ui4v.asm)
 OVE_SETPAL      equ 51                  ; actorOps 11 de v4 (ove_setpal): C entra aqui con DE = el puntero del script, IX = actor
@@ -93,6 +94,8 @@ fl_xs           equ SV+80               ; 10o: linterna: celdas de ancho y de al
 fl_ys           equ SV+81
 VSACC           equ SV+150              ; 10p: mcu.asm suma aqui (ml_acc) los VSYNC de cada lectura de $AF del handshake
 ARECT           equ $8600               ; 10p: 13 x 4 bytes: dx, dy, ancho y alto (celdas) del ultimo dibujo de cada actor (ovd_act.asm -> getActorFromPos, ovb4.asm)
+TXL             equ $9640               ; V4: franjas del mensaje (ui4m.asm tx_add -> ovd_act.asm aq_txclip, el texto delante de los sprites): u8 generacion, u8 n y n x (columna
+TXL_MAX         equ 8                   ; primera y ultima de la sala, linea de pantalla, lineas). $9640-$9661 (libre desde que OV_FLG paso a $DD00 en 10k-2)
 
                 org $4200
                 include "vm_core.asm"
@@ -665,7 +668,10 @@ evh_room:       ld b,63                 ; 10a: los sprites de los actores (0-62;
                 xor a
                 ld (2131),a             ; y los sprites extra
                 ld (aq_used),a          ; no queda ninguno encendido (au_hide no tiene nada que apagar)
-                call ov_clear           ; fase 9: el texto suelto y las cajas de la sala anterior
+                IF DEFINED V4
+                ld (TXL+1),a            ; ni franjas de mensaje (el arranque pasa por aqui antes de dibujar actores)
+                ENDIF
+                call ov_clear          ; fase 9: el texto suelto y las cajas de la sala anterior
                 ld hl,OVC_GLR           ; 10k-2: gf_load_room esta en el overlay C (los dos que lanzan EV_ROOM_LOAD ya lo tienen mapeado:
                 call call_ovc           ; call_ovc no cambia la pagina, pero vale tambien si algun dia llega sin C)
                 ld a,2                  ; los actores siguen apagados dos fotogramas: la camara del hardware aun va a su sitio
@@ -875,7 +881,6 @@ od_st:          defb 0
 code_end:
                 IF DEFINED V4
 UIREC:          defs 5*NVERB            ; M3-5 (ui4.asm): de cada ranura de verbo, el rectangulo dibujado (byte izquierdo, byte derecho, linea) y la firma de su registro
-UIEV:           defs 8                  ; cuenta de los verbOps desde el ultimo dibujo y sus ids (hasta 6; 255 = repintar todo)
                 ENDIF
                 IF $ > $8000
                 defb CODIGO_POR_ENCIMA_DE_8000
@@ -901,6 +906,9 @@ kbd_tab:        defb 0,'z','x','c','v'          ; $FE
                 defb ' ','.','m','n','b'        ; $7F
 pu_cx:          defb 0                  ; 10p: pan_update: la x del cursor y la del protagonista en el fotograma anterior
 pu_ex:          defw 0
+                IF DEFINED V4
+UIEV:           defs 8                  ; cuenta de los verbOps desde el ultimo dibujo y sus ids (hasta 6; 255 = repintar todo). Es un dato: aqui (por encima de $8000) deja sitio al
+                ENDIF                   ; residente (antes iba tras UIREC, debajo de $8000)
 tables_end:
                 IF tables_end > ARECT
                 defb LAS_TABLAS_PISAN_ARECT

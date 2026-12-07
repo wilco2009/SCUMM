@@ -32,6 +32,14 @@ actors_run:     ld a,(gf_have)
                 ld (aq_cnt),a
                 ld (aq_xn),a
                 ld (aq_xm),a
+                IF DEFINED V4
+                ELSE
+                ld hl,ARECT             ; 10p: el rectangulo de cada actor para getActorFromPos (ovb4.asm): ancho 0 (no se puede elegir) si no se dibuja
+                ld b,4*NACT             ; (V4: ar_clr, despues de aq_egofront, que mira los del fotograma anterior)
+ar_z:           ld (hl),a
+                inc hl
+                djnz ar_z
+                ENDIF
                 ld a,(VAR_ROOM_RESOURCE) ; ROOMDIR +27 del RECURSO de la sala (10g-3: las pseudosalas >= 128): 1 = trajes a 3/4 (SMALL_ROOMS)
                 ld l,a
                 ld h,0
@@ -115,8 +123,8 @@ ao_next:        inc b
                 jp z,au_hz
                 IF DEFINED V4
                 call aq_egofront        ; el protagonista, delante de los que no se le cruzan (mira los rectangulos del fotograma anterior: antes de ar_clr)
-                ENDIF
                 call ar_clr
+                ENDIF
                 xor a                   ; pasada 1, de delante a atras: cada actor elige su fotograma y se reparte: los que caben en los 63 sprites normales, y cuando uno no cabe
                 ld (aq_tot),a           ; ese y todos los que van mas atras a los extra (que tienen menos prioridad que todos los normales: asi el orden de fondo se conserva)
                 ld (aq_tx),a
@@ -237,8 +245,12 @@ p3_l:           ld a,(aq_li)
 p3_n:           ld a,(aq_li)
                 or a
                 jr nz,p3_l
+                IF DEFINED V4
                 jr au_hide
 au_hz:          call ar_clr             ; sin actores que dibujar: ninguno se puede elegir
+                ELSE
+au_hz:
+                ENDIF
 au_hide:        ld a,(aq_xn)            ; sprites extra en uso (POKE 2131: los que sobran dejan de mirarse)
                 ld (2131),a
                 ld a,(aq_n)             ; los sprites que sobran del fotograma anterior se apagan
@@ -256,6 +268,7 @@ aq_off:         ld a,b
                 inc b
                 jr aq_off
 
+                IF DEFINED V4
 ar_clr:         ld hl,ARECT             ; 10p: el rectangulo de cada actor para getActorFromPos (ovb4.asm): ancho 0 (no se puede elegir) si no se dibuja
                 ld b,4*NACT
                 xor a
@@ -264,7 +277,6 @@ ar_z:           ld (hl),a
                 djnz ar_z
                 ret
 
-                IF DEFINED V4
 ; ---------------------------------------------------------------------------------------------------------------------------------
 ;  El protagonista (VAR_EGO) tiene prioridad en el limite de 12 sprites por linea de la FPGA (se quedan los 12 de indice mas alto; los indices van de atras
 ;  adelante): se adelanta en AL pasando a los actores de delante que no se le cruzan en x (rectangulos del fotograma anterior, ARECT, exactos: con
@@ -543,6 +555,10 @@ aq_hash:        ld hl,(aq_cam)
                 call ach
                 ld a,(hv_ytop)
                 call ach
+                IF DEFINED V4
+                ld a,(TXL)              ; las franjas del mensaje (aq_txclip): si cambian, las mascaras tambien
+                call ach
+                ENDIF
                 ex de,hl
                 ret
 ach:            ld d,h                  ; HL = HL * 31 + A
@@ -1417,6 +1433,9 @@ acd_mput:       push hl
                 or a
                 call nz,aq_mask_px
                 call aq_clip
+                IF DEFINED V4
+                call aq_txclip          ; y sin los que tapa el texto de los mensajes
+                ENDIF
                 ld hl,aq_mt
                 ld de,(aq_sm)
                 ldi                     ; (10d: 8 ldi en vez de ldir)
@@ -1429,6 +1448,139 @@ acd_mput:       push hl
                 ldi
                 pop hl
                 ret
+
+                IF DEFINED V4
+; ---------------------------------------------------------------------------------------------------------------------------------
+;  El texto de los mensajes delante de los sprites: en la placa los sprites se dibujan siempre encima del bitmap, asi que la celda (aq_mt; posicion aq_cx = x de
+;  pantalla + 32, aq_cy = linea + 32) pierde los pixeles que caen en las franjas negras del mensaje (TXL: ui4m.asm tx_add; columnas de la SALA, que se pasan a pantalla
+;  con aq_cam). Las franjas son de celdas de 8 pixeles enteras, como el papel negro que pone el mensaje. Cambia AF, BC, DE y HL.
+ATX_A           equ HR_BM+$1900+96      ; (la zona de ovd_patch.asm: el parche solo se aplica en la pasada 1)
+
+aq_txclip:      ld a,(TXL+1)
+                or a
+                ret z
+                ld b,a
+                ld hl,TXL+2
+atx_l:          push bc
+                push hl
+                call atx_one
+                pop hl
+                ld de,4
+                add hl,de
+                pop bc
+                djnz atx_l
+                ret
+
+; HL = una franja: columna primera y ultima de la sala, linea de pantalla, lineas
+atx_one:        push hl
+                inc hl
+                inc hl
+                ld e,(hl)               ; linea
+                inc hl
+                ld c,(hl)               ; lineas
+                ld d,0
+                ld hl,32
+                add hl,de               ; (+ 32, como aq_cy)
+                ld a,(aq_cy)
+                ld e,a
+                or a
+                sbc hl,de               ; HL = r0: la fila de la celda donde empieza la franja (con signo)
+                ld e,c
+                ld d,0
+                ex de,hl
+                add hl,de               ; HL = r1 = r0 + lineas
+                call atx_cl
+                ld c,a                  ; C = r1 (0..8)
+                ex de,hl
+                call atx_cl
+                ld b,a                  ; B = r0 (0..8)
+                pop hl
+                ld a,c
+                sub b
+                ret z
+                ret c                   ; la franja no pasa por la celda
+                ld c,a                  ; C = filas tapadas
+                push bc
+                ld e,(hl)               ; columna primera
+                inc hl
+                ld a,(hl)               ; ultima
+                push af
+                ld l,e
+                ld h,0
+                call atx_px
+                call atx_cl
+                ld (ATX_A),a            ; a = primer pixel de la celda tapado
+                pop af
+                ld l,a
+                ld h,0
+                inc hl                  ; (la ultima 255 = fuera por la derecha: 256, sin desbordar)
+                call atx_px
+                call atx_cl             ; A = b = el siguiente al ultimo tapado
+                ld hl,ATX_A
+                cp (hl)
+                jr z,atx_no
+                jr c,atx_no
+                ld e,(hl)
+                call atx_sr
+                ld d,a                  ; $FF >> b
+                ld a,e
+                call atx_sr             ; $FF >> a
+                xor d                   ; los pixeles a..b-1 (bit 7 = el de la izquierda)
+                cpl                     ; los que se quedan
+                pop bc
+                ld e,b
+                ld d,0
+                ld hl,aq_mt
+                add hl,de
+                ld b,c
+                ld c,a
+atx_m:          ld a,(hl)
+                and c
+                ld (hl),a
+                inc hl
+                djnz atx_m
+                ret
+atx_no:         pop bc
+                ret
+
+; HL = columna de la sala -> HL = su primer pixel respecto a la celda: 8 * columna - aq_cam (x de pantalla) - (aq_cx - 32)
+atx_px:         add hl,hl
+                add hl,hl
+                add hl,hl
+                ld de,32
+                add hl,de
+                ld de,(aq_cam)
+                or a
+                sbc hl,de
+                ld de,(aq_cx)
+                or a
+                sbc hl,de
+                ret
+
+; HL (con signo) -> A = HL recortado a 0..8 (conserva HL)
+atx_cl:         bit 7,h
+                jr nz,atc_0
+                ld a,h
+                or a
+                jr nz,atc_8
+                ld a,l
+                cp 9
+                ret c
+atc_8:          ld a,8
+                ret
+atc_0:          xor a
+                ret
+
+; A = n (0..8) -> A = $FF >> n (cambia B)
+atx_sr:         ld b,a
+                ld a,$FF
+                inc b
+                dec b
+                ret z
+atx_s1:         srl a
+                djnz atx_s1
+                ret
+                ENDIF
 
 ; pone a 0 las filas de la mascara (aq_mt) cuya linea de pantalla esta fuera de [AC_YMIN, AC_YMAX); la y del sprite es aq_cy (linea + 32)
 aq_clip:        ld a,(aq_cy)
