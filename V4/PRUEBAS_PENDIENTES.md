@@ -68,3 +68,9 @@ Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` de la SD pes
 | # | Cambio | Estado | Partida | Que mirar |
 |---|---|---|---|---|
 | 1 | Sala 36 (cartel "IMPORTANT NOTICE"): el fondo blanco es un objeto y las letras, textos de la capa; al quitarse el objeto (EV_OBJSTATE, og_objst en el overlay G) se borran los textos que empiezan dentro de su rectangulo. evh_verb (lista UIEV) pasa al overlay G para dejar sitio en el residente | Sin probar en placa | Partida 1 con la carne condimentada, clic en los perros | Tras el cartel no queda ninguna letra sobre la casa. Los verbos del inventario y el resto de la interfaz siguen respondiendo |
+
+## Ego invisible al andar en la sala 36 (2026-12-09; probado en el arnes, falta placa/emulador)
+
+| # | Cambio | Estado | Partida | Que mirar |
+|---|---|---|---|---|
+| 1 | p1_out (ovd_act.asm, overlay F) recarga IX = el actor: tras aq_sel / aq_patch apuntaba a un registro de script y el ego andando se tomaba por fuera de la ventana de 256 px (no gastaba sprites ni se dibujaba) | Sin probar en placa | Partida 1 (carne condimentada), sala 36 | Andar hacia la puerta de la mansion: el ego se ve en todo el recorrido. Mirar tambien las salas 28, 35 y 29 (actores repartidos o fuera de la ventana) |

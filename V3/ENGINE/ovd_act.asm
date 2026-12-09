@@ -312,6 +312,10 @@ aq_off:         ld a,b
                 IF DEFINED V4
 ; Carry si el fotograma IY del actor IX queda entero fuera de la ventana de 256 pixeles (x de pantalla = x - camara + dx, ancho 8 * celdas). Conserva HL y B
 p1_out:         push hl
+                push bc                 ; (2026-12-09) IX = el actor otra vez: aq_sel / aq_patch lo dejan apuntando a otro sitio (un registro de script) y el ego andando se tomaba por fuera de la ventana (sala 36)
+                ld a,(aq_id)
+                call actor_ix
+                pop bc
                 ld l,(ix+A_X)
                 ld h,(ix+A_X+1)
                 ld de,(aq_cam)
