@@ -74,3 +74,8 @@ Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` de la SD pes
 | # | Cambio | Estado | Partida | Que mirar |
 |---|---|---|---|---|
 | 1 | p1_out (ovd_act.asm, overlay F) recarga IX = el actor: tras aq_sel / aq_patch apuntaba a un registro de script y el ego andando se tomaba por fuera de la ventana de 256 px (no gastaba sprites ni se dibujaba) | Sin probar en placa | Partida 1 (carne condimentada), sala 36 | Andar hacia la puerta de la mansion: el ego se ve en todo el recorrido. Mirar tambien las salas 28, 35 y 29 (actores repartidos o fuera de la ventana) |
+
+## Sala 53: vuelo del ego por el agujero (2026-12-09)
+- Traje 86, fotograma 7 (actor 8, room-53-local-213): la animacion tiene 13 pasos y el conversor solo guardaba 2 (brazos abiertos y el vacio final). Ahora `ANIM_PICK` (costume3.py) conserva el paso 0 (brazos abiertos) y el 6 (subiendo hacia el agujero, 11 sprites), elegido por el usuario. COST086 regenerado con `costume4b.py ... 86`.
+- Probar en la partida 8: tras los brazos abiertos debe verse la pose subiendo hacia el agujero hasta que el actor 8 se quita.
+- Sin diagnosticar: el resto del ego de pie que queda sin borrar (el arnes no lo reproduce).

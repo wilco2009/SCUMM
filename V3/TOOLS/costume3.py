@@ -396,6 +396,7 @@ def anim_poses(cost, frame, olddir, base, steps, last=False):
     # una sola vez (extra & 0x80 en todos sus miembros: increaseAnim de ScummVM no vuelve a start): el paso siguiente al ultimo es el
     # mismo; ScummVM se queda en el. Se guarda el ultimo paso y el blob lo marca (bit 7 de los pasos) para que el Z80 no vuelva a empezar
     once = len(seq) > 1 and st.key() == seq[-1].key()
+    full = seq
     if last and steps >= 2:
         steps = cover_steps(cost, seq, olddir, steps, once)
     if last and once and steps == 1 and len(seq) > 1:
@@ -407,6 +408,9 @@ def anim_poses(cost, frame, olddir, base, steps, last=False):
             seq = [seq[i * (len(seq) - 1) // (steps - 1)] for i in range(steps)]
         else:
             seq = [seq[i * len(seq) // steps] for i in range(steps)]
+    pick = ANIM_PICK.get((getattr(cost, 'cid', None), frame)) if D.GAME == 'monkey' else None
+    if pick and len(full) > max(pick):
+        seq = [full[i] for i in pick]                            # pasos elegidos a mano (V4/PLAN: el vuelo de la sala 53)
     out = Poses(pose_parts(cost, s, olddir) for s in seq)
     out.once = once and len(out) > 1
     return out
@@ -414,6 +418,10 @@ def anim_poses(cost, frame, olddir, base, steps, last=False):
 
 # traje -> indices (0 = primera, -1 = ultima) de los dos pasos de andar de un ciclo par, elegidos a mano (Guybrush: la 1.a y la 6.a de las 6 imagenes)
 WALK_PICK = {1: (0, -1)}
+
+# (traje, fotograma) -> pasos de la animacion que se conservan (en orden), en vez del reparto de siempre.
+# Traje 86 fotograma 7 (actor 8 de la sala 53 al volver el ego por el agujero, room-53-local-213): 13 pasos; el usuario (2026-12-09) quiere el 0 (brazos abiertos) y el 6 (subiendo hacia el agujero)
+ANIM_PICK = {(86, 7): (0, 6)}
 
 
 def best_pair(cost, seq, olddir):
