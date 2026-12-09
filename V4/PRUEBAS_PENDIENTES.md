@@ -99,3 +99,7 @@ Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` de la SD pes
 - Prueba: partida 5, elegir la respuesta y mirar el cruce de espadas (ego 17 -> 15, pirata 17 -> 14): un solo cuerpo y dos brazos por personaje.
 - Ojo: ovlf.asm (overlay F) queda justo en $1900 (limite del codigo antes de las tablas del escalado).
 
+
+## Muelle (sala $53): el barco fantasma de LeChuck no se veia (2026-12-09)
+- El script 202 lo encoge 1 por fotograma al alejarse (actorOps 17) y su fotograma (8 x 10 celdas) no cabe en el escalador (8 x 8 de origen, 30 de salida): el actor se quedaba sin dibujar. Decision del usuario: sin escalado. `ove_setsc` (ovle.asm) fuerza la escala 255 en el traje 97.
+- Prueba: partida 6 (en el muelle) o ganar a la Maestra de la Espada y volver desde el mapa: el barco cruza el mar hacia la izquierda, a tamano fijo. Ojo: con el ego y el pirata la hoja pasa a 63 sprites y el barco va a los extra; si le faltan trozos, avisar.

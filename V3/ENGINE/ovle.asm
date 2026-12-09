@@ -492,7 +492,15 @@ op_rst:         xor a
 op_t1:          defw 10000,1000,100,10
 op_t2:          defw 1000,100,10,1
 
-ove_setsc:      ld (ix+A_SCX),c
+ove_setsc:
+                IF DEFINED V4
+                ld a,(ix+A_COST)        ; el barco fantasma (traje 97, sala $53): se encoge al alejarse (actorOps 17 en cada paso del script 202) y su fotograma de 8 x 10 celdas no cabe en el
+                cp 97                   ; escalador (8 x 8 de origen, 30 de salida): no se dibujaba. Decision del usuario 2026-12-09: siempre al 100 %
+                jr nz,sst_ok
+                ld c,255
+sst_ok:
+                ENDIF
+                ld (ix+A_SCX),c
                 ld (ix+A_SCY),c
                 set 0,(ix+A_FLAGS)      ; needRedraw
                 ret
