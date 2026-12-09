@@ -69,7 +69,8 @@ aq_ctab         equ AC2_END             ; palabra (10d): la tabla de celdas del 
 aq_drc          equ AC2_END+2           ; (10d) 1: la celda va directa a los registros del sprite (sin mascara de la sala ni recorte)
 aq_osx          equ AC2_END+3           ; (2026-12-08) mk_objs: la tira y la fila de AHORA del objeto cuya mascara se aplica (drawObject x,y lo mueve; la tabla del .GFX
 aq_osy          equ AC2_END+4           ; tiene las del fichero: el bosque de la sala 58 coloca asi sus trozos, que estan todos en 0,0)
-AC3_END         equ AC2_END+5
+aq_al           equ AC2_END+5           ; V4: 2 B: el ultimo fotograma de guardia (12, 13, 17) que se vio del ego (traje 44) y del pirata (traje 87): 0, 1 (13) o 2 (17) (ovd_act.asm aq_alias)
+AC3_END         equ AC2_END+7
                 IF DEFINED V4
 AC_XMAX         equ 15                  ; V4 (formato B): los extra j = 0-14 tienen su entrada en las paginas 0-14 de la hoja del bloque 0 (las celdas empiezan en la 16); con 63 normales son 78 ranuras
                 ELSE

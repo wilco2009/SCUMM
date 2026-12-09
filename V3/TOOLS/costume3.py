@@ -428,6 +428,11 @@ FORCE_FRAMES = {44: (12, 13, 14, 15, 16, 17), 87: (12, 14, 15, 16, 17, 22, 23, 2
 # Traje 87 (pirata de la sala 49): la cabeza es el miembro 6, que solo definen los fotogramas 22-29 y PERSISTE en los demas (ScummVM guarda los miembros por actor): los fotogramas `frames` se
 # empaquetan tambien con cada cabeza (`heads`, una por pirata) con los ids base + cabeza * 8 + posicion; el motor (aq_alias) elige el id con la ultima cabeza que se vio
 HEAD_ALIAS = {87: dict(frames=(1, 2, 3, 12, 14, 15, 16, 17), heads=(22, 24, 26, 28), base=30)}
+# Los fotogramas de golpe (14, 15, 16) solo definen los miembros 2 y 4 (los brazos): el 1 (tronco y piernas) y el 3 se quedan como los dejo el ultimo de los fotogramas 12 (guardia), 13 y 17
+# (ScummVM guarda los miembros por actor). Se empaquetan tambien tras el 13 y el 17 (`priors`): ids base + prior * 3 + posicion (traje 44); en el pirata (87, solo tras el 17, con cada
+# cabeza) los ids de `ids` por cabeza * 3 + posicion (los numeros que ningun fotograma pedido usa: ovd_act.asm aq_alias)
+PRIOR_ALIAS = {44: dict(frames=(14, 15, 16), priors=(17,), base=30),
+               87: dict(frames=(14, 15, 16), priors=(17,), ids=(6, 7, 8, 9, 10, 11, 13, 18, 19, 20, 21, 62))}
 
 
 def best_pair(cost, seq, olddir):
@@ -633,6 +638,27 @@ def costume_poses(cost, cls, special, walk=4, talk_two=True, steps=2):
                     p = anim_poses(cost, f, d, st0, 2, last=True)
                     if p:
                         out[(spec['base'] + h * len(spec['frames']) + k) * 4 + d] = p
+    pa = PRIOR_ALIAS.get(getattr(cost, 'cid', None)) if D.GAME == 'monkey' else None
+    if pa:                                           # fotogramas de golpe tras el 13 / el 17 (ver PRIOR_ALIAS)
+        for d in range(4):
+            if 'ids' in pa:                          # pirata: con cada cabeza, tras el 17
+                for h, hf in enumerate(spec['heads']):
+                    st0 = base_state(cost, d).copy()
+                    if not (st0.apply(hf, d) and st0.apply(pa['priors'][0], d)):
+                        continue
+                    for k, f in enumerate(pa['frames']):
+                        p = anim_poses(cost, f, d, st0, 2, last=True)
+                        if p:
+                            out[pa['ids'][h * 3 + k] * 4 + d] = p
+            else:
+                for pi, pf in enumerate(pa['priors']):
+                    st0 = base_state(cost, d).copy()
+                    if not st0.apply(pf, d):
+                        continue
+                    for k, f in enumerate(pa['frames']):
+                        p = anim_poses(cost, f, d, st0, 2, last=True)
+                        if p:
+                            out[(pa['base'] + pi * 3 + k) * 4 + d] = p
     return out
 
 

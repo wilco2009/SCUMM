@@ -93,3 +93,9 @@ Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` de la SD pes
 - El texto de las respuestas ya no pasa de la x 16 al moverlo con el raton a la derecha: no pisa las flechas.
 - Prueba: partida 3, mover el raton a la derecha sobre la lista (el texto no debe tocar las flechas) y pulsar las flechas por cualquier parte de ellas.
 - Con 6 respuestas o menos (sin flechas, partida 9) el texto se desplaza entero por la izquierda, sin recorte (el recorte solo actua si hay flecha puesta).
+
+## Pelea de espadas: cuatro brazos (2026-12-09)
+- Los golpes 14, 15 y 16 solo definen los brazos; el tronco y las piernas se quedan como los dejo el ultimo 12 (guardia) o 17. Se empaquetaban solo sobre el reposo y salian mezclados. Ahora tambien tras el 17 (ego: ids 30-32; pirata: con cada cabeza, tabla aal_x de ovd_act.asm). El 13 no se mira (la pelea no lo usa).
+- Prueba: partida 5, elegir la respuesta y mirar el cruce de espadas (ego 17 -> 15, pirata 17 -> 14): un solo cuerpo y dos brazos por personaje.
+- Ojo: ovlf.asm (overlay F) queda justo en $1900 (limite del codigo antes de las tablas del escalado).
+

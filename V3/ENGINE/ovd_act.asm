@@ -804,17 +804,60 @@ as_none:        scf
 ; y los fotogramas de la lista (aal_t) se buscan con su cabeza: id = 30 + 8 * cabeza + posicion en la lista
 aq_alias:       ld b,a
                 ld a,(aq_cost)
+                ld hl,aq_al
+                cp 44
+                jr z,aal_a
                 cp 87
                 ld a,b
                 ret nz
+                inc hl                  ; el pirata: aq_al + 1
                 sub 22
-                jr c,aal_f
                 cp 8
-                jr nc,aal_f
-                ld a,b
+                jr nc,aal_a
+                ld a,b                  ; una cabeza (22-29): se guarda
                 ld (aq_pg+3),a
                 ret
-aal_f:          ld hl,aal_t
+; el ultimo fotograma de guardia (12 -> 0, 17 -> 1) a (HL): los golpes 14-16 llevan el tronco y las piernas del 17 (costume3.py PRIOR_ALIAS). Ego (44): ids 30-32. Pirata (87): con cada
+; cabeza, los de aal_x (cabeza * 3 + posicion). (El 13 no se mira: no lo usa la pelea de espadas)
+aal_a:          ld a,b
+                cp 12
+                ld c,0
+                jr z,aal_s
+                cp 17
+                ld c,1
+                jr nz,aal_n
+aal_s:          ld (hl),c
+aal_n:          ld a,b
+                sub 14
+                cp 3
+                jr nc,aal_f             ; no es un golpe
+                ld c,a
+                ld a,(hl)
+                or a
+                jr z,aal_f              ; tras el 12: los de siempre
+                ld a,l
+                cp (aq_al + 1) mod 256
+                jr z,aal_pv
+                ld a,c
+                add a,30
+                ret
+aal_pv:         call aal_hd             ; 2 * cabeza
+                ld e,a
+                srl a
+                add a,e                 ; 3 * cabeza
+                add a,c
+                ld e,a
+                ld d,0
+                ld hl,aal_x
+                add hl,de
+                ld a,(hl)
+                ret
+aal_x:          defb 6,7,8,9,10,11,13,18,19,20,21,62
+aal_f:          ld a,l                  ; la lista con cabeza: solo el pirata
+                cp (aq_al + 1) mod 256
+                ld a,b
+                ret nz
+                ld hl,aal_t
                 ld c,0
 aal_l:          ld a,(hl)
                 or a
@@ -825,17 +868,19 @@ aal_l:          ld a,(hl)
                 inc hl
                 inc c
                 jr aal_l
-aal_k:          ld a,(aq_pg+3)
+aal_k:          call aal_hd             ; 2 * cabeza
+                add a,a
+                add a,a                 ; 8 * cabeza
+                add a,c
+                add a,30
+                ret
+aal_hd:         ld a,(aq_pg+3)          ; A = 2 * la cabeza que se vio (0 si ninguna)
                 sub 22
                 jr c,aal_0
                 cp 8
                 jr c,aal_h
 aal_0:          xor a
-aal_h:          and $FE                 ; 2 * cabeza
-                add a,a
-                add a,a                 ; 8 * cabeza
-                add a,c
-                add a,30
+aal_h:          and $FE
                 ret
 aal_t:          defb 1,2,3,12,14,15,16,17,0
                 ENDIF
