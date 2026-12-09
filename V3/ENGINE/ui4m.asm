@@ -453,6 +453,8 @@ tdr_l1:          ld b,a                  ; B = byte izquierdo
                 or a
                 jr z,tdr_nx
                 ld b,a
+                xor a
+                ld (ue_cl),a            ; un mensaje: ue_char sin recorte (ue_cl es de las respuestas de dialogo)
                 ld hl,(mm_ln)
 tdr_ch:          ld a,(hl)
                 inc hl

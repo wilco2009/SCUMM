@@ -10,6 +10,10 @@ og_vtop:        ld e,(ix+V_TOP)
                 ld a,8
                 ld (VTH),a              ; lineas que se pueden pulsar (find_verb)
                 ld a,(ix+V_ID)
+                cp 109                  ; las flechas de las respuestas de un dialogo (109 en la 145, 110 en la 172): tambien 3 filas, se pulsan en las 24 lineas (sin mover)
+                jr z,vt_ar
+                cp 110
+                jr z,vt_ar
                 cp 107
                 jr z,vt_ar
                 cp 108
@@ -172,4 +176,21 @@ ogo_l:          ld a,(ix+OVT_LEN)
 ogo_n:          ld de,OVT_SZ
                 add ix,de
                 djnz ogo_l
+                ret
+
+; DE = x de SCUMM del texto del verbo IX -> DE = x de pantalla. Respuestas de un dialogo (120-128): x - pan_px y ue_cl = 1 (ue_char no dibuja letras a la izquierda de la 16:
+; el texto no pisa las flechas 109/110); los demas: x sin tocar y ue_cl = 0
+og_dlgx:        xor a
+                ld (ue_cl),a
+                ld a,(ix+V_ID)
+                sub 120
+                cp 9
+                ret nc
+                ld a,1
+                ld (ue_cl),a
+                ld hl,(pan_px)
+                ex de,hl
+                or a
+                sbc hl,de
+                ex de,hl
                 ret

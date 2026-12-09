@@ -14,3 +14,4 @@ ue_k            equ UEV+29              ; la ranura que se mira
 ue_sg           equ UEV+30              ; palabra: la firma
 ue_w            equ UEV+32              ; palabra: la anchura del nombre
 ue_chg          equ UEV+34              ; 7 bytes: un bit por ranura: hay que dibujarla
+ue_cl           equ UEV+41              ; 1: se dibuja una respuesta de dialogo (verbos 120-128): ue_char no dibuja letras a la izquierda de la x 16 (solo dentro de un dibujo)

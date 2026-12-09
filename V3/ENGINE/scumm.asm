@@ -80,6 +80,7 @@ OVG_VTOP        equ 3                   ; V4: ui4g.asm (overlay G): la linea de 
 OVG_VERBEV      equ 9                   ; V4: ui4g.asm: evh_verb (la lista UIEV)
 OVG_OBJST       equ 12                  ; V4: ui4g.asm: un objeto cambia de estado
 OVG_UENL        equ 6                   ; V4: ui4g.asm: salto de linea (FE 01) al dibujar un verbo
+OVG_DLGX        equ 15                  ; V4: ui4g.asm: x de pantalla de una respuesta de dialogo (y su recorte a la x 16)
 OVF_RUN         equ 0                   ; V4: entradas del overlay F (ovlf.asm): los sprites de los actores
 OVE_DD          equ 0                   ; V4: entradas del overlay E (ovle.asm): displayDialog con la espera de la camara
                 ENDIF

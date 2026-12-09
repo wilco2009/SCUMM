@@ -62,6 +62,7 @@ EV_PGDN         equ 9
                 jp og_uenl              ; OVG_UENL (+6): salto de linea al dibujar un verbo (ui4g.asm)
                 jp og_verbev            ; OVG_VERBEV (+9): evh_verb: el verbo tocado a la lista UIEV
                 jp og_objst             ; OVG_OBJST (+12): un objeto cambia de estado: sus textos de la capa salen si ya no se dibuja
+                jp og_dlgx              ; OVG_DLGX (+15): x de pantalla de una respuesta de dialogo y su recorte (ui4g.asm)
 
 ; ---------------------------------------------------------------- entrada
 og_menu:        ld hl,(VARS+100)        ; VAR_MAINMENU_KEY (variable 50): 0 = el menu esta desactivado

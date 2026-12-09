@@ -87,3 +87,8 @@ Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` de la SD pes
 ## Pelea de insultos: la réplica del pirata no salía (2026-12-09)
 - Causa: en v4 el código de mensaje `FF 07 nn` lleva el número de cadena literal (ScummVM convertStringMessage solo hace readVar en v3 y v6+); el Z80 lo leía como variable y la réplica salía vacía. Corregido en ovb4c.asm (solo compilación V4).
 - Probar en placa/emulador: partida 3 (justo antes de insultar al pirata): elige un insulto y debe salir el texto del pirata contestando.
+
+## Dialogo de la pelea: flechas de las respuestas (2026-12-09)
+- Las flechas 109/110 (mas de 6 respuestas) se pulsan ahora en todo su alto (24 lineas; antes solo las 8 de arriba).
+- El texto de las respuestas ya no pasa de la x 16 al moverlo con el raton a la derecha: no pisa las flechas.
+- Prueba: partida 3, mover el raton a la derecha sobre la lista (el texto no debe tocar las flechas) y pulsar las flechas por cualquier parte de ellas.

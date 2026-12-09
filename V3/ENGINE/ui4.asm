@@ -397,14 +397,11 @@ xv_c:           and 15
                 sbc hl,de
                 jr nc,xv_x
                 ld hl,0
-xv_x:           ld a,(ix+V_ID)          ; las respuestas de un dialogo (verbos 120-128) siguen a la ventana movil (x de SCUMM menos pan_px); el resto de la interfaz
-                sub 120                 ; (verbos, frase, inventario) es fija: x de pantalla = x de SCUMM
-                cp 9
-                jr nc,xv_np
-                ld de,(pan_px)
-                or a
-                sbc hl,de
-xv_np:          ld (ue_x),hl
+xv_x:           ex de,hl                ; las respuestas de un dialogo (verbos 120-128) siguen a la ventana movil (x de SCUMM menos pan_px) y no pasan de la x 16 (ue_cl;
+                ld hl,OVG_DLGX          ; las flechas 109/110 ocupan 0-15); el resto de la interfaz es fija: x de pantalla = x de SCUMM (ui4g.asm, overlay G: DE = x)
+                call call_ovg
+                ex de,hl
+                ld (ue_x),hl
                 ld (ue_sg),hl           ; (la x de cada fila: FE 01 vuelve a ella)
                 ld de,(ue_w)            ; el rectangulo: bytes [x >> 3, (x + anchura - 1) >> 3] recortados a 0-31
                 push hl
@@ -485,6 +482,18 @@ ue_char:        call ue_fp
                 push hl
                 pop iy                  ; IY = las 8 filas (el registro de la ranura se pierde: se vuelve a poner en ue_verb)
                 ld hl,(ue_x)
+                ld a,(ue_cl)
+                or a
+                jr z,xc_ok
+                bit 7,h                 ; respuesta de dialogo a la izquierda de la x 16: se salta (el texto no pisa las flechas)
+                jr nz,xc_n
+                ld a,h
+                or a
+                jr nz,xc_ok
+                ld a,l
+                cp 16
+                jr c,xc_n
+xc_ok:
                 ld a,h                  ; la letra se dibuja si algun pixel cae en 0-255: x de -7 a 255
                 or a
                 jr z,xc_p
