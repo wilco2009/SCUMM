@@ -62,3 +62,9 @@ Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` de la SD pes
 ## Sin arreglo todavia (para que se sepa que se vera mal)
 - Traje 59 (nubes de tormenta, sala 10): se deja sin dibujar (decision 2026-12-06). Traje 86: las posturas 2, 3 y 4 no se dibujan (decision 2026-12-06).
 - Textos con otra fuente (`InitCharset`: titulos, creditos, "Meanwhile..."): salen siempre con la fuente de 6 px. Decision pendiente.
+
+## Textos de la capa al quitarse un objeto (2026-12-09; probado en el arnes, falta placa/emulador)
+
+| # | Cambio | Estado | Partida | Que mirar |
+|---|---|---|---|---|
+| 1 | Sala 36 (cartel "IMPORTANT NOTICE"): el fondo blanco es un objeto y las letras, textos de la capa; al quitarse el objeto (EV_OBJSTATE, og_objst en el overlay G) se borran los textos que empiezan dentro de su rectangulo. evh_verb (lista UIEV) pasa al overlay G para dejar sitio en el residente | Sin probar en placa | Partida 1 con la carne condimentada, clic en los perros | Tras el cartel no queda ninguna letra sobre la casa. Los verbos del inventario y el resto de la interfaz siguen respondiendo |

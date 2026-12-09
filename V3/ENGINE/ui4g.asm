@@ -63,3 +63,113 @@ og_uenl:          ld hl,(ue_sg)
                 ld a,8
 nl_r:           ld (ue_rows),a
                 ret
+
+; evh_verb (scumm.asm): UIEV = cuenta de los verbOps desde el ultimo dibujo y sus ids (hasta 6; 255 = repintar todo). El id es EVARGS. Conserva todo menos A, HL y DE
+og_verbev:      ld hl,UIEV
+                ld a,(hl)
+                cp 6
+                jr nc,ogv_o
+                inc (hl)
+                ld e,a
+                ld d,0
+                add hl,de
+                inc hl
+                ld a,(EVARGS)
+                ld (hl),a
+                ret
+ogv_o:          ld (hl),255
+                ret
+
+; (2026-12-09) EV_OBJSTATE (EVARGS = objeto): si el objeto ya no se dibuja, los textos de la capa (txtlayer.asm) que empiezan dentro de su rectangulo se borran: ScummVM los pisa
+; al repintar la zona (el cartel de los perros de Monkey, sala 36: un objeto blanco con los textos encima; el objeto se iba y las letras se quedaban). Sus columnas quedan sucias.
+; Escribe en ov_tx / ov_ty / ov_tl (variables del texto que se anade: no corren a la vez)
+og_objst:       ld bc,(EVARGS)
+                call obj_index
+                ret nz                  ; no esta en la sala
+                dec a
+                cp 84
+                ret nc
+                ld e,a
+                push de
+                call obj_drawn
+                pop de
+                ret c                   ; sigue dibujandose
+                ld l,e
+                ld h,0
+                ld d,h
+                add hl,hl
+                add hl,de
+                add hl,hl               ; 6 * objeto
+                ld de,HR_OBJREC
+                add hl,de
+                ld e,(hl)
+                inc hl
+                ld d,(hl)
+                inc hl
+                ld a,d
+                and e
+                inc a
+                ret z                   ; sin imagen
+                ld c,(hl)               ; primera columna
+                inc hl
+                ld a,(hl)
+                add a,HR_TOP            ; primera linea de la capa
+                jr nc,ogo_t
+                ld a,255
+ogo_t:          ld (ov_ty),a
+                inc hl
+                ld a,c
+                add a,(hl)              ; columna siguiente a la ultima
+                jr nc,ogo_c
+                ld a,255
+ogo_c:          ld (ov_tx+1),a
+                ld a,c
+                ld (ov_tx),a
+                inc hl
+                ld a,(ov_ty)
+                add a,(hl)              ; linea siguiente a la ultima
+                jr nc,ogo_b
+                ld a,255
+ogo_b:          ld (ov_tl),a
+                ld ix,OV_TXT
+                ld b,OV_NT
+ogo_l:          ld a,(ix+OVT_LEN)
+                or a
+                jr z,ogo_n
+                ld l,(ix+OVT_X)
+                ld h,(ix+OVT_X+1)
+                srl h
+                rr l
+                srl h
+                rr l
+                srl h
+                rr l
+                ld a,h
+                or a
+                jr nz,ogo_n
+                ld a,l                  ; columna del texto
+                ld hl,ov_tx
+                cp (hl)
+                jr c,ogo_n
+                inc hl
+                cp (hl)
+                jr nc,ogo_n
+                ld a,(ix+OVT_Y)
+                ld hl,ov_tl
+                cp (hl)
+                jr nc,ogo_n
+                add a,8
+                ld hl,ov_ty
+                cp (hl)
+                jr c,ogo_n
+                jr z,ogo_n              ; acaba antes de la primera linea del objeto
+                ld a,(ix+OVT_LEN)       ; borrado: queda como fantasma y sus columnas, sucias
+                ld (ix+OVT_GH),a
+                ld (ix+OVT_LEN),0
+                push bc
+                call ov_ghfull
+                pop bc
+ogo_n:          ld de,OVT_SZ
+                add ix,de
+                djnz ogo_l
+                ret

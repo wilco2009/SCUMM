@@ -77,6 +77,8 @@ OVD_SETBOX      equ 21                  ; setBox con setupActorScale: IX = actor
 OVD_PATCH       equ 24                  ; V4: parche de fondo del .GFX (ovd_patch.asm)
 OVG_MENU        equ 0                   ; V4: entrada del overlay G (ovlg.asm): el menu de guardar y cargar
 OVG_VTOP        equ 3                   ; V4: ui4g.asm (overlay G): la linea de arriba de un verbo (el inventario de Monkey en filas de 7 lineas y sus flechas)
+OVG_VERBEV      equ 9                   ; V4: ui4g.asm: evh_verb (la lista UIEV)
+OVG_OBJST       equ 12                  ; V4: ui4g.asm: un objeto cambia de estado
 OVG_UENL        equ 6                   ; V4: ui4g.asm: salto de linea (FE 01) al dibujar un verbo
 OVF_RUN         equ 0                   ; V4: entradas del overlay F (ovlf.asm): los sprites de los actores
 OVE_DD          equ 0                   ; V4: entradas del overlay E (ovle.asm): displayDialog con la espera de la camara
@@ -626,7 +628,7 @@ ev_handler:     push af
                 cp EV_SOUND_QUERY
                 jr z,evh_sq
                 cp EV_OBJSTATE
-                jr z,evh_obj
+                jr z,evh_os
                 cp EV_DRAWOBJ
                 jr z,evh_draw
                 jr evh_end
@@ -641,26 +643,20 @@ evh_draw:       ld hl,(EVARGS)          ; fase 9: drawObject: el objeto pasa a l
 evh_obj:        ld a,1                  ; cambia el estado de un objeto: la sala se vuelve a componer (una vez por fotograma, gd_update)
                 ld (gd_pending),a
                 jr evh_end
+                IF DEFINED V4
+evh_os:         ld hl,OVG_OBJST         ; (2026-12-09) un objeto cambia de estado: si deja de dibujarse, los textos de la capa que tenia encima salen con el (overlay G)
+                call call_ovg
+                jr evh_obj
+                ELSE
+evh_os:         jr evh_obj
+                ENDIF
 evh_text:       call ui_text_ev
                 jr evh_end
 evh_verb:       ld a,1
                 ld (ui_dirty),a
                 IF DEFINED V4
-                ld hl,UIEV              ; M3-5: solo se repintan los verbos tocados: su id a la lista (7 o mas: todos)
-                ld a,(hl)
-                cp 6
-                jr nc,evh_vo
-                inc (hl)
-                ld e,a
-                ld d,0
-                add hl,de
-                inc hl
-                ld a,(EVARGS)
-                ld (hl),a
-                jr evh_end
-evh_vo:         ld (hl),255
-                IF 0
-                ENDIF
+                ld hl,OVG_VERBEV        ; (2026-12-09) la lista UIEV de verbos tocados, en el overlay G (hace sitio en el residente)
+                call call_ovg
                 ENDIF
                 jr evh_end
 evh_pal:        call hr_pal_apply       ; fase 8: roomOps 2 y 4
