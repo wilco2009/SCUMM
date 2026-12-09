@@ -67,7 +67,9 @@ aq_y32          equ AC2V+14             ; palabra (10d): aq_ry + HR_TOP + 32 - h
 AC2_END         equ AC2V+16
 aq_ctab         equ AC2_END             ; palabra (10d): la tabla de celdas del traje del actor que se dibuja
 aq_drc          equ AC2_END+2           ; (10d) 1: la celda va directa a los registros del sprite (sin mascara de la sala ni recorte)
-AC3_END         equ AC2_END+3
+aq_osx          equ AC2_END+3           ; (2026-12-08) mk_objs: la tira y la fila de AHORA del objeto cuya mascara se aplica (drawObject x,y lo mueve; la tabla del .GFX
+aq_osy          equ AC2_END+4           ; tiene las del fichero: el bosque de la sala 58 coloca asi sus trozos, que estan todos en 0,0)
+AC3_END         equ AC2_END+5
                 IF DEFINED V4
 AC_XMAX         equ 15                  ; V4 (formato B): los extra j = 0-14 tienen su entrada en las paginas 0-14 de la hoja del bloque 0 (las celdas empiezan en la 16); con 63 normales son 78 ranuras
                 ELSE

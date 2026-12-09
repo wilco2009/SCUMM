@@ -52,6 +52,13 @@ Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` de la SD pes
 | 1 | El inventario (verbos 101-106, que el script pone en 152, 160 ... 192) se dibuja y se pulsa en 149, 156 ... 184: la sexta casilla (192) no cabia en las 192 lineas y, con 6 objetos, el script no saca las flechas (`vtop` en ui4g.asm, overlay G, OVG_VTOP) | Cuando salga una frase larga | Con 6 objetos (partida 1, sala 32) mirar la 6.a casilla; formar una frase larga ("Use ... with ...") que llegue a x=176 | Bien: se leen las 6 y la frase no estorba. Mal (el usuario cree que puede quedar feo): colas de g/j/p/q/y pisando la casilla siguiente o la frase pegada a la 1.a casilla. Alternativa del usuario si no vale: filas de 8 (5 visibles) y forzar las flechas para desplazar el inventario |
 | 2 | Flechas del inventario (verbos 107/108, 3 filas con FE 01): FE como escape (cm_run), salto de linea al dibujar, la de abajo en 168-191, se pulsan 24 lineas; FAKESL movida a $9A70 (su SL_PAGE pisaba ui_dlg y los clics de la interfaz sumaban pan_px) | PROBADO en placa 2026-12-07 | Partida 2 (7 objetos) | Funcionan con el clic nada mas cargar |
 
+## Mascaras de objetos movidos por drawObject (2026-12-08; probado en el arnes, falta placa/emulador)
+
+| # | Arreglo | Cuando | Como probarlo | Bien / mal |
+|---|---------|--------|---------------|------------|
+| 1 | La mascara de un objeto se aplica en su posicion de ahora (OB_X, OB_Y del registro, como la imagen con hr_osync) y no en la del fichero (mk_objs, ovd_act.asm; solo V4). El bosque (sala 58, pseudosalas 204/211/212) esta hecho con trozos de 104x88 guardados todos en 0,0 que el script coloca con drawObject x,y: la mascara del trozo 27 caia sobre x 0-103 y tapaba la cabeza del ego si se dibujaba despues del 23 (al volver de otra pantalla del bosque) | AHORA | Partida 1 (sala 204): salir a la pantalla de la izquierda, volver y ponerse sobre el tocon | Bien: la cabeza del ego se ve. Mal: un cuadrado de plantas del fondo encima de la cabeza |
+| 2 | OV_ZL (los objetos de drawObject, encima de todo) lleno: guardaba el objeto 0 en vez del nuevo (ldir dejaba C a 0; ov_zpush, txtlayer.asm) | AHORA | Lo mismo: el bosque llena la lista (24) | Bien: nada raro en el bosque. Mal: objetos que se pintan en mal orden |
+
 ## Sin arreglo todavia (para que se sepa que se vera mal)
 - Traje 59 (nubes de tormenta, sala 10): se deja sin dibujar (decision 2026-12-06). Traje 86: las posturas 2, 3 y 4 no se dibujan (decision 2026-12-06).
 - Textos con otra fuente (`InitCharset`: titulos, creditos, "Meanwhile..."): salen siempre con la fuente de 6 px. Decision pendiente.

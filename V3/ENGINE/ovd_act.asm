@@ -2005,10 +2005,46 @@ mo_obj:         ld a,(hv_ndl)
                 add hl,de
                 push hl
                 pop ix                  ; IX = entrada del objeto
+                IF DEFINED V4
+                ld hl,NROBJ            ; (2026-12-08) la posicion de AHORA (OB_X, OB_Y * 8 de su registro), como la imagen (hr_osync): drawObject x,y mueve el objeto
+                cp (hl)                 ; y la tabla tiene la del fichero (sala 58, el bosque: todos sus trozos estan en 0,0; la mascara del trozo 27 tapaba la cabeza del ego)
+                jr nc,mo_tab
+                ld l,a
+                ld h,0
+                ld d,h
+                ld e,l
+                add hl,hl
+                add hl,de
+                add hl,hl
+                add hl,de
+                add hl,hl               ; 14 * objeto
+                ld de,(OBJP)
+                add hl,de
+                inc hl
+                inc hl
+                ld a,(hl)               ; OB_X (x / 8 = tira)
+                ld (aq_osx),a
+                inc hl
+                ld a,(hl)               ; OB_Y (y / 8)
+                cp 32
+                jr nc,mo_ty             ; (no cabe en un byte: la del fichero)
+                add a,a
+                add a,a
+                add a,a
+                jr mo_sy
+mo_tab:         ld a,(ix+0)
+                ld (aq_osx),a
+mo_ty:          ld a,(ix+2)
+mo_sy:          ld (aq_osy),a
+                ENDIF
                 ld a,(ix+4)
                 or (ix+5)
                 jp z,mo_nx              ; sin mascara que aplicar
-                ld a,(ix+0)
+                IF DEFINED V4
+                ld a,(aq_osx)
+                ELSE
+                ld a,(ix+0)             ; (V3: la del fichero; el overlay D no tiene sitio)
+                ENDIF
                 ld hl,aq_s0
                 sub (hl)
                 ld (aq_mt+7),a          ; tira de la ventana de su primera tira
@@ -2057,7 +2093,11 @@ mo_run:         ld hl,(aq_mt+3)
                 ld d,a                  ; filas ya hechas
                 add a,b
                 ld (aq_mt+5),a
-                ld a,(ix+2)             ; fila de la sala del tramo - fila de la sala de la ventana 0
+                IF DEFINED V4
+                ld a,(aq_osy)           ; fila de la sala del tramo - fila de la sala de la ventana 0
+                ELSE
+                ld a,(ix+2)
+                ENDIF
                 add a,d
                 ld l,a
                 ld a,0

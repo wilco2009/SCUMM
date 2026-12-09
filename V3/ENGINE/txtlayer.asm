@@ -156,8 +156,10 @@ ozp_add:        ld a,(OV_ZN)
                 jr c,ozp_p
                 ld hl,OV_ZL+1           ; lleno: se pierde el primero
                 ld de,OV_ZL
+                ld a,c                  ; (2026-12-08) el objeto: ldir deja C a 0 y se guardaba el objeto 0 en vez de este
                 ld bc,OV_ZMAX-1
                 ldir
+                ld c,a
                 ld a,OV_ZMAX-1
 ozp_p:          ld e,a
                 ld d,0
