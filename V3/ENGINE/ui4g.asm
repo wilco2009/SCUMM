@@ -178,16 +178,41 @@ ogo_n:          ld de,OVT_SZ
                 djnz ogo_l
                 ret
 
-; DE = x de SCUMM del texto del verbo IX -> DE = x de pantalla. Respuestas de un dialogo (120-128): x - pan_px y ue_cl = 1 (ue_char no dibuja letras a la izquierda de la 16:
-; el texto no pisa las flechas 109/110); los demas: x sin tocar y ue_cl = 0
+; DE = x de SCUMM del texto del verbo IX -> DE = x de pantalla. Respuestas de un dialogo (120-128): x - pan_px; y ue_cl = 1 (ue_char no dibuja letras a la izquierda de la 16: el texto
+; no pisa las flechas 109/110) solo si hay una flecha puesta (curmode 1): con 6 respuestas o menos no hay flechas y el texto se desplaza entero. Los demas: x sin tocar y ue_cl = 0
 og_dlgx:        xor a
                 ld (ue_cl),a
                 ld a,(ix+V_ID)
                 sub 120
                 cp 9
                 ret nc
-                ld a,1
-                ld (ue_cl),a
+                push bc
+                push de
+                ld hl,VERBS
+                ld de,VSZ
+                ld b,NVERB
+dl_s:           ld a,(hl)
+                cp 109
+                jr z,dl_f
+                cp 110
+                jr nz,dl_n
+dl_f:           push hl
+                inc hl
+                inc hl
+                inc hl
+                inc hl
+                inc hl
+                ld a,(hl)               ; V_MODE
+                pop hl
+                dec a
+                jr nz,dl_n
+                inc a
+                ld (ue_cl),a            ; hay una flecha puesta
+                jr dl_e
+dl_n:           add hl,de
+                djnz dl_s
+dl_e:           pop de
+                pop bc
                 ld hl,(pan_px)
                 ex de,hl
                 or a

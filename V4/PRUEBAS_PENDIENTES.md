@@ -92,3 +92,4 @@ Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` de la SD pes
 - Las flechas 109/110 (mas de 6 respuestas) se pulsan ahora en todo su alto (24 lineas; antes solo las 8 de arriba).
 - El texto de las respuestas ya no pasa de la x 16 al moverlo con el raton a la derecha: no pisa las flechas.
 - Prueba: partida 3, mover el raton a la derecha sobre la lista (el texto no debe tocar las flechas) y pulsar las flechas por cualquier parte de ellas.
+- Con 6 respuestas o menos (sin flechas, partida 9) el texto se desplaza entero por la izquierda, sin recorte (el recorte solo actua si hay flecha puesta).
