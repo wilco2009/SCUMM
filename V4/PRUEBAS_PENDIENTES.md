@@ -79,3 +79,7 @@ Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` de la SD pes
 - Traje 86, fotograma 7 (actor 8, room-53-local-213): la animacion tiene 13 pasos y el conversor solo guardaba 2 (brazos abiertos y el vacio final). Ahora `ANIM_PICK` (costume3.py) conserva el paso 0 (brazos abiertos) y el 6 (subiendo hacia el agujero, 11 sprites), elegido por el usuario. COST086 regenerado con `costume4b.py ... 86`.
 - Probar en la partida 8: tras los brazos abiertos debe verse la pose subiendo hacia el agujero hasta que el actor 8 se quita.
 - Sin diagnosticar: el resto del ego de pie que queda sin borrar (el arnes no lo reproduce).
+
+## Pelea de espadas, sala 49 ($31): cabeza del pirata (2026-12-09)
+- Traje 87: la cabeza (fotogramas 22-29) persiste en los golpes (HEAD_ALIAS en costume3.py, aq_alias en ovd_act.asm); FORCE_FRAMES empaqueta los golpes de los trajes 44 y 87.
+- Probado en emulador: la cabeza sale bien. Siguen perdiéndose algunos sprites por exceso en línea (se deja así). Pose fija/espada clavada: aparcado (copia en V4/backup-pelea-estatica/).

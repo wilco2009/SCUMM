@@ -423,6 +423,12 @@ WALK_PICK = {1: (0, -1)}
 # Traje 86 fotograma 7 (actor 8 de la sala 53 al volver el ego por el agujero, room-53-local-213): 13 pasos; el usuario (2026-12-09) quiere el 0 (brazos abiertos) y el 6 (subiendo hacia el agujero)
 ANIM_PICK = {(86, 7): (0, 6)}
 
+# Fotogramas de Monkey que se empaquetan aunque el script los pida por variable (H3 de COBERTURA_MONKEY.md): los golpes de la pelea de la sala 49 (trajes 44 y 87) y las cabezas del pirata
+FORCE_FRAMES = {44: (12, 13, 14, 15, 16, 17), 87: (12, 14, 15, 16, 17, 22, 23, 24, 25, 26, 27, 28, 29)}
+# Traje 87 (pirata de la sala 49): la cabeza es el miembro 6, que solo definen los fotogramas 22-29 y PERSISTE en los demas (ScummVM guarda los miembros por actor): los fotogramas `frames` se
+# empaquetan tambien con cada cabeza (`heads`, una por pirata) con los ids base + cabeza * 8 + posicion; el motor (aq_alias) elige el id con la ultima cabeza que se vio
+HEAD_ALIAS = {87: dict(frames=(1, 2, 3, 12, 14, 15, 16, 17), heads=(22, 24, 26, 28), base=30)}
+
 
 def best_pair(cost, seq, olddir):
     """De un ciclo de n pasos (par), la pareja (i, i + n / 2) cuyas imagenes mas se diferencian en la mitad de abajo (las piernas): un ciclo de andar de
@@ -589,6 +595,8 @@ def wanted_frames(cost, info):
     has = {a // 4 for a in range(min(cost.num_anim, 255) + 1) if a < len(cost.anim_tab) and cost.anim_tab[a]}      # fotogramas que el traje define
     cls = {f: k for f, k in cls.items() if f in has}
     ex = [f for f, n in sorted(asked.items(), key=lambda kv: (-kv[1], kv[0])) if f not in cls and f < 63 and f in has]
+    if D.GAME == 'monkey' and getattr(cost, 'cid', None) in FORCE_FRAMES:                  # H3: fotogramas que el script pide por variable y hacen falta (la pelea de la sala 49)
+        ex += [f for f in FORCE_FRAMES[cost.cid] if f in has and f not in cls and f not in ex and f < 63]
     return cls, ex
 
 
@@ -614,6 +622,17 @@ def costume_poses(cost, cls, special, walk=4, talk_two=True, steps=2):
                 p = anim_poses(cost, f, d, base, steps, last=True)
             if p:
                 out[f * 4 + d] = p
+    spec = HEAD_ALIAS.get(getattr(cost, 'cid', None)) if D.GAME == 'monkey' else None
+    if spec:                                         # fotogramas con la cabeza que persiste (ver HEAD_ALIAS): el id es base + cabeza * len(frames) + posicion; ovd_act.asm aq_alias
+        for d in range(4):
+            for h, hf in enumerate(spec['heads']):
+                st0 = base_state(cost, d).copy()
+                if not st0.apply(hf, d):
+                    continue
+                for k, f in enumerate(spec['frames']):
+                    p = anim_poses(cost, f, d, st0, 2, last=True)
+                    if p:
+                        out[(spec['base'] + h * len(spec['frames']) + k) * 4 + d] = p
     return out
 
 

@@ -707,6 +707,9 @@ as_cnt:         ld a,(ix+A_COST+1)
                 call aq_olddir
                 ld (aq_dir),a
                 ld a,(ix+A_FRAME)
+                IF DEFINED V4
+                call aq_alias           ; el pirata de la sala 49: el fotograma con la cabeza que se vio
+                ENDIF
                 call aq_find
                 jr nc,as_found
                 ld a,(ix+A_STAND)       ; el fotograma pedido no esta en el traje: el de quieto
@@ -794,6 +797,48 @@ as_md:          add a,a
                 ret
 as_none:        scf
                 ret
+
+                IF DEFINED V4
+; aq_alias: A = el fotograma del actor, (aq_cost) = su traje -> A = el fotograma que se busca. Traje 87 (pirata de la sala 49): la cabeza (fotogramas 22-29) persiste en los demas
+; fotogramas (V3/TOOLS/costume3.py HEAD_ALIAS): se guarda la ultima cabeza vista (aq_pg+3: la palabra de grupo 3, que ninguna sala con parches usa; el valor se comprueba al usarlo)
+; y los fotogramas de la lista (aal_t) se buscan con su cabeza: id = 30 + 8 * cabeza + posicion en la lista
+aq_alias:       ld b,a
+                ld a,(aq_cost)
+                cp 87
+                ld a,b
+                ret nz
+                sub 22
+                jr c,aal_f
+                cp 8
+                jr nc,aal_f
+                ld a,b
+                ld (aq_pg+3),a
+                ret
+aal_f:          ld hl,aal_t
+                ld c,0
+aal_l:          ld a,(hl)
+                or a
+                ld a,b
+                ret z                   ; no esta en la lista: el mismo
+                cp (hl)
+                jr z,aal_k
+                inc hl
+                inc c
+                jr aal_l
+aal_k:          ld a,(aq_pg+3)
+                sub 22
+                jr c,aal_0
+                cp 8
+                jr c,aal_h
+aal_0:          xor a
+aal_h:          and $FE                 ; 2 * cabeza
+                add a,a
+                add a,a                 ; 8 * cabeza
+                add a,c
+                add a,30
+                ret
+aal_t:          defb 1,2,3,12,14,15,16,17,0
+                ENDIF
 
                 IF DEFINED V4
 ; aq_patch: (V4) la clave del actor IX (traje, fotograma, contador de su animacion) a aq_pk y ovd_patch (overlay D) aplica el parche de fondo que le toque. Conserva IY
