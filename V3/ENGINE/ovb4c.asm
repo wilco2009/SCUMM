@@ -312,6 +312,15 @@ cm_esc:         call rd_src
                 ld d,a
                 bit 5,d
                 jp nz,err_range         ; 0x2000: leeria el indice del script
+                IF DEFINED V4
+                ld a,b                  ; v4: el codigo 7 lleva el NUMERO de cadena, no una variable (ScummVM convertStringMessage: solo la version 3 y la 6 o mas hacen readVar)
+                cp 7                    ; (la pelea de insultos de Monkey: las replicas del pirata salian vacias)
+                jr nz,cm_nv7
+                ld b,d
+                ld c,e
+                jr cm_n5
+cm_nv7:
+                ENDIF
                 ld a,b
                 push af
                 push hl

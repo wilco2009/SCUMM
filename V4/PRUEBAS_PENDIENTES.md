@@ -83,3 +83,7 @@ Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` de la SD pes
 ## Pelea de espadas, sala 49 ($31): cabeza del pirata (2026-12-09)
 - Traje 87: la cabeza (fotogramas 22-29) persiste en los golpes (HEAD_ALIAS en costume3.py, aq_alias en ovd_act.asm); FORCE_FRAMES empaqueta los golpes de los trajes 44 y 87.
 - Probado en emulador: la cabeza sale bien. Siguen perdiéndose algunos sprites por exceso en línea (se deja así). Pose fija/espada clavada: aparcado (copia en V4/backup-pelea-estatica/).
+
+## Pelea de insultos: la réplica del pirata no salía (2026-12-09)
+- Causa: en v4 el código de mensaje `FF 07 nn` lleva el número de cadena literal (ScummVM convertStringMessage solo hace readVar en v3 y v6+); el Z80 lo leía como variable y la réplica salía vacía. Corregido en ovb4c.asm (solo compilación V4).
+- Probar en placa/emulador: partida 3 (justo antes de insultar al pirata): elige un insulto y debe salir el texto del pirata contestando.
