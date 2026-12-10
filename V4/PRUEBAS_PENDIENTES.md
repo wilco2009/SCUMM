@@ -107,3 +107,7 @@ Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` de la SD pes
 ## Jarra de grog: +25 % de tiempo antes de fundirse (2026-12-10)
 
 El script 65 (la jarra llena de grog) empieza con `var232 = 500` y le resta 1/2/3/5 por vuelta segun la sala hasta fundirla; con la velocidad de la placa no daba tiempo a ir del tonel a la celda. `scumm4v3.py` (V3View.resource) cambia el 500 por 3000 al empaquetar. Prueba: partida 3, llenar la jarra en el tonel y llegar a la celda a fundir la cerradura; si aun falta tiempo, subir el 3000.
+
+## Sala 37 ($25): la pose de Guybrush ensenando la nota no salia (2026-12-10)
+
+Los scripts 60 y 61 (dialogos con el pirata) solo ponen el traje 68 (la nota) y su animacion si VAR_FIXEDDISK (variable 51) es distinto de 0. El arranque la pone a 1, pero las partidas guardadas con 0 (de antes de ponerla, o regrabadas desde ellas, como la 4) la traian a 0 y se saltaban la pose y el giro hacia el pirata. `ovc9.asm` (sll_done) la vuelve a poner a 1 al cargar (ScummVM la deja siempre a 1 en v4). Prueba: cargar la partida 4, primera opcion del dialogo ("The Governor's been KIDNAPPED!") y comprobar la pose de la nota tras "Take a look at this note they left." Ojo: puede cambiar otras partes de Monkey que comprobaban esa variable con una partida vieja.

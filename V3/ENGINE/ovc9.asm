@@ -856,7 +856,12 @@ sll_f:          ld e,(hl)
                 ld (ix+SL_PTR+1),h
 sll_ls:         ld a,(CUR)
                 call load_slot
-sll_done:       ld hl,3
+sll_done:
+                IF DEFINED V4
+                ld hl,1                 ; VAR_FIXEDDISK = 1 tambien al cargar (vars.cpp:801, version >= 4): las partidas guardadas con 0 (de antes de ponerlo en el arranque, o regrabadas desde ellas) saltaban en Monkey las partes de los scripts que lo comprueban (la pose de la nota en la sala 37)
+                ld (VAR_FIXEDDISK),hl
+                ENDIF
+                ld hl,3
                 ret
 sll_bad:        ld a,(sl_h)
                 call f_close
