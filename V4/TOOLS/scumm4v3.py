@@ -93,7 +93,7 @@ class V3View:
         body = b[6:]
         if kind == 'script' and i == 65 and body[76:80] == b'\xe8\x00\xf4\x01':
             # El script 65 funde la jarra de grog (celda del pirata, sala 31): var232 = 500 y baja 1/2/3/5 por vuelta segun la sala. Con la velocidad
-            # de esta placa no da tiempo a cruzar el pueblo hasta la celda; decision del usuario 2026-12-10: +25 % (500 -> 700)
+            # de esta placa no da tiempo a cruzar el pueblo hasta la celda; decision del usuario 2026-12-10: +40 % (500 -> 700, 625 no bastaba)
             body = body[:78] + struct.pack('<H', 700) + body[80:]
         return _v3res(b[4:6], body)
 

@@ -106,4 +106,4 @@ Si el parche del 86 o del 16 no aparece: comprobar que `ROOM53.GFX` de la SD pes
 
 ## Jarra de grog: +25 % de tiempo antes de fundirse (2026-12-10)
 
-El script 65 (la jarra llena de grog) empieza con `var232 = 500` y le resta 1/2/3/5 por vuelta segun la sala hasta fundirla; con la velocidad de la placa no daba tiempo a ir del tonel a la celda. `scumm4v3.py` (V3View.resource) cambia el 500 por 625 al empaquetar. Prueba: partida 3, llenar la jarra en el tonel y llegar a la celda a fundir la cerradura; si aun falta tiempo, subir el 625.
+El script 65 (la jarra llena de grog) empieza con `var232 = 500` y le resta 1/2/3/5 por vuelta segun la sala hasta fundirla; con la velocidad de la placa no daba tiempo a ir del tonel a la celda. `scumm4v3.py` (V3View.resource) cambia el 500 por 700 al empaquetar. Prueba: partida 3, llenar la jarra en el tonel y llegar a la celda a fundir la cerradura; si aun falta tiempo, subir el 700.
