@@ -398,13 +398,10 @@ ss_1:           ld hl,1
 ss_255:         ld hl,255
                 ret
 ; ss_ds: HL = s2 - s1 (bytes de la ranura IY, con signo)
-ss_ds:          ld l,(iy+9)
-                ld h,0
-                ld a,l
+ss_ds:          ld a,(iy+9)
                 sub (iy+8)
                 ld l,a
-                ld a,0
-                sbc a,0
+                sbc a,a
                 ld h,a
                 ret
 
@@ -496,8 +493,10 @@ ove_setsc:
                 IF DEFINED V4
                 ld a,(ix+A_COST)        ; el barco fantasma (traje 97, sala $53): se encoge al alejarse (actorOps 17 en cada paso del script 202) y su fotograma de 8 x 10 celdas no cabe en el
                 cp 97                   ; escalador (8 x 8 de origen, 30 de salida): no se dibujaba. Decision del usuario 2026-12-09: siempre al 100 %
+                jr z,sst_f
+                cp 83                   ; 2026-12-10: Guybrush volando en el canon (sala 87, script 104: la escala sube de 34 a 255 en cada paso): su fotograma (traje ya reducido a 5/8) tampoco cabe
                 jr nz,sst_ok
-                ld c,255
+sst_f:          ld c,255
 sst_ok:
                 ENDIF
                 ld (ix+A_SCX),c
