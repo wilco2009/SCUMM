@@ -74,12 +74,11 @@ CASES = [
         dict(frame=6, anim=26, step=0, group=0, counters=(0, 255)), dict(frame=7, anim=30, step=0, group=0, counters=(0, 255)),
         dict(frame=8, anim=34, step=0, group=0, counters=(0, 255))]),
 ]
-# Tripulantes de la sala 19 ($13), actores 8, 4 y 5 (trajes 69, 71 y 70; room-19-local-200/204: fijos en (155, 120), (199, 119) y (231, 118) mirando a 180), decision del usuario 2026-12-10:
-# los tres pintados en el fondo (con ellos y Guybrush no cabian en los sprites y el de la hamaca no salia). Todos los fotogramas del traje, el paso 0 (sin las animaciones de dos pasos).
-# Un grupo por actor (los parches de un grupo se sustituyen entre si); la boca (fotogramas de hablar) cambia de parche con el fotograma.
-for _cost, _x, _y, _g in ((69, 155, 120, 0), (71, 199, 119, 1), (70, 231, 118, 2)):
-    CASES.append(dict(room=19, cost=_cost, x=_x, y=_y, elev=0, dir=2, cut=False, hide=True, poses=[
-        dict(frame=f, anim=f * 4 + 2, step=0, group=_g, counters=(0, 255)) for f in ({1, 3, 4, 5, 6, 7, 8, 9, 10, 11} - ({4} if _cost == 70 else set()))]))
+# Hombre de la hamaca de la sala 19 ($13), actor 5 (traje 70, fijo en (231, 118) mirando a 180; room-19-local-200/204), decision del usuario 2026-12-10: pintado en el fondo (con los otros dos
+# tripulantes y Guybrush no cabia en los sprites y no salia). Los otros dos (trajes 69 y 71) siguen con sprites: en el fondo (2 colores por franja de 8 pixeles) salian mutilados (prueba del
+# usuario 2026-12-10). Todos los fotogramas del traje, el paso 0 (sin las animaciones de dos pasos); un solo grupo: los parches se sustituyen entre si.
+CASES.append(dict(room=19, cost=70, x=231, y=118, elev=0, dir=2, cut=False, hide=True, poses=[
+    dict(frame=f, anim=f * 4 + 2, step=0, group=0, counters=(0, 255)) for f in (1, 3, 5, 6, 7, 8, 9, 10, 11)]))
 PNG_E2C = [(0, 0, 0), (0, 0, 170), (0, 170, 0), (0, 170, 170), (170, 0, 0), (170, 0, 170), (170, 85, 0), (170, 170, 170),
            (85, 85, 85), (85, 85, 255), (85, 255, 85), (85, 255, 255), (255, 85, 85), (255, 85, 255), (255, 255, 85), (255, 255, 255)]
 E2C = [0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15]
