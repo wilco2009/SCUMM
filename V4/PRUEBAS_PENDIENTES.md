@@ -131,3 +131,4 @@ Los scripts 60 y 61 (dialogos con el pirata) solo ponen el traje 68 (la nota) y 
 
 ## Cañon de la sala 19 (2026-12-10)
 - Partida 1, usar el pot con el cañon: el ego (traje 83) ahora se dibuja volando sobre el mar (sala 87; escala forzada a 255 como el 97, ya reducido 5/8 al compilar) y tras la tarjeta "Part Three" aparece en la isla (sala 20) con la cabeza clavada (traje 72, fotograma 6: faltaba en el empaquetado, ahora en FORCE_FRAMES). Probado solo en el arnes; falta placa/emulador. Si se regeneran los trajes: borrar V4/preview_hr4/cost4 o COST072.* .
+- (2026-12-10) Canon probado en el emulador (EightyOne2, modo interactivo del driver, clics reales): el ego se ve volando sobre el mar y despues con la cabeza clavada en la isla. Secuencia: partida 1 (canon) -> Use cuerda gigante con el canon (una vez) -> Use polvora con "cannon nozzle" (la boca) -> Use pot. Pendiente solo la placa.
