@@ -90,7 +90,12 @@ class V3View:
             return b                                 # tal cual: costume3.Costume4 lo lee con la cabecera de 6 bytes (ptr + 0 en ScummVM)
         if kind == 'sound':
             return self._wa(b)
-        return _v3res(b[4:6], b[6:])
+        body = b[6:]
+        if kind == 'script' and i == 65 and body[76:80] == b'\xe8\x00\xf4\x01':
+            # El script 65 funde la jarra de grog (celda del pirata, sala 31): var232 = 500 y baja 1/2/3/5 por vuelta segun la sala. Con la velocidad
+            # de esta placa no da tiempo a cruzar el pueblo hasta la celda; decision del usuario 2026-12-10: +25 % (500 -> 625)
+            body = body[:78] + struct.pack('<H', 625) + body[80:]
+        return _v3res(b[4:6], body)
 
     @staticmethod
     def _wa(so):
