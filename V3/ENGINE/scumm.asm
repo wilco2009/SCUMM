@@ -74,6 +74,7 @@ OVE_WTADIST     equ 21                  ; walkActorToActor con escala: IX = el o
 OVE_MATRIX      equ 18                  ; matrixOps (b_matrixOps del overlay C entra aqui con DE = el puntero del script)
 OVE_SETSC       equ 15                  ; actorOps 17: C = escala
 OVD_SETBOX      equ 21                  ; setBox con setupActorScale: IX = actor, C = caja
+OVD_TMAKE       equ 27                  ; V4: libera ranuras de la capa de texto pintando lineas en la sala (ovld.asm)
 OVD_PATCH       equ 24                  ; V4: parche de fondo del .GFX (ovd_patch.asm)
 OVG_MENU        equ 0                   ; V4: entrada del overlay G (ovlg.asm): el menu de guardar y cargar
 OVG_VTOP        equ 3                   ; V4: ui4g.asm (overlay G): la linea de arriba de un verbo (el inventario de Monkey en filas de 7 lineas y sus flechas)

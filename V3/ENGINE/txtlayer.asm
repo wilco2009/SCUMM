@@ -324,6 +324,9 @@ ota_nc:         ld de,4                 ; 10g: x + 4 exacta (antes + 4 y redonde
                 ld a,(ov_rem)
                 or a
                 ret z                   ; vacio: no pinta nada (como en SCUMM: lo que habia debajo se queda)
+                ; 2026-12-10: si no hay ranuras libres para los trozos de este texto (ov_rem), el overlay D pinta en la sala las lineas mas antiguas
+                ld hl,OVD_TMAKE
+                call call_ovd
                 ld hl,UIBUF
                 ld (ov_ts),hl
 ota_ch:         ld a,(ov_rem)           ; trozos de hasta OVT_CHK caracteres
@@ -384,6 +387,7 @@ ota_rw:         ld (ov_rr2),a
                 ld b,a
 ota_rm:         add iy,de
                 djnz ota_rm
+                ; 2026-12-10: el texto que se pierde se queda pintado en la sala (como una caja; el papel de la sala 84 de Monkey tiene mas de 23 trozos)
                 ld l,(iy+OVT_X)         ; fase 10b: el texto que se pierde deja sus columnas sucias (antes lo tapaba el rango minimo-maximo de hr_objupd)
                 ld h,(iy+OVT_X+1)
                 call ov_col
