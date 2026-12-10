@@ -68,6 +68,11 @@ CASES = [
         dict(frame=9, anim=38, step=0, group=0, counters=(0, 7)), dict(frame=9, anim=38, clean=True, group=0, counters=(8, 255))]),
     dict(room=37, cost=16, x=376, y=100, elev=0, dir=2, cut=False, hide=True, poses=[
         dict(frame=10, anim=42, step=0, group=1, counters=(0, 7)), dict(frame=10, anim=42, clean=True, group=1, counters=(8, 255))]),
+    # Barco de Stan del muelle (sala 83, traje 49, actor 9: room-83-local-200, putActor 9 en (155, 63), animateActor 6, 7 y 8 = animacion 26, 30 y 34, escala 100 %; no se mueve).
+    # Pide 54 celdas y con Guybrush y Stan pasaba de los sprites: el barco, el actor de mas atras, no salia (partida 1 del usuario, 2026-12-10). Fijo en el fondo, paso 0 de cada fotograma.
+    dict(room=83, cost=49, x=155, y=63, elev=0, dir=2, cut=False, hide=True, poses=[
+        dict(frame=6, anim=26, step=0, group=0, counters=(0, 255)), dict(frame=7, anim=30, step=0, group=0, counters=(0, 255)),
+        dict(frame=8, anim=34, step=0, group=0, counters=(0, 255))]),
 ]
 PNG_E2C = [(0, 0, 0), (0, 0, 170), (0, 170, 0), (0, 170, 170), (170, 0, 0), (170, 0, 170), (170, 85, 0), (170, 170, 170),
            (85, 85, 85), (85, 85, 255), (85, 255, 85), (85, 255, 255), (255, 85, 85), (255, 85, 255), (255, 255, 85), (255, 255, 255)]

@@ -116,3 +116,7 @@ Los scripts 60 y 61 (dialogos con el pirata) solo ponen el traje 68 (la nota) y 
 - Las puertas que se deslizan en el script 201 son actores del traje 16: verja (fotogramas 6 y 7), puerta blindada (8) y hojas de sierra (9 y 10), de 45-90 celdas cada una: no caben en los sprites (63 + 15), y se llevaban por delante a la puertecita del loro. **Decision del usuario**: pintadas en el fondo (`V4/TOOLS/gfx_patch.py`, 5 casos, `ROOM37.GFX` 28 -> 46 KB), sin deslizamiento: la puerta cerrada la primera mitad del tiempo del script y despues el fondo limpio de golpe (contadores 0-13 verja, 0-9 blindada, 0-7 sierra).
 - La puertecita del loro (fotograma 11, actor 5, 16 celdas) sigue con sprites (`FORCE_FRAMES` en `costume3.py`): la abre el script 205 moviendola.
 - Probar: partidas 10-14 y la secuencia del pirata (partida 2): la puertecita cerrada tapa al loro (partida 13) y se abre (14); las puertas aparecen y desaparecen de golpe. Si el tiempo de "cerrada" se queda corto o largo: umbrales en `CASES` de `gfx_patch.py`.
+
+## Muelle (sala 83): el barco de Stan no salia (2026-12-10)
+- El barco (traje 49, actor 9, fijo en (155, 63), fotogramas 6, 7 y 8) pide 54 celdas y, con Guybrush y Stan, el reparto de sprites lo dejaba fuera (es el actor de mas atras). Ahora va pintado en el fondo (`gfx_patch.py`, caso de la sala 83, paso 0 de cada fotograma, `ROOM83.GFX` 12 -> 15 KB): no se balancea.
+- Probar: partida 1 (mapa, pinchar "village"): al llegar con Stan debe verse el barco en el mar; los fotogramas 7 y 8 salen mas adelante en la conversacion.
