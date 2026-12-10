@@ -76,8 +76,8 @@ CASES = [
 ]
 # Hombre de la hamaca de la sala 19 ($13), actor 5 (traje 70, fijo en (231, 118) mirando a 180; room-19-local-200/204), decision del usuario 2026-12-10: pintado en el fondo (con los otros dos
 # tripulantes y Guybrush no cabia en los sprites y no salia). Los otros dos (trajes 69 y 71) siguen con sprites: en el fondo (2 colores por franja de 8 pixeles) salian mutilados (prueba del
-# usuario 2026-12-10). Todos los fotogramas del traje, el paso 0 (sin las animaciones de dos pasos); un solo grupo: los parches se sustituyen entre si.
-CASES.append(dict(room=19, cost=70, x=231, y=118, elev=0, dir=2, cut=False, hide=True, wactor=6.0, poses=[
+# usuario 2026-12-10). La cabeza y el pecho (las celdas sobre CUT_Y de costume4b.py) siguen siendo sprites a 16 colores: en el fondo, con 2 colores por franja, perdian el pelo y el contorno. Todos los fotogramas del traje, el paso 0 (sin las animaciones de dos pasos); un solo grupo: los parches se sustituyen entre si.
+CASES.append(dict(room=19, cost=70, x=231, y=118, elev=0, dir=2, cut=True, wactor=6.0, poses=[
     dict(frame=f, anim=f * 4 + 2, step=0, group=0, counters=(0, 255)) for f in (1, 3, 5, 6, 7, 8, 9, 10, 11)]))
 PNG_E2C = [(0, 0, 0), (0, 0, 170), (0, 170, 0), (0, 170, 170), (170, 0, 0), (170, 0, 170), (170, 85, 0), (170, 170, 170),
            (85, 85, 85), (85, 85, 255), (85, 255, 85), (85, 255, 255), (255, 85, 85), (255, 85, 255), (255, 255, 85), (255, 255, 255)]

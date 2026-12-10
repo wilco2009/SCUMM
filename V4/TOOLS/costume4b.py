@@ -38,7 +38,7 @@ SCALE_COST = {83: (5, 8), 107: (3, 4), 113: (3, 4), 116: (1, 2)}
 # contador de la animacion (de una sola vez: se queda en 8) y ovd_patch elige el parche por ese contador. Traje 86 (sala 53): animacion 26 = fotograma 6 mirando a 180.
 NOSPR = {86: (26,)}
 
-CUT_Y = {24: -33}       # 3 filas de celdas (sombrero y cara): las cabezas se animan al hablar, asi que no se pueden dejar quietas, pero 4 filas con Guybrush delante pasaban de 12 por linea
+CUT_Y = {24: -33, 70: -26}       # (70: el hombre de la hamaca de la sala 19, 2026-12-10: la cabeza y el pecho siguen siendo sprites a 16 colores, el resto va al fondo) # 3 filas de celdas (sombrero y cara): las cabezas se animan al hablar, asi que no se pueden dejar quietas, pero 4 filas con Guybrush delante pasaban de 12 por linea
 # Y por la izquierda (x relativa al actor, como gx): las celdas que empiezan a la izquierda tambien van al parche. Traje 24: la cabeza del pirata de azul (el de la izquierda,
 # x -64..-35) queda fija en el fondo y solo las de los otros dos (desde x -31) son sprites (decision del usuario 2026-12-07); la columna de celdas -32 ya es del de en medio.
 CUT_X = {24: -32}
