@@ -120,3 +120,7 @@ Los scripts 60 y 61 (dialogos con el pirata) solo ponen el traje 68 (la nota) y 
 ## Muelle (sala 83): el barco de Stan no salia (2026-12-10)
 - El barco (traje 49, actor 9, fijo en (155, 63), fotogramas 6, 7 y 8) pide 54 celdas y, con Guybrush y Stan, el reparto de sprites lo dejaba fuera (es el actor de mas atras). Ahora va pintado en el fondo (`gfx_patch.py`, caso de la sala 83, paso 0 de cada fotograma, `ROOM83.GFX` 12 -> 15 KB): no se balancea.
 - Probar: partida 1 (mapa, pinchar "village"): al llegar con Stan debe verse el barco en el mar; los fotogramas 7 y 8 salen mas adelante en la conversacion.
+
+## Sala 19 ($13): tripulantes y respuesta de dos lineas (2026-12-10)
+- Los tres tripulantes (actores 8, 4 y 5: trajes 69, 71 y 70, fijos) pintados en el fondo (`gfx_patch.py`, 29 parches, `ROOM19.GFX` 19 -> 29 KB): con ellos y Guybrush no cabian en los sprites y el de la hamaca (traje 70) no salia. Paso 0 de cada fotograma: pierden las animaciones de dos pasos; la boca cambia con el fotograma de hablar. Probar la partida 2 y las conversaciones.
+- Respuestas de dialogo de dos lineas (`FE 08`, "verbo en la linea siguiente"): ui4.asm (overlay E) lo trata como el salto de linea y, sobre todo, el nombre del verbo se cortaba a 48 caracteres: ahora `UIBUF` esta en $97B0 con 96 bytes (antes $9A40 con 48; el hueco $97A0-$98EF estaba libre) y `VNSZ` = 100 (pozo de nombres, 8 x 100 B al final del hueco del blob). Probar la partida 3 y las peleas de insultos. No se ha probado con Indy3 / Loom (comparten vm_core.asm).

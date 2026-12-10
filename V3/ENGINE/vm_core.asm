@@ -119,7 +119,7 @@ OWNSZ           equ 500         ; bytes de OBJOWN (en DATA.BIN y en las partidas
 ; llega hasta ahi y no tiene esos verbos. V_NPG = NMPOOL (pagina "no hay": map_page no hace nada) y V_NAD = la direccion de su entrada.
 NMPOOL          equ $FE
 VNN             equ 8           ; entradas
-VNSZ            equ 50          ; bytes de cada una (hasta 49 caracteres y el 0; ovb_vname recorta a 48)
+VNSZ            equ 100         ; bytes de cada una (hasta 99 caracteres y el 0; ovb_vname recorta a 96). 2026-12-10: eran 50: las respuestas de dos lineas de la sala $13 (FE 08) se cortaban. 8 x 100 = 800 B: la sala mayor tras la 39 (la 15) mide ~1.210 B
 VNPOOL          equ RBLOB+RB_MAX-VNN*VNSZ
                 ELSE
 OBJOWN          equ $E5E8       ; 1000: dueno
@@ -348,7 +348,7 @@ V_NPG           equ 15          ; nombre: pagina (0 = sin nombre) y direccion (p
 V_NAD           equ 16
 V_LEN           equ 18          ; fase 7: columnas del texto la ultima vez que se dibujo (vd_draw, overlay B): el rectangulo es [left, left + 8 * V_LEN)
 STRHEAP         equ $9B20               ; STRMAX bytes ($9B20-$9FFF; antes iba detras de VERBS, con 480 B). Hasta el bloque 5 del bitmap ($A000)
-UIBUF           equ $9A40       ; fase 7: el nombre convertido de un verbo (ovb_vname, 48 bytes) para dibujarlo (programa: ui3.asm)
+UIBUF           equ $97B0       ; fase 7: el nombre convertido de un verbo (ovb_vname, 96 bytes: $97B0-$9810; 2026-12-10, antes $9A40 con 48) para dibujarlo (programa: ui3.asm)
                 IF DEFINED V4
 FAKESL          equ $9A70       ; V4: entre UIBUF (48 B, hasta $9A6F) y UIV. En $9AB0 su SL_PAGE (+4) caia en ui_dlg (UIV+52, ui3.asm): cada verbo dibujado lo dejaba
                                 ; distinto de 0 y los clics de la interfaz sumaban pan_px (salas con ventana movil: las flechas del inventario no respondian, 2026-12-07)

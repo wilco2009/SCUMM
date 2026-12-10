@@ -295,12 +295,10 @@ ue_pass2:       call ue_want
                 ret z                   ; no se ha borrado nada
                 cp 7
                 jr z,xp2_d              ; lista desbordada: se repinta todo lo que tenga texto
+                ld b,a                  ; B = el numero de rectangulos borrados
                 ld a,(iy+2)
                 or a
                 ret z                   ; (sin rectangulo: texto vacio)
-                ld b,a                  ; B = el numero de rectangulos borrados
-                ld a,(ue_ne)
-                ld b,a
                 ld hl,ue_er
 xp2_l:          ld a,(iy+1)
                 and $1F                     ; ¿toca a lo borrado? (bytes que se pisan y menos de 8 lineas de distancia)
@@ -451,7 +449,10 @@ xv_l:           ld a,(hl)
                 ld a,(hl)
                 inc hl
                 cp 1                    ; $FF 01 (FE 01 en el script): salto de linea (las flechas del inventario: 3 filas)
+                jr z,xv_nl
+                cp 8                    ; $FF 08: "verbo en la linea siguiente" (drawString lo trata como el 1: la segunda linea de las respuestas largas de un dialogo)
                 jr nz,xv_c2
+xv_nl:
                 push hl
                 push bc
                 ld hl,OVG_UENL          ; (ui4g.asm, overlay G) E = 1 si la fila ya no se ve

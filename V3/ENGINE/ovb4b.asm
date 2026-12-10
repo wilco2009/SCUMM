@@ -994,9 +994,9 @@ ovb_vname:      ld hl,(CURSLOT)         ; fuera de un script no hay ranura en cu
                 or a
                 jr nz,vn_cap            ; (HL = bytes: A no sirve, call_ovb lo pisa)
                 ld a,l
-                cp 49
+                cp 97
                 ret c
-vn_cap:         ld hl,48
+vn_cap:         ld hl,96
                 ret
 
 kill_verb:      or a

@@ -250,7 +250,7 @@ ea_m1:          cp 2
                 or a
                 jr nz,ea_ux
                 ld a,l
-                cp 49
+                cp 97
                 jr nc,ea_ux
                 ld a,e
                 ld de,UIBUF-1
