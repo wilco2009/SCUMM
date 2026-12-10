@@ -77,7 +77,7 @@ CASES = [
 # Hombre de la hamaca de la sala 19 ($13), actor 5 (traje 70, fijo en (231, 118) mirando a 180; room-19-local-200/204), decision del usuario 2026-12-10: pintado en el fondo (con los otros dos
 # tripulantes y Guybrush no cabia en los sprites y no salia). Los otros dos (trajes 69 y 71) siguen con sprites: en el fondo (2 colores por franja de 8 pixeles) salian mutilados (prueba del
 # usuario 2026-12-10). Todos los fotogramas del traje, el paso 0 (sin las animaciones de dos pasos); un solo grupo: los parches se sustituyen entre si.
-CASES.append(dict(room=19, cost=70, x=231, y=118, elev=0, dir=2, cut=False, hide=True, poses=[
+CASES.append(dict(room=19, cost=70, x=231, y=118, elev=0, dir=2, cut=False, hide=True, wactor=6.0, poses=[
     dict(frame=f, anim=f * 4 + 2, step=0, group=0, counters=(0, 255)) for f in (1, 3, 5, 6, 7, 8, 9, 10, 11)]))
 PNG_E2C = [(0, 0, 0), (0, 0, 170), (0, 170, 0), (0, 170, 170), (170, 0, 0), (170, 0, 170), (170, 85, 0), (170, 170, 170),
            (85, 85, 85), (85, 85, 255), (85, 255, 85), (85, 255, 255), (255, 85, 85), (255, 85, 255), (255, 255, 85), (255, 255, 255)]
@@ -168,7 +168,32 @@ def pose_pixels(cost, parts, emap, pal):
     return pix
 
 
-def strips_of(img, after, k, y0, y1, b, h, cpp):
+def row_spec_w(row, w):
+    """Como L.row_spec, pero cada pixel pesa w[k] en el error: los del actor pesan mas que los del fondo, asi sus colores (la ropa, el libro) se conservan aunque en la franja
+    abunde el fondo (decision del usuario 2026-12-10, el hombre de la hamaca de la sala 19)."""
+    present = sorted(set(row))
+    if len(present) == 1:
+        c = present[0]
+        return (c,) * 8, (0, c, c)
+    best = None
+    for i, a in enumerate(present):
+        for b in present[i:]:
+            err = 0
+            bits = 0
+            for k, p in enumerate(row):
+                da, db = L.cdist(p, a), L.cdist(p, b)
+                if db < da:
+                    err += db * w[k]
+                    bits |= 1 << k
+                else:
+                    err += da * w[k]
+            if best is None or err < best[0]:
+                best = (err, bits, a, b)
+    _, bits, a, b = best
+    return tuple(b if (bits >> k) & 1 else a for k in range(8)), (bits, a, b)
+
+
+def strips_of(img, after, k, y0, y1, b, h, cpp, actor=None, weight=1.0):
     """Las franjas (bitmap, atributo) de la columna k, lineas y0..y1 de la imagen `after`; las que no cambian respecto al fondo limpio se dejan como estaban."""
     bm, at = bytearray(), bytearray()
     for y in range(y0, y1 + 1):
@@ -178,7 +203,10 @@ def strips_of(img, after, k, y0, y1, b, h, cpp):
             bm.append(b[off + y])
             at.append(b[off + h + y])
             continue
-        render, (bits, pa, pb) = L.row_spec(tuple(row))
+        if actor is not None:
+            render, (bits, pa, pb) = row_spec_w(tuple(row), [weight if (k * 8 + x, y) in actor else 1.0 for x in range(8)])
+        else:
+            render, (bits, pa, pb) = L.row_spec(tuple(row))
         byte = 0
         for x in range(8):
             if (bits >> x) & 1:
@@ -208,7 +236,7 @@ def patch_room(room, gfx, gdir, png=None):
         built = []
         for pose in case['poses']:
             if pose.get('clean'):          # el fondo limpio (deshace el parche anterior del grupo)
-                built.append((pose, pose['counters'], [r[:] for r in img], {}))
+                built.append((pose, pose['counters'], [r[:] for r in img], None, 1.0))
                 continue
             steps = allp.get(pose['anim'])
             if not steps:
@@ -239,15 +267,16 @@ def patch_room(room, gfx, gdir, png=None):
                 cr = counter_ranges(n, once).get(pose['step'])
                 if cr is None:
                     raise SystemExit('ningun contador da el paso %d de la animacion %d' % (pose['step'], pose['anim']))
-            built.append((pose, cr, after, pix))
+            actor = {(case['x'] + px, case['y'] - case['elev'] + py) for (px, py) in pix} if case.get('wactor') else None     # los pixeles del actor, en la sala
+            built.append((pose, cr, after, actor, case.get('wactor', 1.0)))
         # la union de la region del grupo: por columna, de la primera a la ultima linea tocada por alguna postura
-        for pose, cr, after, pix in built:
+        for pose, cr, after, pix, wt in built:
             g = groups.setdefault((case['room'], case['cost'], pose['group']), [])
-            g.append((case, pose, cr, after))
+            g.append((case, pose, cr, after, pix, wt))
     out_entries = []
     for key, items in sorted(groups.items(), key=lambda kv: kv[0][2]):
         reg = {}
-        for case, pose, cr, after in items:
+        for case, pose, cr, after, pix, wt in items:
             for Y in range(h):
                 for k in range(cols):
                     if after[Y][k * 8:k * 8 + 8] != img[Y][k * 8:k * 8 + 8]:
@@ -255,11 +284,11 @@ def patch_room(room, gfx, gdir, png=None):
                         reg[k] = (min(lo, Y), max(hi, Y))
         if not reg:
             raise SystemExit('el grupo %s no cambia nada' % (key,))
-        for case, pose, cr, after in items:
+        for case, pose, cr, after, pix, wt in items:
             data = bytearray([len(reg)])
             for k in sorted(reg):
                 y0, y1 = reg[k]
-                bm, at = strips_of(img, after, k, y0, y1, b, h, cpp)
+                bm, at = strips_of(img, after, k, y0, y1, b, h, cpp, pix, wt)
                 data += bytes([k, y0, y1 - y0 + 1]) + bm + at
             out_entries.append((case['cost'], pose['frame'], cr[0], cr[1], pose['group'] | (128 if case.get('hide') else 0), bytes(data)))
             if png:
