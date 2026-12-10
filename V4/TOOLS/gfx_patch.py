@@ -54,8 +54,20 @@ CASES = [
     # el humo, fijo en el fondo (paso 0). hide: grupo + 128, el motor no lo dibuja con sprites en esta sala (en las 39 y 76 el traje 76 sigue con sprites).
     dict(room=29, cost=76, x=334, y=106, elev=5, dir=2, cut=False, hide=True,
          poses=[dict(frame=6, anim=26, step=0, group=0, counters=(0, 255))]),
-    # Traje 16 (verja de la sala 37, actores 3 y 4: room-37-local-200/201, mitades de arriba y abajo = fotogramas 6 y 7 en (376, 100)): PENDIENTE hasta que el usuario llegue a ese punto
-    # del juego y vea que sale (decision 2026-12-06). Sin caso aqui no se parchea la sala 37.
+    # Puertas de la sala 37 (traje 16, actores 3 y 4; room-37-local-201, decision del usuario 2026-12-10: pintadas en el fondo aunque no se deslicen). El script las pone en (376, 100)
+    # y las desliza (verja: fotogramas 6 y 7, 28 vueltas; puerta blindada: fotograma 8, 20 vueltas; hojas de sierra: fotogramas 9 y 10, 16 vueltas). Aqui: la puerta cerrada la primera
+    # mitad del tiempo (contador = vueltas) y despues el fondo limpio de golpe (`clean`). Cada actor es un grupo (3: 0, 4: 1). Pesan 84-90 celdas cada una y no caben en los sprites.
+    # La puertecita del loro (fotograma 11, actor 5, 16 celdas) sigue con sprites: su apertura la hace el script 205 moviendola.
+    dict(room=37, cost=16, x=376, y=100, elev=0, dir=2, cut=False, hide=True, poses=[
+        dict(frame=6, anim=26, step=0, group=0, counters=(0, 13)), dict(frame=6, anim=26, clean=True, group=0, counters=(14, 255))]),
+    dict(room=37, cost=16, x=376, y=100, elev=0, dir=2, cut=False, hide=True, poses=[
+        dict(frame=7, anim=30, step=0, group=1, counters=(0, 13)), dict(frame=7, anim=30, clean=True, group=1, counters=(14, 255))]),
+    dict(room=37, cost=16, x=376, y=100, elev=0, dir=2, cut=False, hide=True, poses=[
+        dict(frame=8, anim=34, step=0, group=0, counters=(0, 9)), dict(frame=8, anim=34, clean=True, group=0, counters=(10, 255))]),
+    dict(room=37, cost=16, x=376, y=100, elev=0, dir=2, cut=False, hide=True, poses=[
+        dict(frame=9, anim=38, step=0, group=0, counters=(0, 7)), dict(frame=9, anim=38, clean=True, group=0, counters=(8, 255))]),
+    dict(room=37, cost=16, x=376, y=100, elev=0, dir=2, cut=False, hide=True, poses=[
+        dict(frame=10, anim=42, step=0, group=1, counters=(0, 7)), dict(frame=10, anim=42, clean=True, group=1, counters=(8, 255))]),
 ]
 PNG_E2C = [(0, 0, 0), (0, 0, 170), (0, 170, 0), (0, 170, 170), (170, 0, 0), (170, 0, 170), (170, 85, 0), (170, 170, 170),
            (85, 85, 85), (85, 85, 255), (85, 255, 85), (85, 255, 255), (255, 85, 85), (255, 85, 255), (255, 255, 85), (255, 255, 255)]
@@ -125,7 +137,7 @@ def case_poses(ix, by, case):
     cost.cid = case['cost']
     info = by.get(case['cost'], {})
     cls, ex = C.wanted_frames(cost, info)
-    frames = {p['anim'] // 4 for p in case['poses']}
+    frames = {p['anim'] // 4 for p in case['poses'] if not p.get('clean')}
     special = list(ex) + [f for f in sorted(frames) if f not in cls and f not in ex]
     allp = C.costume_poses(cost, cls, special, 2, True, 2)
     return cost, allp
@@ -185,6 +197,9 @@ def patch_room(room, gfx, gdir, png=None):
         emap = CB.cost_emap(cost)
         built = []
         for pose in case['poses']:
+            if pose.get('clean'):          # el fondo limpio (deshace el parche anterior del grupo)
+                built.append((pose, pose['counters'], [r[:] for r in img], {}))
+                continue
             steps = allp.get(pose['anim'])
             if not steps:
                 raise SystemExit('el traje %d no tiene la animacion %d' % (case['cost'], pose['anim']))
@@ -239,11 +254,11 @@ def patch_room(room, gfx, gdir, png=None):
             out_entries.append((case['cost'], pose['frame'], cr[0], cr[1], pose['group'] | (128 if case.get('hide') else 0), bytes(data)))
             if png:
                 os.makedirs(png, exist_ok=True)
-                write_png(os.path.join(png, 'patch_room%02d_cost%d_f%d_s%d.png' % (room, case['cost'], pose['frame'], pose['step'])),
+                write_png(os.path.join(png, 'patch_room%02d_cost%d_f%d_s%s.png' % (room, case['cost'], pose['frame'], pose.get('step', 'clean'))),
                           [[after[y][x] for x in range(cols * 8)] for y in range(h)], 1)
     n = len(out_entries)
-    if n > 8:
-        raise SystemExit('mas de 8 parches en la sala %d (pt_tab de ovd_patch.asm)' % room)
+    if n > 12:
+        raise SystemExit('mas de 12 parches en la sala %d (pt_tab de ovd_patch.asm: sitio hasta HR_OBJREC)' % room)
     nb = bytearray(b)
     tab_off = len(nb)
     struct.pack_into('<H', nb, 14, tab_off)
