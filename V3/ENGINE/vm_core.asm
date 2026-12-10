@@ -355,7 +355,13 @@ FAKESL          equ $9A70       ; V4: entre UIBUF (48 B, hasta $9A6F) y UIV. En 
                 ELSE
 FAKESL          equ $9AB0       ; fase 7: una ranura falsa (16 bytes) para convertir el nombre de un verbo fuera de un script: solo importa SL_PAGE (ovb_vname)
                 ENDIF
+                IF DEFINED V4
+PGBUF           equ $982C       ; V4, 2026-12-10: la pagina de mensaje de displayDialog (PG_MAX = 160: 36 paginas de Monkey pasan de 96, max 148). $982C-$98CB: tras SL_BAK (ovc9.asm, hasta $982B) y antes de UIVB ($98F0)
+PG_MAX          equ 160
+                ELSE
 PGBUF           equ $9AC0       ; fase 7: el texto de la pagina de mensaje que escribe displayDialog (96 bytes; el programa lo pinta arriba)
+PG_MAX          equ 96
+                ENDIF
 HOLE_END        equ VERBS+NVERB*VSZ     ; fin del hueco de ODIRBUF que se guarda (actores, nombres, verbos); el monton de cadenas (STRHEAP) va aparte
 ACTPAL          equ HOLE_END            ; 10n: la paleta de cada actor (Actor::_palette, GF_OLD_BUNDLE: 16 entradas), NACT x 8 bytes: el byte j lleva la entrada 2j en el
                                         ; nibble bajo y la 2j+1 en el alto, guardadas como P[i] xor i (0 = identidad: vm_init y las partidas anteriores a la 10n).

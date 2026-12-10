@@ -98,12 +98,12 @@ tm_new:         ld (mm_sum),hl
                 ld hl,(EVARGS+8)
                 ld a,h
                 or a
-                ld a,96
+                ld a,PG_MAX
                 jr nz,tm_n
                 ld a,l
-                cp 97
+                cp PG_MAX+1
                 jr c,tm_n
-                ld a,96
+                ld a,PG_MAX
 tm_n:           or a
                 jp z,tm_end
                 ld c,a                  ; una pagina sin ningun caracter visible (solo espacios y saltos de linea: el " " que el juego manda para borrar) no pinta
@@ -674,12 +674,12 @@ mm_hash:        ld hl,0
                 call mh_add
                 ld a,(EVARGS+9)
                 or a
-                ld a,96
+                ld a,PG_MAX
                 jr nz,mh_n
                 ld a,(EVARGS+8)
-                cp 97
+                cp PG_MAX+1
                 jr c,mh_n
-                ld a,96
+                ld a,PG_MAX
 mh_n:           or a
                 jr z,mh_w
                 ld b,a

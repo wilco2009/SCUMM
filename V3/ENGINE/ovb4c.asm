@@ -801,7 +801,7 @@ dg_sum:         ld hl,(DD_SUM)          ; A = un caracter escrito: suma y longit
                 or a
                 jr nz,ds_n
                 ld a,l
-                cp 96
+                cp PG_MAX
                 jr nc,ds_n
                 push hl
                 ld bc,PGBUF
