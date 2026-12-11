@@ -12,15 +12,12 @@
                 include "ui4vars.inc"   ; UEV y ue_* (las usa tambien ui4g.asm, overlay G)
 ; UIREC (5 B por ranura: x0, x1, y, firma) esta en el residente (scumm.asm, tras code_end) y UIEV (cuenta de verbos con verbOps y sus ids; 255 = todos) en los datos de encima de $8000
 
-; vtop: DE = la linea de arriba del verbo IX (ui4g.asm, overlay G: aqui no cabe; el inventario en filas de 7 lineas y las flechas)
-vtop:           ld hl,OVG_VTOP
+; vtop: DE = la linea de PANTALLA de arriba del verbo IX (ui4g.asm, overlay G: aqui no cabe; el inventario en filas de 7 lineas y las flechas; en la COMPLETA, con la ventana vertical)
+vtop:           ld hl,OVG_VLINE
                 jp call_ovg
 
 ove_uiredraw:   xor a
                 ld (ui_dirty),a         ; hecho (el ui_redraw de Indy3 lo ponia a 0): sin esto se redibujaba en cada fotograma
-                ld a,(hv_lay)
-                or a
-                ret nz                  ; la COMPLETA (salas de 200 lineas): no hay interfaz
                 push ix
                 push iy
                 xor a
@@ -33,6 +30,11 @@ ove_uiredraw:   xor a
                 ldir
                 ld a,(UIEV)
                 cp 255
+                jr nz,xr_p1
+                ld hl,OVG_UEALL         ; (ui4g.asm) la COMPLETA (salas de 200 lineas: las respuestas de un dialogo): borra lo dibujado y UIREC; en las dos, las franjas que queden
+                call call_ovg
+                ld a,(hv_lay)
+                or a
                 jr nz,xr_p1
                 xor a                   ; todo: la zona entera a cero y ningun rectangulo dibujado
                 ld hl,HR_BM+144*32
@@ -96,18 +98,10 @@ ue_want:        ld a,(ix+V_ID)
                 ret z
                 bit 1,(ix+V_FLG)
                 jr nz,xq_no             ; un verbo de imagen
-                call vtop               ; (el inventario en filas de 7 lineas)
-                ex de,hl
-                ld de,-144
-                add hl,de
-                jr nc,xq_no             ; por encima de la interfaz
+                ld hl,OVG_UEWANT        ; HL = su linea de pantalla si se dibuja: CLASICA 144-191 (el inventario en filas de 7 lineas); COMPLETA solo las respuestas de un dialogo
+                call call_ovg
                 ld a,h
-                or a
-                jr nz,xq_no
-                ld a,l
-                cp 48
-                jr nc,xq_no             ; por debajo
-                or 1                    ; NZ
+                or l
                 ret
 xq_no:          xor a
                 ret
@@ -199,91 +193,9 @@ xp_nw:          ld a,(iy+2)             ; ya no se dibuja: borra lo que dejo
                 ld (iy+4),a
                 ret
 
-; IY = el registro de la ranura: borra su rectangulo (bitmap y atributos), lo apunta en la lista de borrados y lo da por no dibujado (y = 0)
-ue_erase:       ld a,(iy+2)
-                or a
-                ret z
-                ld a,(ue_ne)
-                cp 6
-                jr nc,xe_ov
-                ld e,a                  ; ue_er + 3 * n
-                add a,a
-                add a,e
-                ld l,a
-                ld h,0
-                ld de,ue_er
-                add hl,de
-                ld a,(iy+0)
-                ld (hl),a
-                inc hl
-                ld a,(iy+1)
-                and $1F                 ; (bits 6-7: filas de mas, ue_verb)
-                ld (hl),a
-                inc hl
-                ld a,(iy+2)
-                ld (hl),a
-                ld hl,ue_ne
-                inc (hl)
-                jr xe_go
-xe_ov:          ld a,7
-                ld (ue_ne),a
-xe_go:          ld a,(iy+1)             ; lineas: 8 por fila (bits 6-7 de x1: filas de mas, FE 01), como mucho 192 - y
-                rlca
-                rlca
-                and 3
-                inc a
-                add a,a
-                add a,a
-                add a,a
-                ld b,a
-                ld a,(iy+2)
-                ld c,a
-                ld a,192
-                sub c
-                cp b
-                jr nc,xe_r
-                ld b,a
-xe_r:
-                ld l,c                  ; HR_BM + 32 * y + x0
-                ld h,0
-                add hl,hl
-                add hl,hl
-                add hl,hl
-                add hl,hl
-                add hl,hl
-                ld de,HR_BM
-                add hl,de
-                ld e,(iy+0)
-                ld d,0
-                add hl,de
-                ld a,(iy+1)             ; C = bytes
-                and $1F
-                sub (iy+0)
-                inc a
-                ld c,a
-                xor a
-xe_l:           push bc
-                push hl
-                ld b,c
-xe_b:           ld (hl),a
-                inc hl
-                djnz xe_b
-                pop hl
-                push hl
-                ld de,$2000             ; los atributos
-                add hl,de
-                ld b,c
-xe_a:           ld (hl),a
-                inc hl
-                djnz xe_a
-                pop hl
-                ld de,32
-                add hl,de
-                pop bc
-                djnz xe_l
-                xor a
-                ld (iy+2),a             ; ya no esta dibujado
-                ret
+; IY = el registro de la ranura: borra su rectangulo (bitmap y atributos), lo apunta en la lista de borrados y lo da por no dibujado (y = 0): ui4g.asm (overlay G)
+ue_erase:       ld hl,OVG_UEERASE
+                jp call_ovg
 
 ue_pass2:       call ue_want
                 ret z
@@ -336,7 +248,11 @@ ue_verb:        xor a
                 rrca
                 or (iy+1)
                 ld (iy+1),a
-                ret
+                ld a,(hv_lay)
+                or a
+                ret z
+                ld hl,OVG_UESTRIP       ; COMPLETA: las franjas de lo dibujado (como las de los mensajes: la sala se recompone debajo y los sprites no lo tapan)
+                jp call_ovg
 ue_vb2:         call vtop
                 ld a,e
                 sub 144

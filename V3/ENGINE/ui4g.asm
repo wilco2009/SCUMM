@@ -307,3 +307,392 @@ dv_f:           ld a,(ix+V_NPG)
                 ld (DBG_VLEN),a
                 pop af
                 jp map_phys
+
+; =====================================================================
+;  La COMPLETA (hv_lay = 1: salas de 200 lineas, como la 86 de Monkey con la cabeza del navegante): no hay zona de interfaz abajo, pero un dialogo pone sus respuestas
+;  (verbos 120-128 y las flechas 109 / 110) en la y de SCUMM 161-199 de la sala. Se dibujan igual que en la CLASICA (ui4.asm: la fuente del juego directamente en el
+;  bitmap, tinta sobre papel negro) en la linea de pantalla y - ue_yoff - MAINTOP (la misma cuenta que in_conv al revés: el clic cae en la respuesta que se ve).
+;  Como la sala se recompone debajo (hr_makecol), cada respuesta lleva sus franjas (TXL, como los mensajes: la columna compuesta conserva lo que hay en pantalla en
+;  esas lineas y los sprites no la tapan); si la ventana o la camara cambian se borran y se dibujan de nuevo, y al borrarlas sus columnas quedan sucias (ov_mark:
+;  la sala se recompone debajo en vez de dejar un agujero negro).
+; =====================================================================
+mm_hc           equ UIV+63              ; ui4m.asm: hv_cam (byte bajo) con el que se dibujo el mensaje
+
+; DE = V_TOP del verbo IX -> DE = su linea de pantalla (en la CLASICA es la misma)
+og_vline:       call og_vtop
+                ld a,(hv_lay)
+                or a
+                ret z
+                push de
+                ld hl,(MAINTOP)
+                ld a,(ue_yoff)
+                ld e,a
+                ld d,0
+                add hl,de               ; HL = ue_yoff + MAINTOP (la y de SCUMM que cae en la linea 0: la cuenta de in_conv al reves)
+                pop de
+                ex de,hl
+                or a
+                sbc hl,de               ; top - eso
+                ex de,hl
+                ret
+
+; ue_want, la parte de la posicion: IX = verbo -> HL = su linea de pantalla si se dibuja, 0 si no. CLASICA: 144-191. COMPLETA: solo las respuestas de un dialogo y sus
+; flechas, en las lineas 16-191
+og_uewant:      ld a,(hv_lay)
+                or a
+                jr z,uw_cl
+                ld a,(ix+V_ID)
+                cp 109
+                jr z,uw_ok
+                cp 110
+                jr z,uw_ok
+                sub 120
+                cp 9
+                jr nc,uw_no
+uw_ok:          call og_vline
+                ld a,d
+                or a
+                jr nz,uw_no
+                ld a,e
+                jr uw_hi
+uw_cl:          call og_vtop
+                ld a,d
+                or a
+                jr nz,uw_no
+                ld a,e
+                cp 144
+                jr c,uw_no
+uw_hi:          cp 192
+                jr nc,uw_no
+                ld l,a
+                ld h,0
+                ret
+uw_no:          ld hl,0
+                ret
+
+; IY = registro de la ranura -> C = primera columna de la sala del rectangulo dibujado, B = la ultima (255 como mucho)
+og_cols:        ld a,(hv_cam)
+                ld e,a
+                ld a,(iy+0)
+                add a,e
+                jr nc,ocl_1
+                ld a,255
+ocl_1:           ld c,a
+                ld a,(iy+1)
+                and $1F
+                add a,e
+                jr nc,ocl_2
+                ld a,255
+ocl_2:           ld b,a
+                ret
+
+; IY = registro -> A = las filas del verbo (1 + las de mas de los bits 6-7 del byte derecho)
+og_rows:        ld a,(iy+1)
+                rlca
+                rlca
+                and 3
+                inc a
+                ret
+
+; IY = registro (recien dibujado): una franja (TXL) por fila, como tx_add (ui4m.asm)
+og_uestrip:     ld a,(iy+2)
+                or a
+                ret z
+                call og_cols
+                call og_rows
+                ld d,a                  ; D = filas, E = la linea de la fila
+                ld e,(iy+2)
+ust_row:         ld a,(TXL+1)
+                cp TXL_MAX
+                ret nc                  ; no cabe: esa fila queda debajo de los sprites
+                add a,a
+                add a,a
+                ld hl,TXL+2
+                add a,l
+                ld l,a
+                ld (hl),c
+                inc hl
+                ld (hl),b
+                inc hl
+                ld (hl),e
+                inc hl
+                ld a,192
+                sub e
+                cp 9
+                jr c,ust_l
+                ld a,8
+ust_l:           ld (hl),a
+                ld hl,TXL+1
+                inc (hl)
+                dec hl
+                inc (hl)                ; generacion
+                ld hl,ue_sd
+                inc (hl)
+                ld a,e
+                add a,8
+                ld e,a
+                dec d
+                jr nz,ust_row
+                ret
+
+; IY = registro: quita sus franjas (las de cada fila: columnas, linea)
+og_strdel:      ld a,(ue_sd)
+                or a
+                ret z
+                call og_cols
+                call og_rows
+                ld d,a
+                ld e,(iy+2)
+sd_row:         push de
+                ld a,(TXL+1)
+                or a
+                jr z,sd_nx
+                ld d,a                  ; D = entradas que quedan por mirar
+                ld hl,TXL+2
+sd_f:           ld a,(hl)
+                cp c
+                jr nz,sd_m0
+                inc hl
+                ld a,(hl)
+                cp b
+                jr nz,sd_m1
+                inc hl
+                ld a,(hl)
+                cp e
+                jr nz,sd_m2
+                dec hl
+                dec hl                  ; HL = el principio de la entrada: las que van detras suben
+                push bc
+                ld a,d
+                dec a
+                add a,a
+                add a,a
+                ld b,0
+                ld c,a
+                ld d,h
+                ld e,l
+                inc hl
+                inc hl
+                inc hl
+                inc hl
+                or a
+                jr z,sd_nm
+                ldir
+sd_nm:          ld hl,TXL+1
+                dec (hl)
+                dec hl
+                inc (hl)
+                ld hl,ue_sd
+                dec (hl)
+                pop bc
+                jr sd_nx
+sd_m0:          inc hl
+sd_m1:          inc hl
+sd_m2:          inc hl
+                inc hl
+                dec d
+                jr nz,sd_f
+sd_nx:          pop de
+                ld a,e
+                add a,8
+                ld e,a
+                dec d
+                jr nz,sd_row
+                ret
+
+; ue_erase (ui4.asm lo tenia): IY = registro de la ranura: borra su rectangulo (bitmap y atributos), lo apunta en la lista de borrados (ue_er) y lo da por no dibujado
+; (y = 0). En la COMPLETA tambien quita sus franjas y marca sus columnas y lineas como sucias (la sala se recompone debajo)
+og_ueerase:     ld a,(iy+2)
+                or a
+                ret z
+                ld a,(hv_lay)
+                or a
+                call nz,og_cplerase
+                ld a,(ue_ne)
+                cp 6
+                jr nc,xe_ov
+                ld e,a                  ; ue_er + 3 * n
+                add a,a
+                add a,e
+                ld l,a
+                ld h,0
+                ld de,ue_er
+                add hl,de
+                ld a,(iy+0)
+                ld (hl),a
+                inc hl
+                ld a,(iy+1)
+                and $1F                 ; (bits 6-7: filas de mas, ue_verb)
+                ld (hl),a
+                inc hl
+                ld a,(iy+2)
+                ld (hl),a
+                ld hl,ue_ne
+                inc (hl)
+                jr xe_go
+xe_ov:          ld a,7
+                ld (ue_ne),a
+xe_go:          ld a,(iy+1)             ; lineas: 8 por fila (bits 6-7 de x1: filas de mas, FE 01), como mucho 192 - y
+                rlca
+                rlca
+                and 3
+                inc a
+                add a,a
+                add a,a
+                add a,a
+                ld b,a
+                ld a,(iy+2)
+                ld c,a
+                ld a,192
+                sub c
+                cp b
+                jr nc,xe_r
+                ld b,a
+xe_r:
+                ld l,c                  ; HR_BM + 32 * y + x0
+                ld h,0
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                add hl,hl
+                ld de,HR_BM
+                add hl,de
+                ld e,(iy+0)
+                ld d,0
+                add hl,de
+                ld a,(iy+1)             ; C = bytes
+                and $1F
+                sub (iy+0)
+                inc a
+                ld c,a
+                xor a
+xe_l:           push bc
+                push hl
+                ld b,c
+xe_b:           ld (hl),a
+                inc hl
+                djnz xe_b
+                pop hl
+                push hl
+                ld de,$2000             ; los atributos
+                add hl,de
+                ld b,c
+xe_a:           ld (hl),a
+                inc hl
+                djnz xe_a
+                pop hl
+                ld de,32
+                add hl,de
+                pop bc
+                djnz xe_l
+                xor a
+                ld (iy+2),a             ; ya no esta dibujado
+                ret
+
+; COMPLETA, IY = registro dibujado: sus franjas se quitan y su rectangulo (columnas de la sala, lineas de la capa = linea de pantalla + hv_ytop) queda sucio
+og_cplerase:    call og_strdel
+                call og_cols            ; C = primera, B = ultima
+                ld a,(hv_ytop)
+                ld l,a
+                ld a,(iy+2)
+                add a,l
+                ld d,a                  ; D = primera linea
+                call og_rows
+                add a,a
+                add a,a
+                add a,a
+                add a,(iy+2)            ; y + alto
+                cp 193
+                jr c,ce_y
+                ld a,192
+ce_y:           add a,l
+                ld e,a                  ; E = la siguiente a la ultima
+                ld a,c
+                jp ov_mark              ; A = primera columna, B = ultima, D = primera linea, E = la siguiente a la ultima
+
+; borra todo lo dibujado: en la COMPLETA el rectangulo de cada ranura (y UIREC a cero); en cualquier layout las franjas de las respuestas que queden (la sala nueva o la
+; CLASICA no deben conservar lineas de la pantalla): se vacian y el mensaje que hubiera se dibuja de nuevo (mm_hc distinto: ove_msgtick), que vuelve a poner las suyas
+og_ueall:       ld a,(hv_lay)
+                or a
+                jr z,ua_s
+                push iy
+                ld iy,UIREC
+                ld b,NVERB
+ua_l:           push bc
+                call og_ueerase
+                pop bc
+                ld de,5
+                add iy,de
+                djnz ua_l
+                pop iy
+                xor a
+                ld hl,UIREC
+                ld de,UIREC+1
+                ld bc,5*NVERB-1
+                ld (hl),a
+                ldir
+ua_s:           ld a,(ue_sd)
+                or a
+                ret z
+                xor a
+                ld (ue_sd),a
+                ld (TXL+1),a
+                ld hl,TXL
+                inc (hl)
+                ld a,(hv_cam)
+                inc a
+                ld (mm_hc),a
+                ret
+
+; una vez por fotograma en la COMPLETA (ove_msgtick): un mensaje que cambia de pagina vacia las franjas (tx_reset, que pone ue_rd): las de las respuestas se ponen de
+; nuevo; si cambian la camara o la ventana vertical (hv_ytop) todo lo dibujado se borra y se dibuja otra vez (ui_dirty)
+og_cpltick:     ld a,(ue_rd)
+                or a
+                jr z,ct_c
+                xor a
+                ld (ue_rd),a
+                ld (ue_sd),a            ; (tx_reset las quito todas)
+                ld a,(hv_lay)
+                or a
+                jr z,ct_c               ; (en la CLASICA no hay franjas de respuestas)
+                push iy
+                ld iy,UIREC
+                ld b,NVERB
+ct_l:           push bc
+                call og_uestrip
+                pop bc
+                ld de,5
+                add iy,de
+                djnz ct_l
+                pop iy
+ct_c:           ld a,(hv_ytop)          ; ue_yoff: la ventana vertical, o 8 - MAINTOP mientras hay respuestas de un dialogo en la COMPLETA (van ancladas abajo, como
+                ld c,a                  ; si la sala estuviera movida del todo: la ultima, en la y 191-198, cabe en las 192 lineas de la pantalla)
+                ld a,(hv_lay)
+                or a
+                jr z,ct_y
+                ld a,(ui_dlg)
+                or a
+                jr z,ct_y
+                ld a,8
+                ld hl,(MAINTOP)
+                sub l
+                ld c,a
+ct_y:           ld a,(ue_yoff)
+                cp c
+                ld a,c
+                ld (ue_yoff),a
+                jr nz,ct_ch             ; la ventana cambia (empieza o acaba un dialogo)
+                ld a,(hv_cam)
+                ld hl,ue_cam
+                cp (hl)
+                ret z
+ct_ch:          ld a,(hv_cam)
+                ld (ue_cam),a
+                ld a,(ue_sd)
+                or a
+                ret z                   ; (nada que dibujar de nuevo)
+                call og_ueall
+                ld a,1
+                ld (ui_dirty),a
+                ret

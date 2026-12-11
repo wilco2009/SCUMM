@@ -13,6 +13,7 @@
 UI_COLS         equ 42                  ; columnas de 6 pixeles: 42 * 6 = 252 de los 256 pixeles de la pantalla
 UIVB            equ $98F0               ; 8 filas x 42 columnas de codigos de glifo (0 = vacio); hasta $9A3F (UIBUF)
 UIV             equ $9A80               ; variables (UIV..UIV+63)
+ue_yoff         equ UIV+42              ; V4: lo que in_conv suma a la y del cursor en lugar de hv_ytop: hv_ytop, o 8 - MAINTOP mientras hay respuestas de un dialogo en la COMPLETA (se dibujan ancladas abajo: la ultima cabe; og_cpltick, ui4g.asm)
 ui_dlg          equ UIV+52              ; V4: 1 si hay respuestas de un dialogo (verbos 120-128) en pantalla: solo ellas siguen a la ventana movil (ui4.asm)
 ui_dirty        equ UIV+0               ; 1: hay que volver a componer los verbos
 tx_on           equ UIV+1               ; 1: hay un mensaje en pantalla (filas 0-1)
@@ -840,7 +841,11 @@ ic_room:        ld e,a                  ; 10k-2: y = cur_y - 16 + hv_ytop + MAIN
                 ld d,0
                 ld hl,(MAINTOP)
                 add hl,de
+                IF DEFINED V4
+                ld a,(ue_yoff)          ; Monkey: hv_ytop, o la ventana fija de las respuestas de un dialogo (og_cpltick)
+                ELSE
                 ld a,(hv_ytop)
+                ENDIF
                 ld e,a
                 add hl,de
                 IF HR_TOP

@@ -96,6 +96,12 @@ OVG_OBJST       equ 12                  ; V4: ui4g.asm: un objeto cambia de esta
 OVG_UENL        equ 6                   ; V4: ui4g.asm: salto de linea (FE 01) al dibujar un verbo
 OVG_DLGX        equ 15                  ; V4: ui4g.asm: x de pantalla de una respuesta de dialogo (y su recorte a la x 16)
 OVG_MOUSEY      equ 18                  ; V4: ui4g.asm: VAR_MOUSE_Y del inventario a las filas de 8 lineas desde la 152 (el hover del script 23; el dibujo y el clic usan filas de 7 desde la 149)
+OVG_VLINE       equ 24                  ; V4: ui4g.asm: DE = linea de pantalla del verbo IX (en la COMPLETA: y - ue_yoff - MAINTOP)
+OVG_UEWANT      equ 27                  ; V4: ui4g.asm: IX = verbo -> HL = su linea de pantalla si se dibuja (0 si no)
+OVG_UEERASE     equ 30                  ; V4: ui4g.asm: IY = registro de la ranura: borra su rectangulo (ue_erase)
+OVG_UESTRIP     equ 33                  ; V4: ui4g.asm: IY = registro: pone las franjas (TXL) de lo recien dibujado (solo COMPLETA)
+OVG_UEALL       equ 36                  ; V4: ui4g.asm: borra todo lo dibujado (COMPLETA) y las franjas de las respuestas
+OVG_CPLTICK     equ 39                  ; V4: ui4g.asm: una vez por fotograma en la COMPLETA: camara / ventana cambiadas, franjas perdidas
 OVG_SKIPDRAW    equ 21                  ; V4: ui4g.asm: drawObject en la sala 15 (el agua del rio no se anima)
 OVF_RUN         equ 0                   ; V4: entradas del overlay F (ovlf.asm): los sprites de los actores
 OVE_DD          equ 0                   ; V4: entradas del overlay E (ovle.asm): displayDialog con la espera de la camara
@@ -116,7 +122,7 @@ fl_ys           equ SV+81
 VSACC           equ SV+150              ; 10p: mcu.asm suma aqui (ml_acc) los VSYNC de cada lectura de $AF del handshake
 ARECT           equ $8600               ; 10p: 13 x 4 bytes: dx, dy, ancho y alto (celdas) del ultimo dibujo de cada actor (ovd_act.asm -> getActorFromPos, ovb4.asm)
 TXL             equ $9640               ; V4: franjas del mensaje (ui4m.asm tx_add -> ovd_act.asm aq_txclip, el texto delante de los sprites): u8 generacion, u8 n y n x (columna
-TXL_MAX         equ 8                   ; primera y ultima de la sala, linea de pantalla, lineas). $9640-$9661 (libre desde que OV_FLG paso a $DD00 en 10k-2)
+TXL_MAX         equ 16                  ; primera y ultima de la sala, linea de pantalla, lineas). $9640-$9681 (TXL_MAX 16: libre desde que OV_FLG paso a $DD00 en 10k-2)
 
                 org $4200
                 include "vm_core.asm"

@@ -210,7 +210,9 @@ tm_end:         pop iy
 
 ; OVE_MSGTICK (+48): una vez por fotograma. Dibuja el mensaje pendiente cuando la sala ya esta recompuesta (si no, hr_objupd borraria lo dibujado sobre las
 ; columnas marcadas) y lo dibuja otra vez si la camara del hardware ha cambiado (las columnas que entran no llevan el texto)
-ove_msgtick:    ld a,(mm_clrq)          ; el borrado aplazado (ove_msgclr) que no ha cancelado una pagina igual
+ove_msgtick:    ld hl,OVG_CPLTICK       ; las respuestas de un dialogo en la COMPLETA y la ventana vertical del clic (ui4g.asm)
+                call call_ovg
+                ld a,(mm_clrq)          ; el borrado aplazado (ove_msgclr) que no ha cancelado una pagina igual
                 or a
                 jr z,mt_p
                 call mm_rclr
@@ -739,6 +741,8 @@ tx_reset:       ld hl,TXL+1
                 ld (hl),0
                 dec hl
                 inc (hl)
+                ld a,1
+                ld (ue_rd),a            ; (COMPLETA: las franjas de las respuestas de un dialogo se vuelven a poner: og_cpltick)
                 ret
 
 ; HL = x de la sala -> A = su columna (255 como mucho)

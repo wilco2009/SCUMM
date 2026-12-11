@@ -14,4 +14,7 @@ ue_k            equ UEV+29              ; la ranura que se mira
 ue_sg           equ UEV+30              ; palabra: la firma
 ue_w            equ UEV+32              ; palabra: la anchura del nombre
 ue_chg          equ UEV+34              ; 7 bytes: un bit por ranura: hay que dibujarla
+ue_rd           equ UIV+40              ; COMPLETA: 1 = un mensaje borro las franjas (tx_reset): hay que volver a ponerlas (og_cpltick)
+ue_cam          equ UIV+41              ; COMPLETA: hv_cam y ue_yoff con los que se dibujaron las respuestas (si cambian se dibujan de nuevo)
+ue_sd           equ UIV+49              ; COMPLETA: franjas (TXL) que son de las respuestas
 ue_cl           equ UEV+41              ; 1: se dibuja una respuesta de dialogo (verbos 120-128): ue_char no dibuja letras a la izquierda de la x 16 (solo dentro de un dibujo)
