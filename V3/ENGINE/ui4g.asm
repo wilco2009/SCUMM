@@ -261,7 +261,7 @@ om_e:           ld a,c
                 ld (VAR_MOUSE_Y),hl
                 ret
 
-; og_skipdraw (b_drawObject, ovc5.asm): Monkey, sala 15 (la presa): el script local 202 dibuja sin parar los fotogramas del agua del rio (objetos 204-231) y el resto del juego iba muy lento;
+; og_skipdraw (b_drawObject, ovc5.asm): Monkey, sala 15 (la presa): el script local 202 dibuja sin parar los fotogramas del agua del rio (objetos 195-231: los scripts locales 201 y 202) y el resto del juego iba muy lento;
 ; sin esos dibujos queda la imagen fija de la sala (peticion del usuario, 2026-12-11). Entrada: SC+0 = el objeto (palabra). Salida: BC = el objeto, o 0 si no hay que dibujarlo (no esta en la sala)
 og_skipdraw:    ld bc,(SC+0)
                 ld a,(CURROOM)
@@ -271,8 +271,8 @@ og_skipdraw:    ld bc,(SC+0)
                 or a
                 ret nz
                 ld a,c
-                sub 204
-                cp 28
+                sub 195
+                cp 37
                 ret nc
                 ld bc,0
                 ret
