@@ -137,6 +137,8 @@ DBG_START       equ SV+194              ; palabra de depuracion: numero de scrip
 DBG_ROOM        equ SV+196              ; palabra de depuracion: sala a cargar
 DBG_SND         equ SV+198              ; palabra de depuracion (fase 8): un sonido sin pasar por un script; el byte alto es la operacion (1 empezar, 2 parar, 3 parar todo) y el bajo el sonido
 DBG_SAVE        equ SV+200              ; palabra de depuracion (fase 9): guardar / cargar sin pasar por un script; el byte alto es la operacion (1 guardar, 2 cargar) y el bajo la ranura (SAVEnn.SAV)
+DBG_VERB        equ SV+182              ; V4, depuracion: id de un verbo (100 = la frase) cuyo nombre convertido se deja en UIBUF; el motor lo pone a 0 y deja en DBG_VLEN los bytes (255 = no hay ese verbo) (ui4g.asm, og_dbgv)
+DBG_VLEN        equ SV+183
 
 ; ---------------------------------------------------------------------
 ;  Arranque

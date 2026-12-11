@@ -224,7 +224,10 @@ dl_e:           pop de
 ; original), pero aqui se dibuja y se pulsa en filas de 7 desde la 149 (og_vtop): el nombre que se veia al pasar el raton no era el del clic. Si el raton esta sobre la columna del
 ; inventario (x >= 176) en una de las 6 filas (y 149-190) y no hay respuestas de dialogo (verbos 120-128, que usan VAR_MOUSE_Y a su manera), VAR_MOUSE_Y pasa a ser la mitad de la
 ; fila k = (y - 149) / 7 del script: 156 + 8 * k
-og_mousey:      ld a,(ui_dlg)
+og_mousey:      ld a,(DBG_VERB)         ; depuracion: nombre convertido de un verbo (og_dbgv)
+                or a
+                call nz,og_dbgv
+                ld a,(ui_dlg)
                 or a
                 ret nz
                 ld hl,(MOUSEX)
@@ -273,3 +276,34 @@ og_skipdraw:    ld bc,(SC+0)
                 ret nc
                 ld bc,0
                 ret
+
+; og_dbgv: A = id de un verbo (DBG_VERB, lo escribe el depurador del emulador; 100 es la frase) -> su nombre convertido (los codigos $FF incluidos) en UIBUF y los bytes en DBG_VLEN
+; (255 si no hay ese verbo); DBG_VERB vuelve a 0. Es lo que dibuja ui4.asm: la frase 'Use X with Y' ya compuesta. Los mensajes del juego estan en MSGBUF (hasta MSGEND)
+og_dbgv:        ld c,a
+                xor a
+                ld (DBG_VERB),a
+                ld a,255
+                ld (DBG_VLEN),a
+                ld ix,VERBS+VSZ
+                ld de,VSZ
+                ld b,NVERB-1
+dv_l:           ld a,(ix+V_ID)
+                cp c
+                jr nz,dv_n
+                ld a,(ix+V_SAVE)
+                or a
+                jr z,dv_f               ; (las copias de saveRestoreVerbs, con V_SAVE <> 0, no valen)
+dv_n:           add ix,de
+                djnz dv_l
+                ret
+dv_f:           ld a,(ix+V_NPG)
+                or a
+                ret z                   ; sin nombre
+                ld a,(WINPG)            ; ovb_vname deja la ventana de datos en la pagina del nombre: se guarda y se devuelve
+                push af
+                ld hl,OVB_VNAME
+                call call_ovb           ; UIBUF, HL = bytes
+                ld a,l
+                ld (DBG_VLEN),a
+                pop af
+                jp map_phys
