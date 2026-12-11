@@ -165,6 +165,7 @@ def scan_frames(ix):
     palette = defaultdict(lambda: defaultdict(Counter))           # traje -> indice de color -> colores a los que lo remapea algun actorOps 11
     for label, ins in decoded:
         cur = {}                                              # actor -> traje fijado en este script (ultimo visto)
+        cur_ego = None                                        # traje que este script pone al ego con el actor en variable (se SUMA a lo de siempre en sus animateActor)
         for pos, name, args, ops, actor in ins:
             if name == 'actorOps':
                 a_id = actor[1] if actor[0] == 'l' else (EGO_VAR if actor[1] == EGO_VAR else None)
@@ -173,6 +174,8 @@ def scan_frames(ix):
                         if a[0][0] == 'l':
                             if a_id is not None and actor[0] == 'l':
                                 cur[a_id] = a[0][1]
+                            elif actor[0] == 'v' and actor[1] == EGO_VAR:
+                                cur_ego = a[0][1]
                         else:
                             unresolved['actorOps costume con variable'] += 1
                     elif k == 11 and (a_id is None or not all(x[0] == 'l' for x in a)):
@@ -213,6 +216,8 @@ def scan_frames(ix):
                     actors = [a_id]
                 for ac in actors:
                     ts = [cur[ac]] if ac in cur else sorted(costumes.get(ac, ()))
+                    if cur_ego is not None and ac == EGO_VAR and cur_ego not in ts:
+                        ts = ts + [cur_ego]
                     if not ts:
                         unresolved['animateActor con actor sin traje conocido'] += 1
                     for t in ts:
