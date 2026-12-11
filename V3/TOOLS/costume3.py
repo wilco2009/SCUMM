@@ -425,6 +425,7 @@ ANIM_PICK = {(86, 7): (0, 6)}
 
 # Fotogramas de Monkey que se empaquetan aunque el script los pida por variable (H3 de COBERTURA_MONKEY.md): los golpes de la pelea de la sala 49 (trajes 44 y 87) y las cabezas del pirata
 FORCE_FRAMES = {44: (12, 13, 14, 15, 16, 17), 87: (12, 14, 15, 16, 17, 22, 23, 24, 25, 26, 27, 28, 29),
+                100: (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13),   # los prismaticos (sala 11, partida 4): el script pide por variable las poses 4 y 6 y el ego no se veia
                 72: (6,),    # el protagonista con la cabeza clavada en la isla (sala 20, tras el cañon): el script lo pide por variable
                 16: (11,)}   # sala 37: la puertecita del loro (11) del traje 16 (16 celdas; el script 201 la pide por variable). Las demas puertas (6-10) van en el fondo: V4/TOOLS/gfx_patch.py
 # Traje 87 (pirata de la sala 49): la cabeza es el miembro 6, que solo definen los fotogramas 22-29 y PERSISTE en los demas (ScummVM guarda los miembros por actor): los fotogramas `frames` se
