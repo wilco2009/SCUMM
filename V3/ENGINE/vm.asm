@@ -55,6 +55,19 @@ OVD_WALK        equ 0                   ; entradas del overlay D (ovld.asm; fase
 OVD_ADJUST      equ 3                   ; adjustXYToBeInBox(IX; WKX, WKY) -> WKX, WKY, WKBOX
 OVD_STARTWALK   equ 6                   ; startWalkActor(IX; WKX, WKY, WKDIR)
 OVD_CALCMF      equ 9                   ; calcMovementFactor(_walkdata.next)
+OVD_VSFIND      equ 30                  ; V4: almacen de verbos guardados (ovd_verbs.asm): B = id, C = saveid -> HL = indice + 1 (0: no esta)
+OVD_VSSAVE      equ 33                  ;   IX = verbo activo, C = saveid -> lo pasa al almacen y libera la ranura; HL = 0 bien / 1 almacen lleno
+OVD_VSTAKE      equ 36                  ;   B = ranura activa destino, C = indice + 1: el guardado pasa a ser el verbo de esa ranura
+OVD_VSDEL       equ 39                  ;   B = indice + 1: lo borra
+OVD_VSCOUNT     equ 42                  ;   -> HL = cuantos hay
+OVD_VSGET       equ 45                  ;   B = n: el n-esimo registro usado a VREC
+OVD_VSPUT       equ 48                  ;   VREC al primer hueco del almacen
+OVD_VSCLR       equ 51                  ;   lo vacia
+OVD_VSMIG       equ 54                  ;   partidas antiguas: los verbos de VERBS con saveid <> 0 pasan al almacen
+OVD_VSFSAVE     equ 57                  ;   guardar el campo (llama a sf_save del overlay C por OVC_SFSAVE)
+OVD_VSFLOAD     equ 60                  ;   cargar el campo (BC = cuantos registros lleva el fichero)
+OVC_SFSAVE      equ 42                  ; V4: sf_save (ovc9.asm): DE = direccion, BC = tamano + tipo
+OVC_SFLOAD      equ 45                  ; V4: sf_load
 OVD_ACTORS      equ 12                  ; actores (fase 8: ovd_act.asm, solo en el programa)
 PROGRAM         equ 0                   ; 1 en el programa de la placa (scumm.asm): lo mira ovld.asm
 

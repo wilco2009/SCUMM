@@ -18,6 +18,7 @@
                 jp ovd_setbox           ; OVD_SETBOX (+21): V4: setBox con setupActorScale (C = caja)
                 jp ovd_patch            ; OVD_PATCH (+24): V4: el parche de fondo del .GFX de la sala (ovd_patch.asm)
                 jp ovd_tmake            ; OVD_TMAKE (+27): V4: A ranuras de texto libres (las lineas mas antiguas se pintan en la sala)
+                include "ovd_verbs.asm"     ; OVD_VSFIND (+30) ... OVD_VSFLOAD (+60): el almacen de verbos guardados (V4; el codigo va aqui mismo, tras las entradas)
                 ENDIF
 
                 include "geom.asm"

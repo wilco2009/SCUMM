@@ -910,6 +910,24 @@ vf_y:           ld a,h
                 pop de
                 ret
 
+; verb_free: A = la primera ranura libre (V_ID = 0; la 0 no cuenta); si no queda, E_RANGE (verbOps "new" y restaurar). Destruye B, C, IX; conserva DE
+verb_free:      push de
+                ld ix,VERBS+VSZ
+                ld de,VSZ
+                ld b,NVERB-1
+                ld a,1
+vfr_l:          ld c,a
+                ld a,(ix+V_ID)
+                or a
+                ld a,c
+                jr z,vfr_y
+                add ix,de
+                inc a
+                djnz vfr_l
+                jp err_range            ; sin ranura libre
+vfr_y:          pop de
+                ret
+
 ; kill_verb: A = ranura (0: nada): verbid, curmode, saveid y nombre a 0; suceso E 11 [ranura, 0]. Conserva DE
 ; vd_draw (fase 7): ScummEngine::drawVerb en lo que mira la entrada. IX = el verbo: si es visible (id <> 0, curmode <> 0, saveid = 0 y de texto) V_LEN = columnas de su nombre
 ; ya convertido (convertMessageToString: los codigos $FF cuentan como sus bytes), con tope de 40. Conserva IX y DE. El nombre es un puntero (pagina y direccion) al texto del script
@@ -1156,21 +1174,7 @@ vo_new:         ld a,(SC+0)             ; verbo nuevo: la ranura que ya tenga es
                 call verb_find
                 or a
                 jr nz,vn_have
-                ld ix,VERBS+VSZ
-                push de
-                ld de,VSZ
-                ld b,NVERB-1
-                ld a,1
-vn_l:           ld c,a
-                ld a,(ix+V_ID)
-                or a
-                ld a,c
-                jr z,vn_fnd
-                add ix,de
-                inc a
-                djnz vn_l
-                jp err_range            ; sin ranura libre
-vn_fnd:         pop de
+                call verb_free
 vn_have:        ld (SC+1),a
                 call verb_ix
                 ld a,(SC+0)
@@ -1234,7 +1238,53 @@ sr_loop:        ld a,(SC+0)
                 ld hl,SC+2
                 cp (hl)
                 jr z,sr_do
-                jr nc,sr_done           ; a > b
+                jp nc,sr_done           ; a > b
+                IF DEFINED V4
+sr_do:          ld a,(SC+18)
+                cp 2
+                jr z,sr_rest
+                jr nc,sr_del
+                ld a,(SC+0)             ; 1: guardar (saveid = c): la copia pasa al almacen de verbos (ovd_verbs.asm) y la ranura activa se libera
+                ld c,0
+                call verb_find
+                or a
+                jr z,sr_next
+                call verb_ix
+                ld a,(SC+4)
+                ld c,a
+                ld hl,OVD_VSSAVE
+                call call_ovd
+                jr sr_next
+sr_rest:        call sr_find            ; 2: restaurar: el actual (saveid 0) se borra y el guardado pasa a ser el actual (en su misma ranura)
+                jr z,sr_next
+                push hl                 ; indice + 1 en el almacen
+                ld c,0
+                ld a,(SC+0)
+                call verb_find
+                or a
+                jr z,sr_fr
+                push af
+                call kill_verb
+                pop af
+                jr sr_go
+sr_fr:          call verb_free
+sr_go:          pop hl
+                ld b,a                  ; B = la ranura, C = el registro del almacen
+                push bc
+                ld c,l
+                ld hl,OVD_VSTAKE
+                call call_ovd
+                pop bc
+                ld a,b
+                call verb_ix
+                call vd_draw            ; fase 7: drawVerb
+                jr sr_next
+sr_del:         call sr_find            ; 3: borrar el guardado
+                jr z,sr_next
+                ld b,l
+                ld hl,OVD_VSDEL
+                call call_ovd
+                ELSE
 sr_do:          ld a,(SC+18)
                 cp 2
                 jr z,sr_rest
@@ -1275,13 +1325,27 @@ sr_del:         ld a,(SC+4)             ; 3: borrar el guardado
                 ld a,(SC+0)
                 call verb_find
                 call kill_verb
+                ENDIF
+                IF DEFINED V4
+                jr sr_next
+; sr_find: el registro del almacen con el verbo SC+0 y el saveid SC+4 -> HL = indice + 1; Z si no esta
+sr_find:        ld a,(SC+4)
+                ld c,a
+                ld a,(SC+0)
+                ld b,a
+                ld hl,OVD_VSFIND
+                call call_ovd
+                ld a,h
+                or l
+                ret
+                ENDIF
 sr_next:        ld a,(SC+0)
                 ld hl,SC+2
                 cp (hl)
                 jr z,sr_done
                 ld hl,SC+0
                 inc (hl)
-                jr sr_loop
+                jp sr_loop
 sr_done:        ret
 
 ; ---------------------------------------------------------------- actorOps

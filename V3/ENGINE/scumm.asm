@@ -76,6 +76,19 @@ OVE_SETSC       equ 15                  ; actorOps 17: C = escala
 OVD_SETBOX      equ 21                  ; setBox con setupActorScale: IX = actor, C = caja
 OVD_TMAKE       equ 27                  ; V4: libera ranuras de la capa de texto pintando lineas en la sala (ovld.asm)
 OVD_PATCH       equ 24                  ; V4: parche de fondo del .GFX (ovd_patch.asm)
+OVD_VSFIND      equ 30                  ; V4: almacen de verbos guardados (ovd_verbs.asm): B = id, C = saveid -> HL = indice + 1 (0: no esta)
+OVD_VSSAVE      equ 33                  ;   IX = verbo activo, C = saveid -> lo pasa al almacen y libera la ranura; HL = 0 bien / 1 almacen lleno
+OVD_VSTAKE      equ 36                  ;   B = ranura activa destino, C = indice + 1: el guardado pasa a ser el verbo de esa ranura
+OVD_VSDEL       equ 39                  ;   B = indice + 1: lo borra
+OVD_VSCOUNT     equ 42                  ;   -> HL = cuantos hay
+OVD_VSGET       equ 45                  ;   B = n: el n-esimo registro usado a VREC
+OVD_VSPUT       equ 48                  ;   VREC al primer hueco del almacen
+OVD_VSCLR       equ 51                  ;   lo vacia
+OVD_VSMIG       equ 54                  ;   partidas antiguas: los verbos de VERBS con saveid <> 0 pasan al almacen
+OVD_VSFSAVE     equ 57                  ;   guardar el campo (llama a sf_save del overlay C por OVC_SFSAVE)
+OVD_VSFLOAD     equ 60                  ;   cargar el campo (BC = cuantos registros lleva el fichero)
+OVC_SFSAVE      equ 42                  ; V4: sf_save (ovc9.asm): DE = direccion, BC = tamano + tipo
+OVC_SFLOAD      equ 45                  ; V4: sf_load
 OVG_MENU        equ 0                   ; V4: entrada del overlay G (ovlg.asm): el menu de guardar y cargar
 OVG_VTOP        equ 3                   ; V4: ui4g.asm (overlay G): la linea de arriba de un verbo (el inventario de Monkey en filas de 7 lineas y sus flechas)
 OVG_VERBEV      equ 9                   ; V4: ui4g.asm: evh_verb (la lista UIEV)

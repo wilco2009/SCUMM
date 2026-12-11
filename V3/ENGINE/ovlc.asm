@@ -43,6 +43,12 @@
                 nop
                 nop
                 ENDIF
+                IF PROGRAM
+                IF DEFINED V4
+                jp sf_save              ; OVC_SFSAVE (+42): V4: un campo de la partida (DE = direccion, BC = tamano + tipo; lo llama ovd_verbs.asm)
+                jp sf_load              ; OVC_SFLOAD (+45)
+                ENDIF
+                ENDIF
 
 ovc_op:         ld a,(OPC)
                 ld l,a

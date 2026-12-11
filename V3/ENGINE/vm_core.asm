@@ -77,6 +77,7 @@ OVW_PAGE        equ 44          ; V4: pagina de trabajo W (RAM, de la cache): cr
 OVS_PAGE        equ 51          ; V4: pagina de trabajo del escalado de actores (M3-6 etapa 3: tablas, recetas, variables y 5 bufferes de posturas escaladas; RAM, bloque 1 mientras se usa). Sale de la cache
 OVF_PAGE        equ 43          ; V4: overlay F (M3-6: los actores en formato B, 4 bpp; ovlf.asm). Sale de la cache (DP_SKIP0 de dp_cache.inc)
 OVG_PAGE        equ 42          ; V4: overlay G (M3-7: el menu de guardar y cargar; ovlg.asm). Sale de la cache (DP_SKIP0 de dp_cache.inc)
+OVV_PAGE        equ 52          ; V4: el almacen de verbos guardados (saveRestoreVerbs; NVS registros de VSZ bytes en la ventana). Sale de la cache (DP_SKIP0 de dp_cache.inc)
 OVE_PAGE        equ 45          ; V4: overlay E (M3: displayDialog con la camara, escalado, matrices de cajas...). Sale de la cache (DP_SKIP0 de dp_cache.inc)
                 ENDIF
 TABPG           equ 15          ; pagina fisica con las tablas frias de DATA.BIN (ROOMDIR, ODIR, OBJROOM, COSTDIR, COSTDIR2)
@@ -254,6 +255,7 @@ OVLCUR          equ VMV+43      ; pagina en el bloque 0 (overlay A, B o la ROM/p
 HOSTVEC         equ VMV+44      ; palabra: rutina del anfitrion (vm_init: host_null; el arnes pone OUT ($F1),A)
 ESP             equ VMV+46      ; elementos en ESTK
 EXDST           equ VMV+47      ; palabra (sin uso: expression guarda su destino en la pila)
+VSOK            equ VMV+47      ; V4: byte: el almacen de verbos guardados (OVV_PAGE) ya esta vacio de arranque (vm_init lo pone a 0; ovd_verbs.asm lo vacia la primera vez que se usa)
 WINPG           equ VMV+49      ; pagina en la ventana de datos
 CURRD           equ VMV+50      ; 32 bytes: la entrada de ROOMDIR de la sala en uso
 N1              equ VMV+82      ; aritmetica de 32 bits (arith32.asm)
@@ -362,6 +364,8 @@ PG_MAX          equ 160
 PGBUF           equ $9AC0       ; fase 7: el texto de la pagina de mensaje que escribe displayDialog (96 bytes; el programa lo pinta arriba)
 PG_MAX          equ 96
                 ENDIF
+NVS             equ 60          ; registros del almacen de verbos guardados (OVV_PAGE); los verbos con saveid <> 0 viven alli, no en VERBS
+VREC            equ $98D0       ; V4: un registro de verbo (VSZ bytes, $98D0-$98E2) por el que pasan al guardar y cargar el almacen (entre PGBUF y UIVB)
 HOLE_END        equ VERBS+NVERB*VSZ     ; fin del hueco de ODIRBUF que se guarda (actores, nombres, verbos); el monton de cadenas (STRHEAP) va aparte
 ACTPAL          equ HOLE_END            ; 10n: la paleta de cada actor (Actor::_palette, GF_OLD_BUNDLE: 16 entradas), NACT x 8 bytes: el byte j lleva la entrada 2j en el
                                         ; nibble bajo y la 2j+1 en el alto, guardadas como P[i] xor i (0 = identidad: vm_init y las partidas anteriores a la 10n).

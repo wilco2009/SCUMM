@@ -6,9 +6,9 @@
 ; ---------------------------------------------------------------------------------------------------------------------------
 DP_PHYS0        equ 16                  ; primera pagina fisica de la cache
                 IF DEFINED V4
-DP_SKIP0        equ 42                  ; v4: las paginas fisicas 42-51 no son de la cache (42 overlay G (el menu de guardar y cargar), 43 overlay F, 44 pagina de trabajo W, 45 overlay E, 46 overlay D, 47 OBJCLS, 48 overlay C, 49 overlay B, 50 overlay A, 51 pagina de trabajo del escalado)
-DP_NSKIP        equ 10                  ; los indices que llegan a la 42 saltan diez paginas (la 51 es la pagina de trabajo del escalado, OVS_PAGE)
-DP_NIDX         equ 37                  ; indices 0-36: paginas fisicas 16-41 y 52-62 (la 63 es del depurador)
+DP_SKIP0        equ 42                  ; v4: las paginas fisicas 42-52 no son de la cache (42 overlay G (el menu de guardar y cargar), 43 overlay F, 44 pagina de trabajo W, 45 overlay E, 46 overlay D, 47 OBJCLS, 48 overlay C, 49 overlay B, 50 overlay A, 52 almacen de verbos, 51 pagina de trabajo del escalado)
+DP_NSKIP        equ 11                  ; los indices que llegan a la 42 saltan once paginas (la 51 es la pagina de trabajo del escalado, OVS_PAGE; la 52 el almacen de verbos, OVV_PAGE)
+DP_NIDX         equ 36                  ; indices 0-35: paginas fisicas 16-41 y 53-62 (la 63 es del depurador)
                 ELSE
 DP_SKIP0        equ 46                  ; v3: las paginas fisicas 46-50 no son de la cache (46 overlay D, 47 OBJCLS, 48 overlay C, 49 overlay B, 50 overlay A)
 DP_NSKIP        equ 5                   ; los indices que llegan a la 46 saltan cinco paginas

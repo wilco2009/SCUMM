@@ -33,11 +33,12 @@
 ; =====================================================================
 CMD_FWRITE      equ 56
 CMD_FCREATE     equ 71
-SLV             equ 2                   ; version del formato (10m; 2 desde la 10n: la paleta de los actores)
+SLV             equ 3                   ; version del formato (10m; 2 desde la 10n: la paleta de los actores; 3: el almacen de verbos guardados, T_VST)
 T_CLS           equ $1000               ; tipo de campo (los 4 bits altos del tamano): 0 tal cual, T_CLS por la ventana con CLS_PG,
 T_NM3           equ $2000               ; T_NM3 / T_NMV nombres (pagina y direccion de 3 en 3 o de VSZ en VSZ; el tamano es cuantos), T_ROOM la sala
 T_NMV           equ $3000
 T_ROOM          equ $4000
+T_VST           equ $5000               ; V4: el almacen de verbos guardados (ovd_verbs.asm): el u16 del campo es cuantos registros lleva; cada uno son dos campos (el registro y su nombre)
 NM_OFF          equ $1710               ; en CLS_PG: el texto de los nombres cargados (tras COSTDIR4, que acaba en 5894 = $1706)
 SL_NAME         equ $9740               ; "SAVEnn.SAV" + 0 (11 bytes)
 sl_h            equ $974B               ; manejador del fichero
@@ -138,6 +139,7 @@ sl_desc:        defw VARS, 512
                 defw SCSLOT, 200                ; V4: las ranuras de escala
                 defw BXSC, 128                  ; V4: la escala de cada caja
                 defw MATNEW, 1                  ; V4: la matriz de cajas la hizo createBoxMatrix (al cargar se rehace desde las banderas guardadas)
+                defw VREC, T_VST+1              ; V4 (SLV 3): el almacen de verbos guardados (OVV_PAGE); en una partida anterior no esta y los guardados estan en VERBS (vs_mig)
                 ENDIF
 sl_desc_end:
 NF              equ (sl_desc_end-sl_desc)/4
@@ -188,8 +190,7 @@ sl_tpl:         defb "SAVE00.SAV",0
 ; SL_NM = el nombre de la partida de la ranura: la cadena 9 + ranura (hasta 31 caracteres), o vacio
 sl_getname:
                 IF DEFINED V4
-                ret                     ; V4: el nombre ya esta en SL_NM (lo escribe el menu de guardar de ovlg.asm antes de llamar)
-                ENDIF
+                ELSE
                 ld hl,SL_NM
                 ld de,SL_NM+1
                 ld bc,31
@@ -212,6 +213,7 @@ sgn_l:          ld a,(hl)
                 inc de
                 djnz sgn_l
                 ret
+                ENDIF
 
 ; sl_strp: slp_sid = id de cadena -> HL = su direccion en STRHEAP, C = su longitud (con el 0); Z si la cadena no existe (id < NSTR)
 sl_strp:        ld a,(slp_sid)
@@ -274,7 +276,10 @@ sl_save:        call update_ptr         ; el puntero del script en marcha va a s
                 ld (hl),a
                 inc hl
                 ld (hl),NF
-                call sl_getname
+                IF DEFINED V4
+                ELSE
+                call sl_getname         ; (V4: el nombre ya esta en SL_NM)
+                ENDIF
                 ld hl,SL_TMP
                 ld bc,50
                 call sl_wr
@@ -327,6 +332,10 @@ sf_save:        call sf_split
                 jp cls_close
 sfs_sp:         cp T_ROOM/256
                 jr z,sfs_room
+                IF DEFINED V4
+                cp T_VST/256
+                jp z,sfs_vst
+                ENDIF
                 ld hl,0                 ; nombres: una pasada para el tamano y otra para escribir
                 ld (sl_sz),hl
                 xor a
@@ -397,6 +406,15 @@ sfs_room:       ld a,(NBOXES)           ; la sala: u8 cajas, sus 18 bytes, u8 ob
                 ld hl,(OBJP)
                 ld bc,(sl_n2)
                 jp sl_wr
+
+                IF DEFINED V4
+sfs_vst:        ld hl,OVD_VSCOUNT       ; el u16 del campo = cuantos registros guardados; los escribe el overlay D (OVD_VSFSAVE) con sf_save
+                call call_ovd
+                ld (sl_sz),hl
+                call sl_wsz
+                ld hl,OVD_VSFSAVE
+                jp call_ovd
+                ENDIF
 
 sl_wsz:         ld hl,sl_sz             ; escribe u16 (sl_sz)
                 ld bc,2
@@ -914,7 +932,15 @@ sfl_e:          ld a,(sl_ty)
                 ret z
                 jp cls_close
 sfl_sp:         cp T_ROOM/256
-                jr z,sfl_room
+                jp z,sfl_room
+                IF DEFINED V4
+                cp T_VST/256
+                jr nz,sfl_nv
+                                        ; V4: el almacen de verbos (sl_sz = 0 registros si la partida es anterior): lo carga el overlay D con sf_load (y alli, vs_mig, las antiguas)
+                ld hl,OVD_VSFLOAD
+                jp call_ovd
+sfl_nv:
+                ENDIF
                 ld hl,(sl_ad)           ; nombres: el texto a CLS_PG desde NM_OFF y la entrada apunta alli (pagina sl_vf); sin texto o sin sitio, pagina 0
                 ld a,(sl_n1)
                 ld b,a
