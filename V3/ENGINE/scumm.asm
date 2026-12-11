@@ -82,6 +82,8 @@ OVG_VERBEV      equ 9                   ; V4: ui4g.asm: evh_verb (la lista UIEV)
 OVG_OBJST       equ 12                  ; V4: ui4g.asm: un objeto cambia de estado
 OVG_UENL        equ 6                   ; V4: ui4g.asm: salto de linea (FE 01) al dibujar un verbo
 OVG_DLGX        equ 15                  ; V4: ui4g.asm: x de pantalla de una respuesta de dialogo (y su recorte a la x 16)
+OVG_MOUSEY      equ 18                  ; V4: ui4g.asm: VAR_MOUSE_Y del inventario a las filas de 8 lineas desde la 152 (el hover del script 23; el dibujo y el clic usan filas de 7 desde la 149)
+OVG_SKIPDRAW    equ 21                  ; V4: ui4g.asm: drawObject en la sala 15 (el agua del rio no se anima)
 OVF_RUN         equ 0                   ; V4: entradas del overlay F (ovlf.asm): los sprites de los actores
 OVE_DD          equ 0                   ; V4: entradas del overlay E (ovle.asm): displayDialog con la espera de la camara
                 ENDIF

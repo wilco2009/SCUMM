@@ -732,7 +732,12 @@ b_drawObject:   call rd_vw1
                 call rd_vw3
                 ld (SPTR),de
                 ld (SC+4),bc
+                IF DEFINED V4
+                ld hl,OVG_SKIPDRAW      ; BC = el objeto (SC+0), o 0 (no esta en la sala) en la sala 15 de Monkey con los fotogramas del agua del rio (ui4g.asm, og_skipdraw)
+                call call_ovg
+                ELSE
                 ld bc,(SC+0)
+                ENDIF
                 call obj_index
                 ret nz                  ; el objeto no esta en la sala
                 push hl

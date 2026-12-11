@@ -166,7 +166,12 @@ in_vars:        ld hl,(VMOUSEX)
                 ld (VAR_MOUSE_X),hl
                 ld hl,(MOUSEY)
                 ld (VAR_MOUSE_Y),hl
+                IF DEFINED V4
+                ld hl,OVG_MOUSEY        ; el hover del inventario: filas de 8 lineas desde la 152 en el script, de 7 desde la 149 en pantalla y en el clic
+                jp call_ovg
+                ELSE
                 ret
+                ENDIF
 
 ; runInputScript: A = zona (1 verbo, 2 escena, 3 inventario, 4 tecla), HL = valor, DE = modo; VAR_VERB_SCRIPT con 3 argumentos
 rin:            ld (VARARG+2),hl

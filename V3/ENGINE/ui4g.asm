@@ -219,3 +219,57 @@ dl_e:           pop de
                 sbc hl,de
                 ex de,hl
                 ret
+
+; og_mousey (en in_vars, tras copiar MOUSEY a VAR_MOUSE_Y): el script 23 (hover) saca el objeto del inventario de (VAR_MOUSE_Y - 152) / 8 (filas de 8 lineas desde la 152, las del juego
+; original), pero aqui se dibuja y se pulsa en filas de 7 desde la 149 (og_vtop): el nombre que se veia al pasar el raton no era el del clic. Si el raton esta sobre la columna del
+; inventario (x >= 176) en una de las 6 filas (y 149-190) y no hay respuestas de dialogo (verbos 120-128, que usan VAR_MOUSE_Y a su manera), VAR_MOUSE_Y pasa a ser la mitad de la
+; fila k = (y - 149) / 7 del script: 156 + 8 * k
+og_mousey:      ld a,(ui_dlg)
+                or a
+                ret nz
+                ld hl,(MOUSEX)
+                ld a,h
+                or a
+                ret nz
+                ld a,l
+                cp 176
+                ret c
+                ld hl,(MOUSEY)
+                ld a,h
+                or a
+                ret nz
+                ld a,l
+                sub 149
+                ret c
+                cp 42
+                ret nc
+                ld c,0
+om_k:           sub 7
+                jr c,om_e
+                inc c
+                jr om_k
+om_e:           ld a,c
+                add a,a
+                add a,a
+                add a,a
+                add a,156
+                ld l,a
+                ld h,0
+                ld (VAR_MOUSE_Y),hl
+                ret
+
+; og_skipdraw (b_drawObject, ovc5.asm): Monkey, sala 15 (la presa): el script local 202 dibuja sin parar los fotogramas del agua del rio (objetos 204-231) y el resto del juego iba muy lento;
+; sin esos dibujos queda la imagen fija de la sala (peticion del usuario, 2026-12-11). Entrada: SC+0 = el objeto (palabra). Salida: BC = el objeto, o 0 si no hay que dibujarlo (no esta en la sala)
+og_skipdraw:    ld bc,(SC+0)
+                ld a,(CURROOM)
+                cp 15
+                ret nz
+                ld a,b
+                or a
+                ret nz
+                ld a,c
+                sub 204
+                cp 28
+                ret nc
+                ld bc,0
+                ret
