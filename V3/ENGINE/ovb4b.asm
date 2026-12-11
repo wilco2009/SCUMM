@@ -910,6 +910,7 @@ vf_y:           ld a,h
                 pop de
                 ret
 
+                IF DEFINED V4
 ; verb_free: A = la primera ranura libre (V_ID = 0; la 0 no cuenta); si no queda, E_RANGE (verbOps "new" y restaurar). Destruye B, C, IX; conserva DE
 verb_free:      push de
                 ld ix,VERBS+VSZ
@@ -928,6 +929,7 @@ vfr_l:          ld c,a
 vfr_y:          pop de
                 ret
 
+                ENDIF
 ; kill_verb: A = ranura (0: nada): verbid, curmode, saveid y nombre a 0; suceso E 11 [ranura, 0]. Conserva DE
 ; vd_draw (fase 7): ScummEngine::drawVerb en lo que mira la entrada. IX = el verbo: si es visible (id <> 0, curmode <> 0, saveid = 0 y de texto) V_LEN = columnas de su nombre
 ; ya convertido (convertMessageToString: los codigos $FF cuentan como sus bytes), con tope de 40. Conserva IX y DE. El nombre es un puntero (pagina y direccion) al texto del script
@@ -1174,7 +1176,25 @@ vo_new:         ld a,(SC+0)             ; verbo nuevo: la ranura que ya tenga es
                 call verb_find
                 or a
                 jr nz,vn_have
+                IF DEFINED V4
                 call verb_free
+                ELSE
+                ld ix,VERBS+VSZ
+                push de
+                ld de,VSZ
+                ld b,NVERB-1
+                ld a,1
+vn_l:           ld c,a
+                ld a,(ix+V_ID)
+                or a
+                ld a,c
+                jr z,vn_fnd
+                add ix,de
+                inc a
+                djnz vn_l
+                jp err_range            ; sin ranura libre
+vn_fnd:         pop de
+                ENDIF
 vn_have:        ld (SC+1),a
                 call verb_ix
                 ld a,(SC+0)
@@ -1238,7 +1258,11 @@ sr_loop:        ld a,(SC+0)
                 ld hl,SC+2
                 cp (hl)
                 jr z,sr_do
+                IF DEFINED V4
                 jp nc,sr_done           ; a > b
+                ELSE
+                jr nc,sr_done           ; a > b
+                ENDIF
                 IF DEFINED V4
 sr_do:          ld a,(SC+18)
                 cp 2
@@ -1345,7 +1369,11 @@ sr_next:        ld a,(SC+0)
                 jr z,sr_done
                 ld hl,SC+0
                 inc (hl)
+                IF DEFINED V4
                 jp sr_loop
+                ELSE
+                jr sr_loop
+                ENDIF
 sr_done:        ret
 
 ; ---------------------------------------------------------------- actorOps

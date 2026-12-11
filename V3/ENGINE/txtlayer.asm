@@ -325,8 +325,10 @@ ota_nc:         ld de,4                 ; 10g: x + 4 exacta (antes + 4 y redonde
                 or a
                 ret z                   ; vacio: no pinta nada (como en SCUMM: lo que habia debajo se queda)
                 ; 2026-12-10: si no hay ranuras libres para los trozos de este texto (ov_rem), el overlay D pinta en la sala las lineas mas antiguas
+                IF DEFINED V4
                 ld hl,OVD_TMAKE
                 call call_ovd
+                ENDIF
                 ld hl,UIBUF
                 ld (ov_ts),hl
 ota_ch:         ld a,(ov_rem)           ; trozos de hasta OVT_CHK caracteres

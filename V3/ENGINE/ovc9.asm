@@ -33,7 +33,11 @@
 ; =====================================================================
 CMD_FWRITE      equ 56
 CMD_FCREATE     equ 71
+                IF DEFINED V4
 SLV             equ 3                   ; version del formato (10m; 2 desde la 10n: la paleta de los actores; 3: el almacen de verbos guardados, T_VST)
+                ELSE
+SLV             equ 2                   ; version del formato (10m; 2 desde la 10n: la paleta de los actores)
+                ENDIF
 T_CLS           equ $1000               ; tipo de campo (los 4 bits altos del tamano): 0 tal cual, T_CLS por la ventana con CLS_PG,
 T_NM3           equ $2000               ; T_NM3 / T_NMV nombres (pagina y direccion de 3 en 3 o de VSZ en VSZ; el tamano es cuantos), T_ROOM la sala
 T_NMV           equ $3000
@@ -932,7 +936,11 @@ sfl_e:          ld a,(sl_ty)
                 ret z
                 jp cls_close
 sfl_sp:         cp T_ROOM/256
+                IF DEFINED V4
                 jp z,sfl_room
+                ELSE
+                jr z,sfl_room
+                ENDIF
                 IF DEFINED V4
                 cp T_VST/256
                 jr nz,sfl_nv
