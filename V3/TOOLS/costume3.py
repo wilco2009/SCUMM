@@ -430,6 +430,7 @@ ANIM_PICK = {(86, 7): (0, 6)}
 
 # Fotogramas de Monkey que se empaquetan aunque el script los pida por variable (H3 de COBERTURA_MONKEY.md): los golpes de la pelea de la sala 49 (trajes 44 y 87) y las cabezas del pirata
 FORCE_FRAMES = {44: (12, 13, 14, 15, 16, 17), 87: (12, 14, 15, 16, 17, 22, 23, 24, 25, 26, 27, 28, 29),
+                92: (13, 14, 15, 16, 17),   # la cabeza del navegante en el laberinto (sala 39, script 109): el ego mira hacia el camino con el fotograma 13 + direccion (variable 273, 0-4)
                 78: (6, 7, 8, 9, 10, 11),   # el protagonista metiendo el bastoncillo en la oreja del mono (sala 69, script 91): el traje se pone con el ego en variable y el analisis no lo ve
                 100: (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13),   # los prismaticos (sala 11, partida 4): el script pide por variable las poses 4 y 6 y el ego no se veia
                 72: (6,),    # el protagonista con la cabeza clavada en la isla (sala 20, tras el cañon): el script lo pide por variable
