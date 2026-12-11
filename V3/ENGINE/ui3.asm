@@ -843,8 +843,10 @@ ic_room:        ld e,a                  ; 10k-2: y = cur_y - 16 + hv_ytop + MAIN
                 ld a,(hv_ytop)
                 ld e,a
                 add hl,de
+                IF HR_TOP
                 ld de,-HR_TOP
                 add hl,de
+                ENDIF                   ; (HR_TOP = 0 en Monkey: 4 bytes menos en el residente)
                 bit 7,h
                 jr z,ic_y
                 ld hl,0
@@ -855,8 +857,11 @@ ic_y:           ld (INEV+3),hl
                 ld a,(cur_y)            ; Monkey: la zona de abajo no se mueve con la ventana, salvo las respuestas de un dialogo
                 cp 144
                 jr c,ic_pv
-                ld a,(ui_dlg)
-                or a
+                ld a,(ui_dlg)           ; con un dialogo, o en la disposicion COMPLETA (sala de 200 lineas, p. ej. el mapa: sin interfaz abajo), la x lleva la ventana movil
+                push hl
+                ld hl,hv_lay
+                or (hl)
+                pop hl
                 ld de,0
                 jr z,ic_np
 ic_pv:
