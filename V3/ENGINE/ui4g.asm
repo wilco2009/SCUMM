@@ -66,6 +66,25 @@ og_uenl:          ld hl,(ue_sg)
                 jr c,nl_r
                 ld a,8
 nl_r:           ld (ue_rows),a
+                ld a,(hv_lay)           ; COMPLETA: tambien el recuadro negro de la fila nueva, con las columnas de la primera
+                or a
+                ret z
+                push de
+                ld a,(ue_k)             ; su registro: UIREC + 5 * ranura; el byte derecho en +1 (bits 0-4)
+                ld e,a
+                ld d,0
+                ld hl,UIREC+1
+                add hl,de
+                add hl,de
+                add hl,de
+                add hl,de
+                add hl,de
+                ld a,(hl)
+                and 31
+                ld c,a
+                ld de,(ue_sg)
+                call og_vbox
+                pop de
                 ret
 
 ; evh_verb (scumm.asm): UIEV = cuenta de los verbOps desde el ultimo dibujo y sus ids (hasta 6; 255 = repintar todo). El id es EVARGS. Conserva todo menos A, HL y DE
@@ -180,7 +199,85 @@ ogo_n:          ld de,OVT_SZ
 
 ; DE = x de SCUMM del texto del verbo IX -> DE = x de pantalla. Respuestas de un dialogo (120-128): x - pan_px; y ue_cl = 1 (ue_char no dibuja letras a la izquierda de la 16: el texto
 ; no pisa las flechas 109/110) solo si hay una flecha puesta (curmode 1): con 6 respuestas o menos no hay flechas y el texto se desplaza entero. Los demas: x sin tocar y ue_cl = 0
-og_dlgx:        xor a
+; en la COMPLETA (salas de 200 lineas) el verbo va sobre la imagen: antes de las letras se deja su recuadro en negro (2026-12-12, los creditos de la sala 89)
+og_dlgx:        call og_dlgx0           ; DE = x de pantalla
+                ld a,(hv_lay)
+                or a
+                ret z
+                ld hl,(ue_w)            ; el byte derecho: (x + anchura - 1) >> 3, como ue_verb
+                add hl,de
+                dec hl
+                bit 7,h
+                ret nz                  ; termina a la izquierda de la pantalla
+                ld a,h
+                or a
+                ld a,31
+                jr nz,ogb_x
+                ld a,l
+                rrca
+                rrca
+                rrca
+                and 31
+ogb_x:          ld c,a                  ; C = byte derecho, DE = x
+; C = byte derecho, DE = x de la izquierda: a negro (tinta la del verbo) las ue_rows lineas desde ue_rb. Conserva DE, IX, IY
+og_vbox:        bit 7,d
+                ld a,0
+                jr nz,ogb_l
+                ld a,d
+                or a
+                ret nz                  ; empieza a la derecha de la pantalla
+                ld a,e
+                rrca
+                rrca
+                rrca
+                and 31
+ogb_l:          ld b,a                  ; B = byte izquierdo
+                ld a,(ue_cl)
+                or a
+                jr z,ogb_n
+                ld a,b
+                cp 2                    ; las respuestas no pisan las flechas (x 0-15)
+                jr nc,ogb_n
+                ld b,2
+ogb_n:          ld a,c
+                sub b
+                ret c
+                inc a
+                ld c,a                  ; C = bytes por linea
+                push de
+                ld hl,(ue_rb)
+                ld e,b
+                ld d,0
+                add hl,de
+                ld a,(ue_rows)
+                ld e,a                  ; E = lineas
+ogb_r:          push hl
+                ld b,c
+ogb_b:          ld (hl),0
+                inc hl
+                djnz ogb_b
+                pop hl
+                push hl
+                ld a,h
+                add a,$20               ; los atributos
+                ld h,a
+                ld a,(ue_att)
+                ld b,c
+ogb_a:          ld (hl),a
+                inc hl
+                djnz ogb_a
+                pop hl
+                ld a,l
+                add a,32
+                ld l,a
+                jr nc,ogb_c
+                inc h
+ogb_c:          dec e
+                jr nz,ogb_r
+                pop de
+                ret
+
+og_dlgx0:       xor a
                 ld (ue_cl),a
                 ld a,(ix+V_ID)
                 sub 120
@@ -588,6 +685,14 @@ xe_a:           ld (hl),a
                 djnz xe_l
                 xor a
                 ld (iy+2),a             ; ya no esta dibujado
+                ld a,(hv_lay)
+                or a
+                ret z
+                push ix                 ; COMPLETA: la imagen de debajo se recompone YA. Si se dejaba para el hr_objupd del fotograma, pisaba las letras recien
+                push iy                 ; redibujadas (al pasar el raton por una respuesta de los creditos, sala 89: 2026-12-12)
+                call hr_objupd
+                pop iy
+                pop ix
                 ret
 
 ; COMPLETA, IY = registro dibujado: sus franjas se quitan y su rectangulo (columnas de la sala, lineas de la capa = linea de pantalla + hv_ytop) queda sucio

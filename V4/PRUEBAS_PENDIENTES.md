@@ -162,3 +162,7 @@ Los scripts 60 y 61 (dialogos con el pirata) solo ponen el traje 68 (la nota) y 
 
 ## Frases como "A" tras cargar (2026-12-12)
 - [ ] Cargar la partida 6 y la 5: las respuestas del dialogo salen enteras. Pelea de insultos (nombres en el pozo): las frases se ven bien.
+
+## Frases sobre la imagen en salas de 200 lineas (2026-12-12)
+- [ ] Partida 7, "final" (creditos, sala 89): las respuestas salen sobre recuadro negro y siguen enteras al pasar el raton por encima.
+- [ ] Partida 2 (cabeza del navegante, sala 86): las respuestas, igual.
