@@ -426,7 +426,9 @@ WALK_PICK = {1: (0, -1)}
 
 # (traje, fotograma) -> pasos de la animacion que se conservan (en orden), en vez del reparto de siempre.
 # Traje 86 fotograma 7 (actor 8 de la sala 53 al volver el ego por el agujero, room-53-local-213): 13 pasos; el usuario (2026-12-09) quiere el 0 (brazos abiertos) y el 6 (subiendo hacia el agujero)
-ANIM_PICK = {(86, 7): (0, 6)}
+# Traje 52 fotograma 10 (la rata de la bodega del barco fantasma, sala 74, room-74-local-201): se tumba borracha y se queda asi. Los actorOps 5 de otros trajes lo dan por
+# fotograma de hablar (una sola postura, la primera); 8 pasos (el maximo de aq_sel) de los 9, sin uno de los cinco iguales del principio
+ANIM_PICK = {(86, 7): (0, 6), (52, 10): (0, 1, 2, 3, 5, 6, 7, 8)}
 
 # Fotogramas de Monkey que se empaquetan aunque el script los pida por variable (H3 de COBERTURA_MONKEY.md): los golpes de la pelea de la sala 49 (trajes 44 y 87) y las cabezas del pirata
 FORCE_FRAMES = {44: (12, 13, 14, 15, 16, 17), 87: (12, 14, 15, 16, 17, 22, 23, 24, 25, 26, 27, 28, 29),

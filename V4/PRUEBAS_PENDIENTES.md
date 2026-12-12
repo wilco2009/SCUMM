@@ -147,3 +147,9 @@ Los scripts 60 y 61 (dialogos con el pirata) solo ponen el traje 68 (la nota) y 
 ## Respuestas de dialogo en salas de 200 lineas (2026-12-11)
 - Sala 86 (cabeza del navegante, "Talk to head of navigator" de la partida 1): ahora se ven las 4 respuestas (antes la COMPLETA no dibujaba verbos). Probado en el emulador: se ven, el clic elige la fila que se ve, al acabar la sala queda limpia y la 70 recupera sus verbos; el dialogo de la sala 77 (CLASICA) sigue igual. Falta probarlo en la placa. No se conoce ningun otro dialogo en salas de 200 lineas (la 73 y el laberinto se citaron sin comprobarlo; el laberinto es de 144 lineas); solo habria que probar uno si aparece.
 - Implementacion: ui4g.asm (OVG_VLINE, UEWANT, UEERASE, UESTRIP, UEALL, CPLTICK). En la COMPLETA las respuestas van ancladas abajo (ue_yoff = 8 - MAINTOP, que in_conv suma a la y del cursor en lugar de hv_ytop) y llevan franjas TXL (16 como mucho).
+
+
+## Rata de la bodega (sala 74), menu de cargar (2026-12-12)
+- Partida 4 ("rata"): usar el jug o'grog en el plato: la rata debe acabar tumbada del todo. En el emulador solo se ha forzado la pose (no se llego a lanzar la accion).
+- Menu de cargar: debe salir el nombre de la partida (antes "*", solo en EightyOne: trampa de cinta; lo vigila V3/TOOLS/chk_traps.py).
+- Abrir el menu a mitad de un scroll: el recuadro debe salir entero (probado en el emulador forzando el scroll fino).
