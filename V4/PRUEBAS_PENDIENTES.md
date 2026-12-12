@@ -153,3 +153,6 @@ Los scripts 60 y 61 (dialogos con el pirata) solo ponen el traje 68 (la nota) y 
 - Partida 4 ("rata"): usar el jug o'grog en el plato: la rata debe acabar tumbada del todo. En el emulador solo se ha forzado la pose (no se llego a lanzar la accion).
 - Menu de cargar: debe salir el nombre de la partida (antes "*", solo en EightyOne: trampa de cinta; lo vigila V3/TOOLS/chk_traps.py).
 - Abrir el menu a mitad de un scroll: el recuadro debe salir entero (probado en el emulador forzando el scroll fino).
+
+## Boda de la sala 45, los monos (2026-12-12)
+- [ ] Partida 5, "partida3": al caer el vestido se ven los dos monos (fijos en el fondo, justo detras del vestido) mientras hablan y desaparecen cuando se marchan.

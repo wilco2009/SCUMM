@@ -73,6 +73,12 @@ CASES = [
     dict(room=83, cost=49, x=155, y=63, elev=0, dir=2, cut=False, hide=True, poses=[
         dict(frame=6, anim=26, step=0, group=0, counters=(0, 255)), dict(frame=7, anim=30, step=0, group=0, counters=(0, 255)),
         dict(frame=8, anim=34, step=0, group=0, counters=(0, 255))]),
+    # Novia de la boda (sala 45, traje 11, actor 2 en (140, 105)): con LeChuck, Elaine y Guybrush pasaba de los 63 + 15 sprites desde que cae el vestido y no salia (partida 5 del usuario,
+    # 2026-12-12). Decision del usuario: los dos monos fijos en el fondo unos segundos (fotogramas 8 y 9) y despues fuera (el 10: se marchan). En el 6 y el 7, el vestido quieto.
+    dict(room=45, cost=11, x=140, y=105, elev=0, dir=2, cut=False, hide=True, wactor=6.0, nomask=True, lift=-28, poses=[
+        dict(frame=6, anim=26, step=0, group=0, counters=(0, 255)), dict(frame=7, anim=30, step=0, group=0, counters=(0, 255)),
+        dict(frame=8, anim=34, step=1, group=0, counters=(0, 255)), dict(frame=9, anim=38, step=0, group=0, counters=(0, 255), dy=-15),
+        dict(frame=10, anim=42, clean=True, group=0, counters=(0, 255))]),
 ]
 # Hombre de la hamaca de la sala 19 ($13), actor 5 (traje 70, fijo en (231, 118) mirando a 180; room-19-local-200/204), decision del usuario 2026-12-10: pintado en el fondo (con los otros dos
 # tripulantes y Guybrush no cabia en los sprites y no salia). Los otros dos (trajes 69 y 71) siguen con sprites: en el fondo (2 colores por franja de 8 pixeles) salian mutilados (prueba del
@@ -245,6 +251,8 @@ def patch_room(room, gfx, gdir, png=None):
                 raise SystemExit('la animacion %d del traje %d tiene %d pasos' % (pose['anim'], case['cost'], len(steps)))
             parts = steps[pose['step']]
             pix = pose_pixels(cost, parts, emap, case.get('pal'))
+            if case.get('lift') is not None:     # lo negro por encima de esa y (relativa al actor) pasa a gris oscuro: contra la puerta (negra) no se veia
+                pix = {p: 8 if c == 0 and p[1] < case['lift'] else c for p, c in pix.items()}
             kept = None
             if case['cut']:      # el parche lleva lo que los sprites NO llevan: las celdas que costume4b.cut_cells quita
                 gx, gy, cw, ch, cells = C2.cells4(parts, emap)
@@ -254,10 +262,10 @@ def patch_room(room, gfx, gdir, png=None):
             for (px, py), c in pix.items():
                 if kept is not None and (((px - gx) // 8) | (((py - gy) // 8) << 4)) in kept:
                     continue
-                X, Y = case['x'] + px, case['y'] - case['elev'] + py
+                X, Y = case['x'] + px, case['y'] - case['elev'] + py + pose.get('dy', 0)
                 if not (0 <= X < cols * 8 and 0 <= Y < h):
                     continue
-                if any(m[Y][X // 8] >> (7 - X % 8) & 1 for m in mask):
+                if not case.get('nomask') and any(m[Y][X // 8] >> (7 - X % 8) & 1 for m in mask):
                     continue                      # la mascara de la sala tapa al actor
                 after[Y][X] = c
             if pose.get('counters'):
@@ -267,7 +275,7 @@ def patch_room(room, gfx, gdir, png=None):
                 cr = counter_ranges(n, once).get(pose['step'])
                 if cr is None:
                     raise SystemExit('ningun contador da el paso %d de la animacion %d' % (pose['step'], pose['anim']))
-            actor = {(case['x'] + px, case['y'] - case['elev'] + py) for (px, py) in pix} if case.get('wactor') else None     # los pixeles del actor, en la sala
+            actor = {(case['x'] + px, case['y'] - case['elev'] + py + pose.get('dy', 0)) for (px, py) in pix} if case.get('wactor') else None     # los pixeles del actor, en la sala
             built.append((pose, cr, after, actor, case.get('wactor', 1.0)))
         # la union de la region del grupo: por columna, de la primera a la ultima linea tocada por alguna postura
         for pose, cr, after, pix, wt in built:
