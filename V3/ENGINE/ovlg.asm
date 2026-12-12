@@ -415,6 +415,7 @@ do_load:        ld a,(og_sel)
                 jr z,dl_fail
                 ld a,(og_sel)
                 call og_rowname
+                nop                     ; que no caiga un CALL en $02FF (trampa de cinta de EightyOne; ..\TOOLS\chk_traps.py)
                 ex de,hl
                 ld hl,t_loading
                 call og_msgn

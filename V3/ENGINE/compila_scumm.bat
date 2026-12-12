@@ -101,6 +101,8 @@ if "%G%"=="MONKEY" (
   pasmo %EQ% -I %B% ovlg.asm %B%\ovlg.bin %B%\ovlg.sym || goto error
   if not exist %B%\ovlg.bin goto error
 )
+rem ninguna instruccion de un overlay puede coincidir con las trampas de cinta de EightyOne
+python -I ..\TOOLS\chk_traps.py %B% || goto error
 rem los datos: DATA.BIN se regenera siempre para que un cambio en el perfil o en los .LFL llegue a la SD
 if "%G%"=="MONKEY" goto packm
 python -I ..\TOOLS\pack_data3.py "%GAMEDIR%" %P%\DATA.BIN --game %CFG% --costumes %P% --sounds %P%\snd >nul || goto error
