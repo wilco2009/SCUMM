@@ -752,6 +752,7 @@ ua_s:           ld a,(ue_sd)
 
 ; una vez por fotograma en la COMPLETA (ove_msgtick): un mensaje que cambia de pagina vacia las franjas (tx_reset, que pone ue_rd): las de las respuestas se ponen de
 ; nuevo; si cambian la camara o la ventana vertical (hv_ytop) todo lo dibujado se borra y se dibuja otra vez (ui_dirty)
+ue_vt           equ $9682               ; la hv_ytop con la que se dibujaron las respuestas (hueco libre entre TXL y OV_ZN)
 og_cpltick:     ld a,(ue_rd)
                 or a
                 jr z,ct_c
@@ -788,6 +789,11 @@ ct_y:           ld a,(ue_yoff)
                 ld a,c
                 ld (ue_yoff),a
                 jr nz,ct_ch             ; la ventana cambia (empieza o acaba un dialogo)
+                ld a,(hv_ytop)          ; el cursor arriba o abajo del todo mueve la ventana vertical (vy_update) y la sala se dibuja entera: las respuestas, detras
+                ld hl,ue_vt             ; (no se mueven: van ancladas abajo, ue_yoff no cambia)
+                cp (hl)
+                ld (hl),a
+                jr nz,ct_ch
                 ld a,(hv_cam)
                 ld hl,ue_cam
                 cp (hl)
