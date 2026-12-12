@@ -90,6 +90,8 @@ og_menu:        ld hl,(VARS+100)        ; VAR_MAINMENU_KEY (variable 50): 0 = el
                 ld a,(mm_vis)
                 ld (og_msgp),a
                 call sc_hide_sprites    ; los actores son sprites: se verian encima del recuadro
+                xor a                   ; sin scroll fino mientras dura el menu: solo mueve las filas de la sala (lineas 0-143) y partiria el recuadro
+                ld (2090),a
                 ld a,(CURROOM)
                 or a
                 ld a,0
@@ -305,6 +307,7 @@ el_bs:          ld a,(og_mode)
                 ld (og_len),a
                 ld e,a
                 ld d,0
+                nop                     ; que ese ld hl no caiga en $0207 (trampa de cinta de EightyOne; ..\TOOLS\chk_traps.py)
                 ld hl,og_edit
                 add hl,de
                 ld (hl),0
@@ -522,7 +525,9 @@ od_z:
                 jr z,od_t
                 ld a,1
                 ld (mm_pend),a          ; el mensaje del juego que estaba en pantalla se dibuja otra vez
-od_t:           jr og_tail
+od_t:           ld a,(hv_fine)
+                ld (2090),a             ; el scroll fino de antes del menu (tras cargar lo pone sl_load)
+                jr og_tail
 ; tras cargar una partida: la pantalla ya la rehizo sl_load
 og_loaded:      call og_release
 og_tail:        ld a,255
