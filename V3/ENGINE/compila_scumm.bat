@@ -97,6 +97,7 @@ if "%G%"=="MONKEY" (
   pasmo %EQ% -I %B% ovlf.asm %B%\ovlf.bin %B%\ovlf.sym || goto error
   if not exist %B%\ovlf.bin goto error
   rem el overlay G, M3-7: el menu de guardar y cargar
+  python -I ..\TOOLS\gen_build.py %B% || goto error
   if exist %B%\ovlg.bin del %B%\ovlg.bin
   pasmo %EQ% -I %B% ovlg.asm %B%\ovlg.bin %B%\ovlg.sym || goto error
   if not exist %B%\ovlg.bin goto error

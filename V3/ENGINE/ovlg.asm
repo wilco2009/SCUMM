@@ -677,6 +677,11 @@ og_main_draw:   call og_box
                 call og_mrow
                 ld a,2
                 call og_mrow
+                ld hl,t_build           ; la marca de compilacion (V3/TOOLS/gen_build.py)
+                ld b,134
+                ld c,72
+                ld a,$07
+                call og_put
                 ld hl,t_help1
                 ld b,152
                 ld c,30
@@ -1267,6 +1272,7 @@ t_nosave:       defb "Game not saved",0
 t_noload:       defb "Game not loaded",0
 t_help1:        defb "Q/A move  ENTER ok  SHIFT+SPC back",0
 t_help2:        defb "SHIFT 7/6 move  5/8 page  0 del",0
+                include "buildinfo.inc" ; generado por compila_scumm.bat en la carpeta del montaje
                 include "ui4vars.inc"
                 include "ui4g.asm"
 og_font:        incbin "font4.bin"      ; V4/TOOLS/gen_font4.py: 128 caracteres x (avance + 8 filas)
