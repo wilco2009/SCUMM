@@ -436,6 +436,8 @@ FORCE_FRAMES = {44: (12, 13, 14, 15, 16, 17), 87: (12, 14, 15, 16, 17, 22, 23, 2
                 78: (6, 7, 8, 9, 10, 11),   # el protagonista metiendo el bastoncillo en la oreja del mono (sala 69, script 91): el traje se pone con el ego en variable y el analisis no lo ve
                 100: (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13),   # los prismaticos (sala 11, partida 4): el script pide por variable las poses 4 y 6 y el ego no se veia
                 72: (6,),    # el protagonista con la cabeza clavada en la isla (sala 20, tras el cañon): el script lo pide por variable
+                90: (6, 7),   # Guybrush volando tras el golpe de LeChuck (boda, partida 6): el script los pide por variable y sobre la isla (sala 85) solo se veia el frasco
+                91: (6,),     # el que sale despedido por el mismo camino (sala 85, el vuelo de despues): igual
                 16: (11,)}   # sala 37: la puertecita del loro (11) del traje 16 (16 celdas; el script 201 la pide por variable). Las demas puertas (6-10) van en el fondo: V4/TOOLS/gfx_patch.py
 # Traje 87 (pirata de la sala 49): la cabeza es el miembro 6, que solo definen los fotogramas 22-29 y PERSISTE en los demas (ScummVM guarda los miembros por actor): los fotogramas `frames` se
 # empaquetan tambien con cada cabeza (`heads`, una por pirata) con los ids base + cabeza * 8 + posicion; el motor (aq_alias) elige el id con la ultima cabeza que se vio

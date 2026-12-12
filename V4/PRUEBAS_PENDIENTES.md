@@ -156,3 +156,6 @@ Los scripts 60 y 61 (dialogos con el pirata) solo ponen el traje 68 (la nota) y 
 
 ## Boda de la sala 45, los monos (2026-12-12)
 - [ ] Partida 5, "partida3": al caer el vestido se ven los dos monos (fijos en el fondo, justo detras del vestido) mientras hablan y desaparecen cuando se marchan.
+
+## El vuelo sobre la isla tras el golpe de LeChuck (2026-12-12)
+- [ ] Partida 6, "Take THIS, you vaporous voodoo vermin!": en la vista de la isla vuelan Guybrush y el frasco, y despues LeChuck.
