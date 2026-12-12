@@ -118,7 +118,8 @@ RB_MAX          equ 2036
 OWNSZ           equ 500         ; bytes de OBJOWN (en DATA.BIN y en las partidas)
 ; V4: los nombres de verbo copiados de una cadena (verbOps 20, el menu de la pelea de insultos) viven al FINAL del hueco de RBLOB: solo la sala 39 (1.870 B)
 ; llega hasta ahi y no tiene esos verbos. V_NPG = NMPOOL (pagina "no hay": map_page no hace nada) y V_NAD = la direccion de su entrada.
-NMPOOL          equ $FE
+NMPOOL          equ $01         ; (una pagina virtual que nunca es de datos ni la de los nombres cargados, sl_vfake: dp_first + dp_n. Era $FE y con 238 paginas en
+                                ; DATA.BIN los nombres de una partida cargada caian en ella y salian como "A" (2026-12-12))
 VNN             equ 8           ; entradas
 VNSZ            equ 100         ; bytes de cada una (hasta 99 caracteres y el 0; ovb_vname recorta a 96). 2026-12-10: eran 50: las respuestas de dos lineas de la sala $13 (FE 08) se cortaban. 8 x 100 = 800 B: la sala mayor tras la 39 (la 15) mide ~1.210 B
 VNPOOL          equ RBLOB+RB_MAX-VNN*VNSZ

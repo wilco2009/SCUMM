@@ -159,3 +159,6 @@ Los scripts 60 y 61 (dialogos con el pirata) solo ponen el traje 68 (la nota) y 
 
 ## El vuelo sobre la isla tras el golpe de LeChuck (2026-12-12)
 - [ ] Partida 6, "Take THIS, you vaporous voodoo vermin!": en la vista de la isla vuelan Guybrush y el frasco, y despues LeChuck.
+
+## Frases como "A" tras cargar (2026-12-12)
+- [ ] Cargar la partida 6 y la 5: las respuestas del dialogo salen enteras. Pelea de insultos (nombres en el pozo): las frases se ven bien.

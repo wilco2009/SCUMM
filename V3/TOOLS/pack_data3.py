@@ -521,6 +521,8 @@ def build(ix, costumes_dir=None, sounds=None, game=None, first_page=16, costumes
         prof[255] = 1 if cfg.get('proteccion', '1').strip() == '0' else 0
     t['PROFILE'][:] = bytes(prof)
     npages = len(pk.pages)
+    if first_page + npages > 255:      # la siguiente es la pagina virtual de los nombres de una partida cargada (ovc9.asm sl_vfake) y 255 es SC_MARK
+        raise ValueError('DATA.BIN: %d paginas, como mucho %d' % (npages, 255 - first_page))
     jcfg = gameprofile.parse(game).get('juego', {}) if game else {}
     lang, gid = int(jcfg.get('idioma', '0')), int(jcfg.get('id', '0'))   # 10m: +7 idioma y +15 juego (la cabecera de las partidas guardadas, ovc9.asm)
     head = b'SDAT' + struct.pack('<BBBBH', VERSION, npages, first_page, lang, PAGE_USABLE) + snd_ref + struct.pack('<HB', TABLES, gid)
